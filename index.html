@@ -13565,7 +13565,11 @@ if(typeof showScreen==='function'){
 
   function pintar(modo, texto){
     const btn = botonGlobal();
-    if(!btn || moduloActivo() !== 'hc_anamnesis') return;
+    if(!btn || moduloActivo() !== 'hc_anamnesis'){
+      /* IASYN2 FIX 27/11: fuera de Anamnesis no se pinta, pero se cierra el ciclo para que no quede colgado. */
+      if(modo !== 'guardando'){ limpiarTimer(); ciclo = null; }
+      return;
+    }
     guardarTextoOriginal(btn);
     limpiarTimer();
     btn.classList.remove('auro-hc-btn-guardando','auro-hc-btn-exito','auro-hc-btn-error');
@@ -13626,6 +13630,12 @@ if(typeof showScreen==='function'){
     if(!eventoCoincide(detalle)) return;
     pintar('error','Sincronización pendiente');
   });
+
+  /* IASYN2 FIX 27/11: al salir de Anamnesis, el botón global no se queda en «Guardando anamnesis…».
+     El guardado de Anamnesis sigue en segundo plano; solo se limpia el aspecto del botón. */
+  window.__iasynIndex93SalirAnamnesis = function(){
+    try{ if(ciclo && moduloActivo() !== 'hc_anamnesis') restaurar(); }catch(_e){}
+  };
 
   /* Cambio de atención: nunca arrastrar el estado visual de otra consulta. */
   window.addEventListener('aurosanax:atencion-seleccionada', restaurar);
@@ -14340,6 +14350,7 @@ if(typeof showScreen==='function'){
 
   function sincronizar(idModulo){
     try{
+      if(typeof window.__iasynIndex93SalirAnamnesis === 'function') window.__iasynIndex93SalirAnamnesis();
       var btn = boton();
       if(!btn) return;
       var modulo = String(idModulo || (document.querySelector('#historia .clinical-panel.active') || {}).id || '').trim();
