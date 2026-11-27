@@ -316,7 +316,8 @@
     try{
       if(!e.isTrusted||role!=='main')return;
       const b=e.target?.closest?.('button');
-      if(!b||b.disabled||!/guardar/i.test(String(b.textContent||'')))return;
+      /* IASYN: el botón inferior dice «Guardar historia» o «Actualizar historia» */
+      if(!b||b.disabled||!/guardar|actualizar\s+historia/i.test(String(b.textContent||'')))return;
       if(!sync())return;
       iasynClicGuardar=ticket();
     }catch{}

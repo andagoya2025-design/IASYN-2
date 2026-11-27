@@ -13048,7 +13048,7 @@ if(typeof showScreen==='function'){
 
 <!-- AUROSANAX FASE 4: protección de acceso del ERP -->
 <script src="seguridad.js?v=20261127_iasyn_voz"></script>
-<script src="notificaciones_voz.js?v=20261127_iasyn_voz3"></script>
+<script src="notificaciones_voz.js?v=20261127_iasyn_voz4"></script>
 <script id="auro-seguridad-index-guard">
 (function(){
   'use strict';
@@ -14306,6 +14306,72 @@ if(typeof showScreen==='function'){
 
   restaurarPrefs();
   refrescarVisibilidad();
+})();
+</script>
+
+<script>
+/* ============================================================
+   IASYN2 | VISIBILIDAD DEL BOTÓN GLOBAL «Guardar/Actualizar historia» V1
+   (adaptado de AUROSANAX INDEX 91, 21/09/2026; 27/11/2026)
+   Solo presentación. Se oculta el botón inferior en los módulos que
+   ya tienen su propio botón de guardar y donde el global NO guarda nada
+   (barrera de módulos independientes): Obstetricia, Diagnóstico, Plan,
+   Recomendaciones y Certificados. En los demás módulos (Anamnesis,
+   Antecedentes, Examen físico, Estética, Generales…) queda igual.
+   No modifica guardados, atención, IDs, backend ni navegación.
+   ============================================================ */
+(function(){
+  'use strict';
+  if(window.__iasynVisibilidadGuardadoGlobalV1) return;
+  window.__iasynVisibilidadGuardadoGlobalV1 = true;
+
+  var OCULTAR = ['hc_obstetricia','hc_diagnostico','hc_plan','hc_recomendaciones','hc_certificados'];
+  try{
+    var css = document.createElement('style');
+    css.textContent = '#historia .clinical-actions button[hidden]{display:none!important}';
+    (document.head || document.documentElement).appendChild(css);
+  }catch(_e){}
+
+  function boton(){
+    try{
+      return typeof auroHistoriaBotonGuardarPrincipal === 'function' ? auroHistoriaBotonGuardarPrincipal() : null;
+    }catch(_e){ return null; }
+  }
+
+  function sincronizar(idModulo){
+    try{
+      var btn = boton();
+      if(!btn) return;
+      var modulo = String(idModulo || (document.querySelector('#historia .clinical-panel.active') || {}).id || '').trim();
+      var ocultar = OCULTAR.indexOf(modulo) !== -1;
+      btn.hidden = ocultar;
+      btn.setAttribute('aria-hidden', ocultar ? 'true' : 'false');
+    }catch(_e){}
+  }
+  window.iasynSincronizarVisibilidadGuardadoGlobal = sincronizar;
+
+  var original = window.showClinicalTab;
+  if(typeof original === 'function' && !original.__iasynVisibilidadV1){
+    var envuelta = function(id){
+      var r = original.apply(this, arguments);
+      sincronizar(id);
+      return r;
+    };
+    envuelta.__iasynVisibilidadV1 = true;
+    window.showClinicalTab = envuelta;
+  }
+
+  function observar(){
+    try{
+      var paneles = document.querySelectorAll('#historia .clinical-panel');
+      if(!paneles.length || typeof MutationObserver !== 'function') return;
+      var obs = new MutationObserver(function(){ sincronizar(); });
+      paneles.forEach(function(p){ obs.observe(p, {attributes:true, attributeFilter:['class']}); });
+    }catch(_e){}
+    sincronizar();
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', observar);
+  else observar();
 })();
 </script>
 
