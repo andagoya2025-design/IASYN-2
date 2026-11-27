@@ -2227,6 +2227,7 @@
           idAnterior:id, idNueva:'', idPaciente:paciente,
           motivo:'atencion_finalizada', limpiarVisual:true
         });
+        iasynNvEmitirProceso('aurosanax:atencion-finalizada', {id_paciente:paciente, id_atencion:id, estado:'Finalizada', confirmado:true}); /* IASYN2 VOZ V1 */
       }
       renderAtencionesPaciente();
       alert('Atención finalizada y verificada en Google Sheets.');
@@ -3149,8 +3150,8 @@
       renderAtencionesPaciente();
     });
 
-    if(btnIniciar) btnIniciar.addEventListener('click', crearAtencion);
-    if(btnFinalizar) btnFinalizar.addEventListener('click', finalizarAtencion);
+    if(btnIniciar) btnIniciar.addEventListener('click', iasynNvCrearAtencion); /* IASYN2 VOZ V1: mismo crearAtencion + avisos */
+    if(btnFinalizar) btnFinalizar.addEventListener('click', iasynNvFinalizarAtencion); /* IASYN2 VOZ V1: mismo finalizarAtencion + avisos */
 
     return box;
   }
@@ -4155,6 +4156,33 @@
   };
 
 
+  /* ============================================================
+     IASYN2 | VOZ V1 — señales de proceso de Atenciones (27/11/2026)
+     Solo avisan a notificaciones_voz.js. Llaman EXACTAMENTE a
+     crearAtencion / finalizarAtencion de siempre; no cambian su lógica
+     ni su resultado. Si algo falla al avisar, se ignora.
+     ============================================================ */
+  function iasynNvEmitirProceso(nombre, detalle){
+    try{
+      window.dispatchEvent(new CustomEvent(nombre, {
+        detail:Object.assign({
+          id_paciente:String(idPacienteActivo() || '').trim(),
+          id_atencion:String(atencionActivaId || '').trim()
+        }, detalle || {})
+      }));
+    }catch(_e){}
+  }
+  async function iasynNvCrearAtencion(){
+    iasynNvEmitirProceso('aurosanax:atencion-iniciando');
+    try{ return await crearAtencion(); }
+    finally{ iasynNvEmitirProceso('aurosanax:atencion-inicio-fin'); }
+  }
+  async function iasynNvFinalizarAtencion(){
+    iasynNvEmitirProceso('aurosanax:atencion-finalizando');
+    try{ return await finalizarAtencion(); }
+    finally{ iasynNvEmitirProceso('aurosanax:atencion-finalizacion-fin'); }
+  }
+  /* FIN IASYN2 | VOZ V1 */
   /* ============================================================
      IASYN2 | ATENCIONES MENSAJES V1 (adaptado de AUROSANAX, 27/11/2026) — DENTRO DEL MÓDULO
      Los avisos alert() de este módulo pasan a ventana premium (no congelan

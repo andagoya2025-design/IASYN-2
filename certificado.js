@@ -1025,6 +1025,7 @@ async function guardar(){
     if(r?.success===false) throw Error(r.message||'No se pudo guardar.');
     state.editandoId=txt(r.id||r.id_certificado||data.id_certificado);
     msg('ok','Certificado guardado correctamente.');
+    try{ if(txt(window.getIdAtencionActiva?.())===txt(c.id)) document.dispatchEvent(new CustomEvent('aurosanax:certificado-guardado',{detail:{id_atencion:txt(c.id),contexto_epoch:window.getContextoAtencionEpoch?.(),confirmado:true}})); }catch(_e){} /* IASYN2 VOZ V1: solo aviso, tras respuesta OK */
     await cargarHistorial(c.id);
     actualizarControlesFirma();
   }catch(e){

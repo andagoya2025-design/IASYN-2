@@ -3954,6 +3954,7 @@
 
 
     <div class="auro-mobile-session" id="auroUsuarioMobile">
+      <div id="auroNvMobile"></div>
       <div class="auro-mobile-session-info">
         <b id="auroUsuarioNombreMobile">Usuario autorizado</b>
         <small class="text-muted" id="auroUsuarioRolMobile">Validando sesión…</small>
@@ -3985,6 +3986,7 @@
         <p id="screenSubtitle">Resumen general del centro médico IASYN</p>
       </div>
       <div class="doctor-pill" id="auroUsuarioDesktop">
+        <div id="auroNvDesktop"></div>
         <div class="doctor-avatar" id="auroUsuarioAvatar">AU</div>
         <div class="auro-user-info">
           <b id="auroUsuarioNombre">Usuario autorizado</b>
@@ -11671,7 +11673,7 @@ if(typeof showScreen==='function'){
 </script>
   <script src="antecedentes.js?v=20261127_iasyn13"></script>
   <!-- AUROSANAX - Módulo Anamnesis inteligente -->
-  <script src="anamnesis.js?v=20261127_iasyn13"></script>
+  <script src="anamnesis.js?v=20261127_iasyn_voz"></script>
 
   <!-- =========================================================
        AUROSANAX · DICTADO CLÍNICO · CONEXIÓN REVERSIBLE
@@ -11680,15 +11682,15 @@ if(typeof showScreen==='function'){
        la etiqueta <script> que carga dictado_clinico.js.
        NO modifica anamnesis.js, guardado, Apps Script ni Sheets.
   ========================================================== -->
-  <script src="dictado_clinico.js?v=20260825_1"></script>
+  <script src="dictado_clinico.js?v=20261127_iasyn_voz"></script>
   <!-- ===== FIN DICTADO CLÍNICO ===== -->
 
-  <script src="examenfisico.js?v=20260824_1"></script>
+  <script src="examenfisico.js?v=20261127_iasyn_voz"></script>
   <!-- AUROSANAX - Módulo CIE-10 Inteligente -->
   <script src="cie10_inteligente.js?v=20260824_1"></script>
   <script src="consentimientos.js?v=20260824_1"></script>
   <script src="firma_electronica.js?v=20261115_f1"></script>
-  <script src="recetas.js?v=20261127_iasyn13"></script>
+  <script src="recetas.js?v=20261127_iasyn_voz"></script>
 
 <script>
 /* =====================================================
@@ -12620,8 +12622,8 @@ if(typeof showScreen==='function'){
 <script src="plan.js?v=20261127_iasyn13"></script>
 
 <!-- AUROSANAX - Módulo Atenciones -->
-<script src="atenciones.js?v=20261127_iasyn13"></script>
-<script src="ordenes_medicas.js?v=20261115_f2"></script>
+<script src="atenciones.js?v=20261127_iasyn_voz"></script>
+<script src="ordenes_medicas.js?v=20261127_iasyn_voz"></script>
 
 <!-- AUROSANAX - Módulo Obstetricia por atención -->
 <script src="obstetricia.js?v=20261127_iasyn13"></script>
@@ -12632,7 +12634,7 @@ if(typeof showScreen==='function'){
 <!-- AUROSANAX - Recomendaciones clínicas por atención -->
 <script src="recomendaciones.js?v=20261115_f2"></script>
 <!-- AUROSANAX - Certificados médicos por atención -->
-<script src="certificado.js?v=20261115_f2"></script>
+<script src="certificado.js?v=20261127_iasyn_voz"></script>
 <!-- AUROSANAX - Documentos clínicos por atención
      Fallback seguro: si este JS no carga, el panel antiguo de #hc_docs permanece visible. -->
 <script src="documentos.js?v=20260824_1"></script>
@@ -13045,7 +13047,8 @@ if(typeof showScreen==='function'){
 
 
 <!-- AUROSANAX FASE 4: protección de acceso del ERP -->
-<script src="seguridad.js?v=20261127_iasyn13"></script>
+<script src="seguridad.js?v=20261127_iasyn_voz"></script>
+<script src="notificaciones_voz.js?v=20261127_iasyn_voz"></script>
 <script id="auro-seguridad-index-guard">
 (function(){
   'use strict';
@@ -13205,6 +13208,7 @@ if(typeof showScreen==='function'){
         autenticación ni bloquear la navegación.
       */
       revelarErp();
+      try{ window.AURO_NOTIFICACIONES?.activate('main',{headers:[document.getElementById('auroNvDesktop'),document.getElementById('auroNvMobile')]}); }catch(_e){} /* IASYN2 VOZ V1 */
 
       if(typeof window.auroIniciarERPTrasSeguridad !== 'function'){
         throw new Error('No se encontró el inicializador seguro del ERP.');

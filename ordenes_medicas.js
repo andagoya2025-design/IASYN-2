@@ -997,6 +997,7 @@ async function emitir(){
     state.editandoId='';
     await cargar();
     aviso('Orden médica emitida correctamente.','ok');
+    try{ if(txt(window.getIdAtencionActiva?.())===idEmision) document.dispatchEvent(new CustomEvent('aurosanax:orden-medica-guardada',{detail:{id_atencion:idEmision,contexto_epoch:window.getContextoAtencionEpoch?.(),confirmado:true}})); }catch(_e){} /* IASYN2 VOZ V1: solo aviso, tras respuesta OK */
   }catch(e){
     aviso('No se pudo emitir la orden: '+(e.message||e),'err');
   }finally{

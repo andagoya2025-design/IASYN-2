@@ -2321,3 +2321,88 @@
   window.AUROSANAX_SEGURIDAD = congelada;
 })();
 /* FIN LIMPIEZA AL CERRAR SESION V1 */
+
+/* ============================================================
+   IASYN2 | AVISO DE SESIÓN VENCIDA V1 (27/11/2026) — BLOQUE AGREGADO
+   Antes: al vencer la sesión no se avisaba nada; los guardados y la
+   firma fallaban o se detenían en silencio (p. ej. «Firma no verificada»).
+   Ahora: si esta pestaña TENÍA sesión y deja de tenerla (vencida o
+   cerrada en otra pestaña), sale UNA ventana clara para volver a entrar.
+   Solo lee el token con la función de siempre (obtenerToken). No cambia
+   la sesión, el inicio de sesión, permisos, datos ni Apps Script.
+   No aparece al cerrar sesión con el botón, ni en la página de login.
+   ============================================================ */
+(function(){
+  'use strict';
+  if(window.__iasynSesionVencidaV1) return;
+  window.__iasynSesionVencidaV1 = true;
+
+  var api = window.IASYN_SEGURIDAD || window.AUROSANAX_SEGURIDAD;
+  if(!api || typeof api.obtenerToken !== 'function') return;
+
+  var tuvoSesion = false, avisado = false, cerrandoManual = false;
+
+  document.addEventListener('click', function(e){
+    try{
+      if(e.target && e.target.closest && e.target.closest('#auroBtnCerrarSesion,#auroBtnCerrarSesionMobile,#cfgCerrarSesion,#secCerrarSesion,.auro-logout-btn,.auro-session-logout,[data-cerrar-sesion]')){
+        cerrandoManual = true;
+      }
+    }catch(_e){}
+  }, true);
+
+  function paginaLogin(){
+    try{ return (api.configuracion && api.configuracion.paginaLogin) || 'login.html'; }catch(_e){ return 'login.html'; }
+  }
+
+  function mostrar(){
+    try{
+      if(document.getElementById('iasynSesionVencidaV1')) return;
+      var fondo = document.createElement('div');
+      fondo.id = 'iasynSesionVencidaV1';
+      fondo.setAttribute('role', 'alertdialog');
+      fondo.setAttribute('aria-modal', 'true');
+      fondo.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(48,36,48,.45);display:flex;align-items:center;justify-content:center;padding:16px;';
+      var caja = document.createElement('div');
+      caja.style.cssText = 'background:#fff;max-width:420px;width:100%;border-radius:16px;padding:22px 20px;box-shadow:0 14px 48px rgba(51,32,49,.25);font-family:inherit;color:#312632;';
+      var titulo = document.createElement('div');
+      titulo.textContent = 'Su sesión venció';
+      titulo.style.cssText = 'font-size:18px;font-weight:700;color:#87365f;margin-bottom:8px;';
+      var texto = document.createElement('div');
+      texto.textContent = 'Por seguridad, vuelva a iniciar sesión para seguir guardando y firmando. Mientras tanto, lo que guarde o firme en esta pantalla no se registrará.';
+      texto.style.cssText = 'font-size:14px;line-height:1.5;margin-bottom:16px;';
+      var fila = document.createElement('div');
+      fila.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;';
+      var quedarse = document.createElement('button');
+      quedarse.type = 'button';
+      quedarse.textContent = 'Quedarme aquí';
+      quedarse.style.cssText = 'border:1px solid #eadde5;background:#fff;color:#87365f;border-radius:10px;padding:9px 14px;cursor:pointer;font:inherit;';
+      var entrar = document.createElement('button');
+      entrar.type = 'button';
+      entrar.textContent = 'Iniciar sesión';
+      entrar.style.cssText = 'border:1px solid #87365f;background:#87365f;color:#fff;border-radius:10px;padding:9px 14px;cursor:pointer;font:inherit;font-weight:600;';
+      quedarse.addEventListener('click', function(){ try{ fondo.remove(); }catch(_e){} });
+      entrar.addEventListener('click', function(){ try{ window.location.replace(paginaLogin()); }catch(_e){} });
+      fila.appendChild(quedarse); fila.appendChild(entrar);
+      caja.appendChild(titulo); caja.appendChild(texto); caja.appendChild(fila);
+      fondo.appendChild(caja);
+      (document.body || document.documentElement).appendChild(fondo);
+      try{ entrar.focus(); }catch(_e){}
+    }catch(_e){}
+  }
+
+  function revisar(){
+    if(avisado || cerrandoManual) return;
+    var token = '';
+    try{ token = String(api.obtenerToken() || ''); }catch(_e){ return; }
+    if(token){ tuvoSesion = true; return; }
+    if(!tuvoSesion) return;
+    avisado = true;
+    mostrar();
+  }
+
+  setTimeout(revisar, 3000);
+  setInterval(revisar, 30000);
+  window.addEventListener('focus', revisar);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) revisar(); });
+})();
+/* FIN AVISO DE SESIÓN VENCIDA V1 */
