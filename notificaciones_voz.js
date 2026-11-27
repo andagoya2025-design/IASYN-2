@@ -328,9 +328,18 @@
     return true;
   }
   function anBusy(){
-    for(const [id,t] of anOps){if(now()-t.at>20000)anOps.delete(id);}
-    return anJobs>0||anOps.size>0;
+    /* Solo para decidir si otros avisos esperan: una Anamnesis abierta hace más de 20 s
+       ya no bloquea, pero su operación NO se borra (Sheets puede tardar en confirmar). */
+    let ocupadas=0;for(const [,t] of anOps){if(now()-t.at<=20000)ocupadas++;}
+    return anJobs>0||ocupadas>0;
   }
+  /* IASYN: «Guardar» en Anamnesis cuando el autoguardado ya había guardado todo
+     (resultado sin_cambios): igual se confirma con voz, una vez, tras el clic. */
+  w.addEventListener(E+'anamnesis-boton-sin-cambios',safe(x=>{
+    if(role!=='main'||!sync()||!context||clean(x.id_atencion)!==context)return;
+    if(!iasynGuardarReciente(true))return;
+    publish('anamnesis','anamnesis','ana-btn:'+generation+':'+now(),true);
+  }));
   w.addEventListener(E+'historia-guardada',safe(x=>{
     if(role!=='main'||!sync()||x.confirmado!==true||x.sin_cambios===true)return;
     if(!iasynGuardarReciente(true))return;

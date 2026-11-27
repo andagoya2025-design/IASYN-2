@@ -13048,7 +13048,7 @@ if(typeof showScreen==='function'){
 
 <!-- AUROSANAX FASE 4: protección de acceso del ERP -->
 <script src="seguridad.js?v=20261127_iasyn_voz"></script>
-<script src="notificaciones_voz.js?v=20261127_iasyn_voz2"></script>
+<script src="notificaciones_voz.js?v=20261127_iasyn_voz3"></script>
 <script id="auro-seguridad-index-guard">
 (function(){
   'use strict';
@@ -13664,6 +13664,7 @@ if(typeof showScreen==='function'){
 
         if(resultado?.sin_cambios === true){
           pintar('exito','Sin cambios ✓');
+          try{ window.dispatchEvent(new CustomEvent('aurosanax:anamnesis-boton-sin-cambios',{detail:{id_atencion:idAtencion}})); }catch(_e){} /* IASYN2 VOZ V1.2: solo aviso */
           return;
         }
 
