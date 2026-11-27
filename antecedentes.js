@@ -946,6 +946,7 @@ function auroMostrarAntecedentesPrevios(h, modo){
 
 
 function auroCargarAntecedentesDesdeHistoria(h, modo){
+  if(typeof auroV21LimpiarEstadoBotonesManuales_==='function')auroV21LimpiarEstadoBotonesManuales_();
   if(!h) return;
 
   setValueIfExists('hcAntecedentesPersonales', h.antecedentes_personales || '');
@@ -1896,18 +1897,195 @@ function auroV21AgregarBoton(texto, icono, onClick, estadoKey){
   btn.innerHTML = `<i class="bi ${icono} me-1"></i>${texto}`;
   if(estadoKey) btn.dataset.auroHelperKey = estadoKey;
   btn.setAttribute('aria-pressed', 'false');
-  btn.addEventListener('click', onClick);
+  btn.addEventListener('click', function(event){
+    if(event.isTrusted!==true)return; // Prohibir activaciones sintéticas.
+    const key=estadoKey;
+    const activoAntes=!!(key&&auroV21BotonRapidoEstaActivo(key));
+    /* V10: si ya existe una negacion guardada (verde registrado, no clic manual),
+       el primer clic solicita corregirla. No confundir el estado guardado con
+       una ayuda temporal, ni borrar historiales al "deshacer" una ayuda. */
+    const negacionesV10={
+      niega_patologicos:{marca:'auroNiegaPatologicos',recopilar:'recopilarAntecedentesPersonalesEstructurados'},
+      niega_quirurgicos:{marca:'auroNiegaQuirurgicos',recopilar:'recopilarAntecedentesQuirurgicosEstructurados'},
+      niega_alergias:{marca:'auroNiegaAlergias',recopilar:'recopilarAlergiasEstructuradas'},
+      niega_familiares:{marca:'auroNiegaFamiliares',recopilar:'recopilarAntecedentesFamiliaresEstructurados'}
+    };
+    if(key && !activoAntes && negacionesV10[key] && auroV21AyudaRegistrada_(key)){
+      const mensaje='Esta negacion ya esta registrada en la historia clinica. '
+        +'¿Desea retirarla para corregir el antecedente? '
+        +'Los otros datos de la historia se conservaran. '
+        +'La correccion se aplicara al pulsar Actualizar.';
+      if(!window.confirm(mensaje))return;
+      const panel=document.getElementById('hc_antecedentes');
+      const config=negacionesV10[key];
+      if(!panel || panel.dataset[config.marca]!=='1')return;
+      // Eliminar SOLO la negacion, no listas, fechas, medicamentos ni otros campos.
+      delete panel.dataset[config.marca];
+      const fn=window[config.recopilar];
+      if(typeof fn==='function')fn();
+      else if(config.recopilar==='recopilarAntecedentesPersonalesEstructurados'){
+        recopilarAntecedentesPersonalesEstructurados();
+      }else if(config.recopilar==='recopilarAntecedentesQuirurgicosEstructurados'){
+        recopilarAntecedentesQuirurgicosEstructurados();
+      }else if(config.recopilar==='recopilarAlergiasEstructuradas'){
+        recopilarAlergiasEstructuradas();
+      }
+      AURO_V21_CLICS_MANUALES.delete(key);
+      delete AURO_V21_ESTADO_ANTERIOR[key];
+      delete AURO_V21_HELPER_SNAPSHOTS[key];
+      auroV21SetBotonRapidoActivo(key,false);
+      if(typeof updateClinicalSummary==='function')updateClinicalSummary();
+      if(typeof window.auroAntecedentesRegistrarAyudaConfirmadaV8==='function'){
+        window.auroAntecedentesRegistrarAyudaConfirmadaV8(key);
+      }
+      return;
+    }
+    if(key&&!activoAntes){
+      const panel=document.getElementById('hc_antecedentes');
+      const marca={niega_patologicos:'auroNiegaPatologicos',niega_quirurgicos:'auroNiegaQuirurgicos',
+                   niega_alergias:'auroNiegaAlergias',niega_familiares:'auroNiegaFamiliares'}[key];
+      if(key==='niega_alergias'){
+        const ficha=auroV21Valor_('hcAlergiasPaciente');
+        if(ficha&&!/^(niega\b|no\b|ninguna\b|sin alergias\b|no refiere\b)/i.test(ficha)){
+          // Una alergia positiva no permite confirmar una negación contradictoria.
+          // Si la historia trae una negación antigua, permitir retirarla sin activar el botón.
+          if(panel?.dataset.auroNiegaAlergias==='1'){
+            if(window.confirm('La ficha del paciente registra una alergia. ¿Retirar la negación antigua de esta historia clínica?')){
+              delete panel.dataset.auroNiegaAlergias;
+              if(typeof recopilarAlergiasEstructuradas==='function')recopilarAlergiasEstructuradas();
+              if(typeof updateClinicalSummary==='function')updateClinicalSummary();
+              if(typeof window.auroAntecedentesRegistrarAyudaConfirmadaV8==='function'){
+                window.auroAntecedentesRegistrarAyudaConfirmadaV8(key);
+              }
+            }
+          }else{
+            window.alert('La ficha del paciente registra una alergia. No se puede afirmar que niega alergias sin comprobarla clínicamente.');
+          }
+          return;
+        }
+      }
+      if(key==='vacunas_dia'&&
+        !window.confirm('Esta ayuda marcará dosis de cinco vacunas como aplicadas. Confirme que todas están verificadas clínicamente.'))return;
+      if(key==='sin_medicacion'){
+        const medicamentoPrevio=auroV21Valor_('hcMedicacionActual');
+        if(medicamentoPrevio && medicamentoPrevio!=='No usa medicación actual según refiere.' &&
+           !window.confirm('Ya existe medicación actual registrada. Esta ayuda la sustituirá provisionalmente. ¿La doctora confirma el cambio?'))return;
+      }
+      if(key==='habitos_sin_consumo'){
+        const tieneHabitoPrevio=['Tabaco','Alcohol','Drogas','Cafe','Biomasa'].some(h=>{
+          const marcado=document.querySelector('input[name="hcHabito'+h+'Ex"]:checked');
+          const t=auroV21Valor_('hcHabito'+h+'Tiempo');
+          const a=auroV21Valor_('hcHabito'+h+'Abstinencia');
+          return (marcado&&marcado.value!=='No')||
+                 (t&&t!=='No aplica')||(a&&a!=='No aplica');
+        });
+        if(tieneHabitoPrevio &&
+           !window.confirm('Ya existen hábitos personales registrados. Esta ayuda los sustituirá provisionalmente. ¿La doctora confirma el cambio?'))return;
+      }
+      const sel={niega_patologicos:'.hcPatologicoCheck:checked,.hcPatologicoTiempo,.hcPatologicoMedicamento',
+        niega_quirurgicos:'.hcQuirurgicoCheck:checked,.hcQuirurgicoFecha,.hcQuirurgicoOtroNombre',
+        niega_alergias:'.hcAlergiaCheck:checked,.hcAlergiaDetalle',
+        niega_familiares:'.hcFamiliarPatParentesco,.hcFamiliarPatDetalle,.hcFamiliarPatOtroNombre,.hcFamiliarQxParentesco,.hcFamiliarQxDetalle,.hcFamiliarQxOtroNombre,#hcFamiliaresOtros'}[key];
+      if(sel&&[...document.querySelectorAll(sel)].some(el=>el.type==='checkbox'?el.checked:String(el.value||'').trim()!=='') &&
+         !window.confirm('Existen datos clínicos en esta sección. La ayuda los sustituirá temporalmente. ¿Continuar?'))return;
+      AURO_V21_ESTADO_ANTERIOR[key]={
+        negacion:!!(marca&&panel?.dataset[marca]==='1'),
+        sinMedicacion:auroV21Valor_('hcMedicacionActual')==='No usa medicación actual según refiere.',
+        vacunasPlantilla:auroV21VacunasPlantillaAnterior_(),
+        habitosPlantilla:auroV21HabitosPlantillaAnterior_()
+      };
+    }
+    onClick.call(this,event); // Preservar las funciones originales y sus snapshots.
+    if(key){
+      if(typeof window.auroAntecedentesRegistrarAyudaConfirmadaV8==='function'){
+        window.auroAntecedentesRegistrarAyudaConfirmadaV8(key);
+      }
+      const activoDespues=auroV21BotonRapidoEstaActivo(key);
+      if(activoDespues)AURO_V21_CLICS_MANUALES.add(key);
+      else{
+        AURO_V21_CLICS_MANUALES.delete(key);
+        if(activoAntes){
+          auroV21RetirarPlantillaPrevia_(key,AURO_V21_ESTADO_ANTERIOR[key]);
+          delete AURO_V21_ESTADO_ANTERIOR[key];
+        }
+      }
+    }
+  });
   return btn;
 }
 
-function auroV21SetBotonRapidoActivo(estadoKey, activo){
+/* V9 VISUAL: leer si la declaracion esta registrada SIN activar una ayuda.
+   El estado guardado pinta el boton; el clic manual sigue siendo el unico
+   que crea un snapshot reversible. Ningun dato clinico se modifica aqui. */
+function auroV21AyudaRegistrada_(key){
+  const panel = document.getElementById('hc_antecedentes');
+  if(!panel) return false;
+  const marcas = {
+    niega_patologicos:'auroNiegaPatologicos',
+    niega_quirurgicos:'auroNiegaQuirurgicos',
+    niega_alergias:'auroNiegaAlergias',
+    niega_familiares:'auroNiegaFamiliares'
+  };
+  if(marcas[key]){
+    if(panel.dataset[marcas[key]] !== '1') return false;
+    if(key === 'niega_alergias'){
+      const ficha = auroV21Valor_('hcAlergiasPaciente');
+      // Una contradiccion con alergia positiva no se presenta como confirmada.
+      if(ficha && !/^(niega\b|no\b|ninguna\b|sin alergias\b|no refiere\b)/i.test(ficha))return false;
+    }
+    return true;
+  }
+  if(key === 'sin_medicacion'){
+    return auroV21Valor_('hcMedicacionActual') === 'No usa medicación actual según refiere.';
+  }
+  if(key === 'vacunas_dia'){
+    return ['Covid','Hpv','HepB','Influenza','Tdpa'].every(v=>{
+      const checks=[...document.querySelectorAll(`[id^="hcVac${v}Apl"]`)];
+      return checks.length>0 && checks.every(chk=>chk.checked);
+    });
+  }
+  if(key === 'habitos_sin_consumo'){
+    return ['Tabaco','Alcohol','Drogas','Cafe','Biomasa'].every(h=>{
+      const no=document.querySelector(`input[name="hcHabito${h}Ex"][value="No"]`);
+      return !!no?.checked &&
+        auroV21Valor_('hcHabito'+h+'Tiempo') === 'No aplica' &&
+        auroV21Valor_('hcHabito'+h+'Abstinencia') === 'No aplica';
+    });
+  }
+  return false;
+}
+
+/* El verde significa REGISTRADO; no equivale a clic manual. */
+function auroV21InstalarVerdeRegistradoV9_(){
+  if(document.getElementById('auroV21VerdeRegistradoV9'))return;
+  const estilo=document.createElement('style');
+  estilo.id='auroV21VerdeRegistradoV9';
+  estilo.textContent=`
+    #hc_antecedentes .auro-v21-helper-btn.auro-v21-helper-registrado{
+      background:linear-gradient(135deg,#15803d,#16a34a)!important;
+      border-color:transparent!important;
+      color:#fff!important;
+      box-shadow:0 7px 16px rgba(22,163,74,.22)!important;
+    }
+    #hc_antecedentes .auro-v21-helper-btn.auro-v21-helper-registrado i{color:#fff!important;}
+  `;
+  document.head.appendChild(estilo);
+}
+
+function auroV21SetBotonRapidoActivo(estadoKey, activo, mostrarRegistrado=true){
   if(!estadoKey) return;
   const btn = document.querySelector(
     `.auro-v21-helper-btn[data-auro-helper-key="${CSS.escape(String(estadoKey))}"]`
   );
   if(!btn) return;
+  auroV21InstalarVerdeRegistradoV9_();
+  const registrado=mostrarRegistrado && auroV21AyudaRegistrada_(estadoKey);
+  // Clase activa: SOLO clic manual. Clase registrado: lectura historica.
+  // El CSS del Index ya colorea [aria-pressed="true"] igual que antes.
   btn.classList.toggle('auro-v21-helper-active', !!activo);
-  btn.setAttribute('aria-pressed', activo ? 'true' : 'false');
+  btn.classList.toggle('auro-v21-helper-registrado', !!registrado);
+  btn.setAttribute('aria-pressed', (activo || registrado) ? 'true' : 'false');
+  btn.title = registrado ? 'Declaración ya registrada en antecedentes.' : '';
 }
 
 function auroV21BotonRapidoEstaActivo(estadoKey){
@@ -1924,6 +2102,57 @@ function auroV21BotonRapidoEstaActivo(estadoKey){
   lo que había antes de usar una ayuda rápida.
 */
 const AURO_V21_HELPER_SNAPSHOTS = Object.create(null);
+/* V7: únicamente un clic humano puede encender un botón rápido. */
+const AURO_V21_CLICS_MANUALES = new Set();
+const AURO_V21_ESTADO_ANTERIOR = Object.create(null);
+function auroV21Valor_(id){ return String(document.getElementById(id)?.value||'').trim(); }
+function auroV21VacunasPlantillaAnterior_(){
+  return ['Covid','Hpv','HepB','Influenza','Tdpa'].every(v=>{
+    const n=auroV21Valor_('hcVac'+v+'Nombre');
+    if(n && n!==(v==='Hpv'?'HPV / no recuerda marca':'No recuerda marca'))return false;
+    return [1,2,3,4].every(i=>{
+      const pref='hcVac'+v;
+      const ck=document.getElementById(pref+'Apl'+i),ob=document.getElementById(pref+'Obs'+i);
+      if(!ck)return true; // Algunas vacunas solo tienen 2 o 3 dosis.
+      return ck.checked && auroV21Valor_(pref+'Obs'+i)==='Al día según refiere' &&
+        !auroV21Valor_(pref+'Prog'+i) && !auroV21Valor_(pref+'Adm'+i);
+    });
+  });
+}
+function auroV21HabitosPlantillaAnterior_(){
+ return ['Tabaco','Alcohol','Drogas','Cafe','Biomasa'].every(h=>{
+   const no=document.querySelector('input[name="hcHabito'+h+'Ex"][value="No"]');
+   return !!no?.checked && auroV21Valor_('hcHabito'+h+'Tiempo')==='No aplica' &&
+      auroV21Valor_('hcHabito'+h+'Abstinencia')==='No aplica';
+ });
+}
+function auroV21RetirarPlantillaPrevia_(key,anterior){
+  const panel=document.getElementById('hc_antecedentes');
+  const marcas={niega_patologicos:'auroNiegaPatologicos',niega_quirurgicos:'auroNiegaQuirurgicos',
+   niega_alergias:'auroNiegaAlergias',niega_familiares:'auroNiegaFamiliares'};
+  if(marcas[key] && panel){
+    // V8: el snapshot ya restituyó los controles y valores ocultos originales.
+    // No borrar una negación que ya existía antes de pulsar el botón.
+    if(anterior?.negacion === true) panel.dataset[marcas[key]] = '1';
+    else delete panel.dataset[marcas[key]];
+    // No serializar de nuevo: podría sobrescribir texto/JSON clínico histórico.
+  }
+  // V7: la restauración del snapshot es la única operación de deshacer
+  // para medicación, vacunas y hábitos. NO volver a limpiar después de restaurar:
+  // la ficha puede contener exactamente la misma plantilla desde una atención previa.
+  // Una eliminación de un registro antiguo requiere edición clínica explícita.
+  try{if(typeof updateClinicalSummary==='function')updateClinicalSummary();}catch(_e){}
+}
+function auroV21LimpiarEstadoBotonesManuales_(){
+  AURO_V21_CLICS_MANUALES.clear();
+  Object.keys(AURO_V21_HELPER_SNAPSHOTS).forEach(k=>delete AURO_V21_HELPER_SNAPSHOTS[k]);
+  Object.keys(AURO_V21_ESTADO_ANTERIOR).forEach(k=>delete AURO_V21_ESTADO_ANTERIOR[k]);
+  for(const key of ['niega_patologicos','niega_quirurgicos','niega_alergias','sin_medicacion',
+                     'vacunas_dia','habitos_sin_consumo','niega_familiares']){
+    // Antes de cargar otro paciente, no mostrar estados del anterior.
+    auroV21SetBotonRapidoActivo(key,false,false);
+  }
+}
 
 function auroV21CapturarControles(selectores){
   const mapa = new Map();
@@ -1972,54 +2201,19 @@ function auroV21RestaurarSnapshot(estadoKey, restaurarExtras){
 }
 
 function auroV21DesactivarBotonRapido(estadoKey, limpiarSnapshot = true){
+  AURO_V21_CLICS_MANUALES.delete(estadoKey);
+  delete AURO_V21_ESTADO_ANTERIOR[estadoKey];
   auroV21SetBotonRapidoActivo(estadoKey, false);
   if(limpiarSnapshot) delete AURO_V21_HELPER_SNAPSHOTS[estadoKey];
 }
 
 function auroV21SincronizarEstadosAyudas(){
-  const panel = document.getElementById('hc_antecedentes');
-  if(!panel) return;
-
-  auroV21SetBotonRapidoActivo(
-    'niega_patologicos',
-    panel.dataset.auroNiegaPatologicos === '1'
-  );
-
-  auroV21SetBotonRapidoActivo(
-    'niega_quirurgicos',
-    panel.dataset.auroNiegaQuirurgicos === '1'
-  );
-
-  auroV21SetBotonRapidoActivo(
-    'niega_alergias',
-    panel.dataset.auroNiegaAlergias === '1'
-  );
-
-  auroV21SetBotonRapidoActivo(
-    'niega_familiares',
-    panel.dataset.auroNiegaFamiliares === '1'
-  );
-
-  const med = String(document.getElementById('hcMedicacionActual')?.value || '').trim();
-  auroV21SetBotonRapidoActivo(
-    'sin_medicacion',
-    med === 'No usa medicación actual según refiere.'
-  );
-
-  const vacunasRapidas = ['Covid','Hpv','HepB','Influenza','Tdpa'];
-  const vacunasAlDia = vacunasRapidas.every(vacunaKey => {
-    const checks = [...document.querySelectorAll(`[id^="hcVac${vacunaKey}Apl"]`)];
-    return checks.length > 0 && checks.every(chk => chk.checked);
-  });
-  auroV21SetBotonRapidoActivo('vacunas_dia', vacunasAlDia);
-
-  const habitosSinConsumo = ['Tabaco','Alcohol','Drogas','Cafe','Biomasa'].every(habitoKey => {
-    const no = document.querySelector(`input[name="hcHabito${habitoKey}Ex"][value="No"]`);
-    const tiempo = String(document.getElementById('hcHabito' + habitoKey + 'Tiempo')?.value || '').trim();
-    const abst = String(document.getElementById('hcHabito' + habitoKey + 'Abstinencia')?.value || '').trim();
-    return !!no?.checked && tiempo === 'No aplica' && abst === 'No aplica';
-  });
-  auroV21SetBotonRapidoActivo('habitos_sin_consumo', habitosSinConsumo);
+  // V9: recuperar color de datos ya guardados SIN crear clics ni snapshots.
+  // La activación manual y su mecanismo de restauración no se alteran.
+  for(const key of ['niega_patologicos','niega_quirurgicos','niega_alergias',
+    'sin_medicacion','vacunas_dia','habitos_sin_consumo','niega_familiares']){
+    auroV21SetBotonRapidoActivo(key,AURO_V21_CLICS_MANUALES.has(key));
+  }
 }
 
 window.auroV21SincronizarEstadosAyudas = auroV21SincronizarEstadosAyudas;
@@ -2200,10 +2394,8 @@ function auroV21InsertarPanelAyudas(){
         else panel.dataset.auroNiegaFamiliares = extras.niega;
       });
 
-      if(typeof window.recopilarAntecedentesFamiliaresEstructurados === 'function'){
-        window.recopilarAntecedentesFamiliaresEstructurados();
-      }
-
+      // V8: la captura anterior restituyó también hcAntecedentesFamiliares.
+      // Evitar recálculo redundante que reescribe el historial al deshacer.
       auroV21SetBotonRapidoActivo(key, false);
       return;
     }
@@ -5941,6 +6133,11 @@ function recopilarAntecedentesPersonalesCompletos(){
     ESTADO.motivo = texto_(motivo) || 'interacción clínica';
   }
 
+  // V8: invocado únicamente DESPUÉS de una ayuda aceptada y aplicada.
+  window.auroAntecedentesRegistrarAyudaConfirmadaV8 = function(clave){
+    marcarModificado_('ayuda rápida confirmada: ' + texto_(clave));
+  };
+
   function marcarLimpioDesdeHistoria_(h){
     const idHistoria = texto_(h?.id_historia || h?.id);
     const idEdicion = idHistoriaEdicion_();
@@ -6007,8 +6204,9 @@ function recopilarAntecedentesPersonalesCompletos(){
   function esClickClinicoQueModifica_(target){
     if(!(target instanceof Element)) return false;
 
+    // V8: la ayuda rápida confirma sus cambios dentro del propio manejador.
+    // Ignorar su clic en captura: un botón bloqueado/cancelado no modificó datos.
     return !!target.closest(
-      '.auro-v21-helper-btn,' +
       '.auro-gine-repetible-agregar,' +
       '.auro-gine-repetible-eliminar'
     );
@@ -6221,4 +6419,466 @@ function recopilarAntecedentesPersonalesCompletos(){
   console.log(
     'IASYN antecedentes.js: BARRERA DE MODIFICACIÓN REAL V3 instalada.'
   );
+})();
+/* ============================================================
+   IASYN2 - ANTECEDENTES: AISLAMIENTO COMPLETO ENTRE PACIENTES V4 (adaptado de AUROSANAX, 27/11/2026)
+   ------------------------------------------------------------
+   Bloque agregado al final. No edita código anterior: solo envuelve.
+
+   CORRIGE:
+   1. La limpieza al cambiar de paciente ahora ocurre por CUALQUIER
+      camino (lista, Pacientes > Abrir historia, Historial > Ver,
+      restaurar pantalla), no solo al usar la lista desplegable.
+      Se ejecuta ANTES de que el sistema cargue al nuevo paciente.
+   2. Alergias: al quedar limpio el campo, la carga estable vuelve a
+      leer las alergias del paciente correcto.
+   3. Botones rápidos ("Niega…"): se borran sus marcas internas y su
+      memoria de "deshacer" al cambiar de paciente.
+   4. Caja "Antecedentes previos": se limpia con su nombre real.
+   5. Permite BORRAR un antecedente que la doctora quitó a mano
+      (antes la protección lo volvía a poner). Solo si:
+      - es edición de una historia existente,
+      - la doctora interactuó con Antecedentes (detector V3),
+      - ese campo SÍ se mostró con datos al cargar la historia.
+      Si la carga falló (campo nunca mostrado), la protección se mantiene.
+
+   NO MODIFICA: botones de guardar, doble clic, mensajes/alertas,
+   guardado, IDs, fechas, firma, QR, auditoría, index.html, Apps Script,
+   familiares/repetibles (solo usa sus funciones de limpieza),
+   mismo paciente / cambio de atención (no limpia).
+   ============================================================ */
+(function(){
+  'use strict';
+
+  if(window.__auroAntecedentesAislamientoV4) return;
+  window.__auroAntecedentesAislamientoV4 = true;
+
+  const CAMPOS = [
+    'antecedentes_personales',
+    'antecedentes_quirurgicos',
+    'antecedentes_gineco_obstetricos',
+    'antecedentes_familiares',
+    'medicacion_actual',
+    'alergias'
+  ];
+  const BANDERAS = [
+    'auroNiegaPatologicos',
+    'auroNiegaQuirurgicos',
+    'auroNiegaAlergias',
+    'auroNiegaFamiliares'
+  ];
+
+  let pacienteVisto = '';
+  let baselineCarga = null;
+
+  function texto_(v){
+    return String(v === null || v === undefined ? '' : v).trim();
+  }
+
+  function selectorPaciente_(){
+    return document.getElementById('hcPacienteSelect');
+  }
+
+  function intentar_(fn){
+    try{ return fn(); }catch(error){
+      console.warn('IASYN Antecedentes V4:', error);
+      return undefined;
+    }
+  }
+
+  /* ---------- Limpieza completa (silenciosa, sin guardar) ---------- */
+  function limpiarTodo_(){
+    if(typeof auroV21LimpiarEstadoBotonesManuales_==='function')auroV21LimpiarEstadoBotonesManuales_();
+    const panel = document.getElementById('hc_antecedentes');
+
+    // a) Limpieza visual estable V1 (controles, filas repetibles, ayudas).
+    if(typeof window.auroLimpiarAntecedentesVisualesPaciente === 'function'){
+      intentar_(() => window.auroLimpiarAntecedentesVisualesPaciente());
+    }
+
+    // b) Limpiadores propios del módulo (también campos ocultos).
+    ['limpiarAntecedentesPersonalesEstructurados',
+     'limpiarAntecedentesQuirurgicosEstructurados',
+     'limpiarAlergiasEstructuradas',
+     'limpiarAntecedentesFamiliaresEstructurados'].forEach(nombre => {
+      if(typeof window[nombre] === 'function') intentar_(() => window[nombre]());
+    });
+
+    // c) Marcas internas de botones rápidos "Niega…".
+    if(panel){
+      BANDERAS.forEach(b => { delete panel.dataset[b]; });
+    }
+
+    // d) Memoria de "deshacer" de los botones rápidos.
+    intentar_(() => {
+      if(typeof AURO_V21_HELPER_SNAPSHOTS !== 'undefined' && AURO_V21_HELPER_SNAPSHOTS){
+        Object.keys(AURO_V21_HELPER_SNAPSHOTS).forEach(k => { delete AURO_V21_HELPER_SNAPSHOTS[k]; });
+      }
+    });
+
+    // e) Caja "Antecedentes previos" (nombre real del elemento).
+    const caja = document.getElementById('auroAntecedentesPreviosBox');
+    const contenido = document.getElementById('auroAntecedentesPreviosContent');
+    if(contenido) contenido.innerHTML = '';
+    if(caja){
+      caja.style.display = 'none';
+      caja.dataset.idHistoriaOrigen = '';
+    }
+
+    // f) Estado visual de ayudas y resumen clínico.
+    if(typeof window.auroV21SincronizarEstadosAyudas === 'function'){
+      intentar_(() => window.auroV21SincronizarEstadosAyudas());
+    }
+    if(typeof window.updateClinicalSummary === 'function'){
+      intentar_(() => window.updateClinicalSummary());
+    }
+
+    baselineCarga = null;
+  }
+
+  /* ---------- 1-4: cambio de paciente por cualquier camino ---------- */
+  function instalarCambioPaciente_(){
+    const actual = window.seleccionarPacienteHistoria;
+    if(typeof actual !== 'function') return false;
+    if(actual.__auroAislamientoV4 === true) return true;
+
+    const base = actual;
+    const envuelta = function(){
+      const nuevo = texto_(selectorPaciente_()?.value);
+
+      // Cambio real de paciente: limpiar ANTES de cargar al nuevo.
+      // Mismo paciente (refresco / cambio de atención): no se toca nada.
+      // Incluye quitar el paciente (nuevo vacío) para que no queden datos.
+      if(pacienteVisto && nuevo !== pacienteVisto){
+        limpiarTodo_();
+        console.log('IASYN Antecedentes V4: limpieza completa por cambio de paciente.',
+          {anterior:pacienteVisto, nuevo:nuevo});
+      }
+
+      pacienteVisto = nuevo;
+      return base.apply(this, arguments);
+    };
+
+    Object.keys(base).forEach(k => { try{ envuelta[k] = base[k]; }catch(_e){} });
+    envuelta.__auroAislamientoV4 = true;
+    envuelta.__auroOriginalV4 = base;
+    window.seleccionarPacienteHistoria = envuelta;
+
+    pacienteVisto = texto_(selectorPaciente_()?.value);
+    return true;
+  }
+
+  /* ---------- 5: permitir borrar un antecedente editado ---------- */
+  const OCULTOS_ = ['hcAntecedentesPersonales','hcAntecedentesQuirurgicos',
+    'hcAntecedentesFamiliares','hcMedicacionActual','hcAlergias'];
+
+  /* Lee lo que se guardaría SIN dejar cambios en pantalla:
+     los recopiladores escriben campos ocultos, así que se restauran. */
+  function valoresActuales_(){
+    const respaldo = OCULTOS_.map(id => {
+      const e = document.getElementById(id);
+      return e ? [e, e.value] : null;
+    }).filter(Boolean);
+    try{
+      return valoresActualesSinRestaurar_();
+    }finally{
+      respaldo.forEach(([e, val]) => { if(e.value !== val) e.value = val; });
+    }
+  }
+
+  function valoresActualesSinRestaurar_(){
+    const v = {};
+    const leer = (fn, id) => {
+      if(typeof window[fn] === 'function'){
+        const r = intentar_(() => window[fn]());
+        if(r !== undefined) return texto_(r);
+      }
+      return texto_(document.getElementById(id)?.value);
+    };
+    v.antecedentes_personales = leer('recopilarAntecedentesPersonalesCompletos', 'hcAntecedentesPersonales');
+    v.antecedentes_quirurgicos = leer('recopilarAntecedentesQuirurgicosEstructurados', 'hcAntecedentesQuirurgicos');
+    v.antecedentes_gineco_obstetricos = leer('recopilarAntecedentesGinecoObstetricosCompletos', '');
+    v.antecedentes_familiares = leer('recopilarAntecedentesFamiliaresEstructurados', 'hcAntecedentesFamiliares');
+    v.medicacion_actual = texto_(document.getElementById('hcMedicacionActual')?.value);
+    v.alergias = leer('recopilarAlergiasEstructuradas', 'hcAlergias');
+    return v;
+  }
+
+  function instalarBaselineCarga_(){
+    const actual = window.auroCargarAntecedentesDesdeHistoria;
+    if(typeof actual !== 'function') return false;
+    if(actual.__auroAislamientoV4 === true) return true;
+
+    const base = actual;
+    const envuelta = function(h, modo){
+      const r = base.apply(this, arguments);
+      const idH = texto_(h?.id_historia || h?.id);
+      baselineCarga = idH
+        ? {id_historia:idH, id_paciente:texto_(h?.id_paciente), valores:valoresActuales_()}
+        : null;
+      return r;
+    };
+
+    Object.keys(base).forEach(k => { try{ envuelta[k] = base[k]; }catch(_e){} });
+    envuelta.__auroAislamientoV4 = true;
+    envuelta.__auroModificacionRealV3 = base.__auroModificacionRealV3 === true;
+    envuelta.__auroOriginalV4 = base;
+    window.auroCargarAntecedentesDesdeHistoria = envuelta;
+    return true;
+  }
+
+  function idHistoriaEdicion_(){
+    try{
+      if(typeof editingHistoryId !== 'undefined' && editingHistoryId) return texto_(editingHistoryId);
+    }catch(_e){}
+    return texto_(window.editingHistoryId);
+  }
+
+  function doctoraEditoAntecedentes_(){
+    if(typeof window.auroAntecedentesDebugModificacionRealV3 !== 'function') return false;
+    const e = intentar_(() => window.auroAntecedentesDebugModificacionRealV3()) || {};
+    return e.modificado === true && e.contexto_valido === true;
+  }
+
+  function instalarPermitirBorrar_(){
+    const actual = window.auroAplicarProteccionAntecedentesEdicion;
+    if(typeof actual !== 'function') return false;
+    if(actual.__auroAislamientoV4 === true) return true;
+
+    const base = actual;
+    const envuelta = function(data){
+      const antes = {};
+      if(data && typeof data === 'object'){
+        CAMPOS.forEach(c => { antes[c] = data[c]; });
+      }
+
+      const resultado = base.apply(this, arguments);
+      const destino = (resultado && typeof resultado === 'object') ? resultado : data;
+      if(!destino || typeof destino !== 'object') return resultado;
+
+      const idEdicion = idHistoriaEdicion_();
+      if(
+        !idEdicion ||
+        !baselineCarga ||
+        baselineCarga.id_historia !== idEdicion ||
+        !doctoraEditoAntecedentes_()
+      ){
+        return resultado;
+      }
+
+      CAMPOS.forEach(c => {
+        const quitadoPorDoctora =
+          texto_(antes[c]) === '' &&
+          texto_(baselineCarga.valores[c]) !== '' &&
+          texto_(destino[c]) !== '';
+        if(quitadoPorDoctora){
+          destino[c] = '';
+        }
+      });
+
+      return resultado;
+    };
+
+    envuelta.__auroAislamientoV4 = true;
+    envuelta.__auroOriginalV4 = base;
+    window.auroAplicarProteccionAntecedentesEdicion = envuelta;
+    return true;
+  }
+
+  /* ---------- Instalación con reintentos (después de V1-V3) ---------- */
+  function listoV3_(){
+    return typeof window.guardarHistoriaClinicaERP === 'function' &&
+      window.guardarHistoriaClinicaERP.__auroAntecedentesModificacionRealV3 === true;
+  }
+
+  let intentos = 0;
+  const timer = window.setInterval(function(){
+    intentos += 1;
+    if(!listoV3_() && intentos < 150) return;
+
+    const ok1 = instalarCambioPaciente_();
+    const ok2 = instalarBaselineCarga_();
+    const ok3 = instalarPermitirBorrar_();
+
+    if((ok1 && ok2 && ok3) || intentos >= 150){
+      window.clearInterval(timer);
+      console.log('IASYN antecedentes.js: AISLAMIENTO COMPLETO V4 instalado.',
+        {cambio_paciente:ok1, base_carga:ok2, permitir_borrar:ok3});
+    }
+  }, 100);
+
+  window.auroAntecedentesDebugV4 = function(){
+    return {
+      paciente_visto:pacienteVisto,
+      baseline_historia:baselineCarga ? baselineCarga.id_historia : '',
+      doctora_edito:doctoraEditoAntecedentes_()
+    };
+  };
+})();
+
+/* ============================================================
+   IASYN2 ANTECEDENTES - ALERGIAS ESCRITAS + AVISOS SIN CONGELAR V1 (adaptado de AUROSANAX, 27/11/2026)
+   (20/11/2026) — Bloque agregado al FINAL. No edita funciones anteriores.
+   1) ALERGIAS: si la ficha del paciente trae una alergia escrita a mano
+      que no coincide con ninguna casilla (ej. "penicilina", "ibuprofeno",
+      "mariscos"), antes se ignoraba y podía perderse al guardar.
+      Ahora se marca la casilla que corresponde:
+        penicilina / amoxicilina…  → Penicilinas y derivados
+        ibuprofeno / diclofenaco…  → AINES y derivados
+        otro medicamento conocido  → Otros medicamentos
+        cualquier otra cosa        → Otros
+      con el texto original en el detalle. "No", "Ninguna", "No refiere",
+      "Niega"… no marcan nada.
+   2) AVISOS: los 4 avisos grises "Se registrará: Niega…" pasan a un aviso
+      corto que se va solo y no detiene la pantalla. Los demás avisos
+      quedan iguales.
+   NO TOCA: guardado, datos enviados, otras casillas, Aislamiento V4.
+============================================================ */
+(function auroAntAlergiasAvisosV1(){
+  'use strict';
+  if(window.__AURO_ANT_ALERGIAS_AVISOS_V1__) return;
+  window.__AURO_ANT_ALERGIAS_AVISOS_V1__ = true;
+
+  function norm(v){
+    return String(v == null ? '' : v)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /* ---------------- 1) Alergias escritas a mano ---------------- */
+
+  const SIN_ALERGIA = /^(no|ninguna?|ningun|nada|niega\b.*|no refiere\b.*|no conocid[ao]s?|no registrad[ao]s?|sin alergias?\b.*|desconoce\b.*|n\/?a|-+|\.+)\.?$/;
+
+  const DIRECTAS = [
+    { re: /penicil|amoxicil|ampicil|dicloxacil|oxacil|piperacil/, casilla: 'Penicilinas y derivados' },
+    { re: /\baines?\b|ibuprofen|diclofenac|naproxen|ketorolac|aspirin|acetilsalicil|ketoprofen|meloxicam|piroxicam|indometacin|nimesulid|celecoxib|etoricoxib/, casilla: 'AINES y derivados' },
+    { re: /\blana\b/, casilla: 'Lana' },
+    { re: /\bpolen\b/, casilla: 'Polen' },
+    { re: /\blatex\b/, casilla: 'Látex' },
+    { re: /citric|naranja|limon|mandarina|toronja/, casilla: 'Cítricos' },
+    { re: /lacteo|\bleche\b|lactosa/, casilla: 'Lácteos' }
+  ];
+
+  const MEDICAMENTO = /medicament|farmac|sulfa|cefal|ceftri|cefur|cefaz|quinolon|ciproflox|levoflox|moxiflox|azitro|claritro|eritro|tetracicl|doxicicl|clindami|metronidaz|vancomic|gentamic|metamizol|dipiron|paracetamol|acetaminof|tramadol|morfin|codein|contraste|yodo|insulin|anestes|lidoca|carbamazep|fenitoin|antibiot|anticonvuls|vacuna/;
+
+  function casillaPorNombre(nombre){
+    const lista = document.querySelectorAll('.hcAlergiaCheck');
+    for(let i = 0; i < lista.length; i++){
+      if(String(lista[i].dataset.alergia || '') === nombre) return lista[i];
+    }
+    return null;
+  }
+
+  function detallePorNombre(nombre){
+    const lista = document.querySelectorAll('.hcAlergiaDetalle');
+    for(let i = 0; i < lista.length; i++){
+      if(String(lista[i].dataset.alergia || '') === nombre) return lista[i];
+    }
+    return null;
+  }
+
+  function destinoDe(textoItem){
+    const n = norm(textoItem);
+    for(let i = 0; i < DIRECTAS.length; i++){
+      if(DIRECTAS[i].re.test(n)) return DIRECTAS[i].casilla;
+    }
+    return MEDICAMENTO.test(n) ? 'Otros medicamentos' : 'Otros';
+  }
+
+  function marcarNoReconocidas(valor){
+    const texto = String(valor || '').trim();
+    if(!texto || SIN_ALERGIA.test(norm(texto))) return 0;
+
+    let marcadas = 0;
+
+    texto.split(';').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(item){
+      if(SIN_ALERGIA.test(norm(item))) return;
+
+      const partes = item.split('|').map(function(x){ return x.trim(); });
+      const nombre = partes[0] || '';
+      if(!nombre) return;
+
+      /* Si la función original ya la reconoció, no se toca. */
+      if(typeof auroBuscarControlPorData === 'function' &&
+         auroBuscarControlPorData('.hcAlergiaCheck', 'alergia', nombre)) return;
+
+      const destino = destinoDe(item);
+      const chk = casillaPorNombre(destino);
+      if(!chk) return;
+
+      chk.checked = true;
+
+      const detalle = detallePorNombre(destino);
+      if(detalle){
+        const reaccion = partes.slice(1).join(' | ').replace(/^Reacción:\s*/i, '').trim();
+        const nuevo = reaccion ? nombre + ' (' + reaccion + ')' : nombre;
+        const actual = String(detalle.value || '').trim();
+        if(norm(actual).indexOf(norm(nuevo)) === -1){
+          detalle.value = actual ? actual + '; ' + nuevo : nuevo;
+        }
+      }
+      marcadas++;
+    });
+
+    if(marcadas){
+      try{ if(typeof updateClinicalSummary === 'function') updateClinicalSummary(); }catch(e){}
+    }
+    return marcadas;
+  }
+
+  window.auroAntAlergiasV1MarcarNoReconocidas = marcarNoReconocidas;
+
+  const cargarBase = window.cargarAlergiasEstructuradas;
+  if(typeof cargarBase === 'function' && !cargarBase.__auroAntAlergiasV1){
+    const cargarEnvuelta = function(valor){
+      const r = cargarBase.apply(this, arguments);
+      try{ marcarNoReconocidas(valor); }catch(e){
+        console.warn('IASYN ALERGIAS V1: revisión omitida.', e);
+      }
+      return r;
+    };
+    cargarEnvuelta.__auroAntAlergiasV1 = true;
+    window.cargarAlergiasEstructuradas = cargarEnvuelta;
+  }
+
+  /* ---------------- 2) Avisos "Se registrará: Niega…" sin congelar ---------------- */
+
+  const PREFIJO = 'Se registrará: Niega';
+
+  function avisoCorto(mensaje){
+    try{
+      const previo = document.getElementById('auroAntAvisoCortoV1');
+      if(previo && previo.parentNode) previo.parentNode.removeChild(previo);
+
+      const div = document.createElement('div');
+      div.id = 'auroAntAvisoCortoV1';
+      div.setAttribute('role', 'status');
+      div.textContent = '✓ ' + mensaje;
+      div.style.cssText =
+        'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);' +
+        'z-index:2147483000;background:#0f766e;color:#fff;padding:10px 16px;' +
+        'border-radius:12px;font-size:14px;font-weight:600;max-width:92vw;' +
+        'box-shadow:0 10px 30px rgba(0,0,0,.2);text-align:center;';
+      (document.body || document.documentElement).appendChild(div);
+
+      setTimeout(function(){
+        if(div.parentNode) div.parentNode.removeChild(div);
+      }, 2600);
+    }catch(e){}
+  }
+
+  const alertaBase = window.alert;
+  const alertaFiltrada = function(mensaje){
+    const m = String(mensaje == null ? '' : mensaje);
+    if(m.indexOf(PREFIJO) === 0){
+      avisoCorto(m);
+      return;
+    }
+    return alertaBase.apply(window, arguments);
+  };
+  alertaFiltrada.__auroAntAvisosV1 = true;
+  window.alert = alertaFiltrada;
 })();

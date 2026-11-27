@@ -100,7 +100,7 @@ function renderModulePatientCards(){
 
 function validarPacienteModulo(){
   if(!getPacienteActivo()){
-    alert('Seleccione primero un paciente para trabajar este módulo.');
+    auroAvisoPacientesV1('Seleccione primero un paciente para trabajar este módulo.');
     showScreen('pacientes');
     return false;
   }
@@ -266,7 +266,7 @@ function auroAgendarCitaPaciente(idPacienteCodificado){
   try{
     id = decodeURIComponent(String(idPacienteCodificado || '')).trim();
   }catch(_e){
-    alert('El identificador del paciente no es válido. Actualice Pacientes.');
+    auroAvisoPacientesV1('El identificador del paciente no es válido. Actualice Pacientes.');
     return false;
   }
 
@@ -274,7 +274,7 @@ function auroAgendarCitaPaciente(idPacienteCodificado){
     return String(p?.id_paciente || '').trim() === id;
   });
   if(!id || coincidencias.length !== 1){
-    alert('No fue posible identificar un único paciente registrado. Actualice Pacientes antes de agendar.');
+    auroAvisoPacientesV1('No fue posible identificar un único paciente registrado. Actualice Pacientes antes de agendar.');
     return false;
   }
 
@@ -305,7 +305,7 @@ function auroAgendarCitaPaciente(idPacienteCodificado){
     sessionStorage.setItem(clave, JSON.stringify(contexto));
   }catch(error){
     console.warn('IASYN PACIENTES: no se pudo preparar la transferencia a Citas.', error);
-    alert('No se pudo abrir el agendamiento seguro. Compruebe el almacenamiento temporal del navegador.');
+    auroAvisoPacientesV1('No se pudo abrir el agendamiento seguro. Compruebe el almacenamiento temporal del navegador.');
     return false;
   }
 
@@ -316,7 +316,7 @@ function auroAgendarCitaPaciente(idPacienteCodificado){
   }catch(error){
     try{ sessionStorage.removeItem(clave); }catch(_e){}
     console.warn('IASYN PACIENTES: no se pudo abrir el formulario de citas.', error);
-    alert('No se pudo abrir el formulario de citas. No se modificaron registros.');
+    auroAvisoPacientesV1('No se pudo abrir el formulario de citas. No se modificaron registros.');
     return false;
   }
 }
@@ -739,13 +739,13 @@ function auroValidarCedulaPacienteAntesDeGuardar(){
     }
 
     input.value = '';
-    alert('La cédula es obligatoria para registrar un paciente.');
+    auroAvisoPacientesV1('La cédula es obligatoria para registrar un paciente.');
     input.focus();
     return {ok:false, valor:''};
   }
 
   if(soloDigitos.length !== 10){
-    alert('La cédula debe contener exactamente 10 dígitos.');
+    auroAvisoPacientesV1('La cédula debe contener exactamente 10 dígitos.');
     input.focus();
     return {ok:false, valor:soloDigitos};
   }
@@ -861,12 +861,12 @@ function editarPacienteModal(idPaciente){
   auroConfigurarCampoCedulaPaciente();
 
   if(!idPaciente){
-    alert('Este paciente todavía no tiene ID. Actualice la página y vuelva a intentar.');
+    auroAvisoPacientesV1('Este paciente todavía no tiene ID. Actualice la página y vuelva a intentar.');
     return;
   }
   const p = patients.find(x => x.id_paciente === idPaciente);
   if(!p){
-    alert('No se encontró el paciente en la lista cargada.');
+    auroAvisoPacientesV1('No se encontró el paciente en la lista cargada.');
     return;
   }
   editingPatientId = idPaciente;
@@ -902,7 +902,7 @@ function editarPacienteModal(idPaciente){
 
 async function cargarPacientesDesdeSheets(){
   try{
-    const res = await fetch(API_URL + '?accion=listarPacientes');
+    const res = await fetch(API_URL + '?accion=listarPacientes&t='+Date.now(),{cache:'no-store'});
     const data = await res.json();
 
     patients = data.map(p => ({
@@ -917,6 +917,7 @@ async function cargarPacientesDesdeSheets(){
       estado_civil: p.estado_civil || '',
       ocupacion: p.ocupacion || '',
       telefono: p.telefono || p.whatsapp || p.celular || '',
+      whatsapp: p.whatsapp || p.telefono || p.celular || '',
       email: p.email || '',
       direccion: p.direccion || '',
       ciudad: p.ciudad || '',
@@ -1142,12 +1143,12 @@ async function savePatient(){
     apellidos = String(campoApellidos?.value || '').replace(/\s+/g,' ').trim();
 
     if(!nombres){
-      alert('Ingrese los nombres del paciente');
+      auroAvisoPacientesV1('Ingrese los nombres del paciente');
       campoNombres?.focus();
       return;
     }
     if(!apellidos){
-      alert('Ingrese los apellidos del paciente');
+      auroAvisoPacientesV1('Ingrese los apellidos del paciente');
       campoApellidos?.focus();
       return;
     }
@@ -1158,7 +1159,7 @@ async function savePatient(){
      */
     const nombreCompletoLegacy = String(campoNombreLegacy?.value || '').replace(/\s+/g,' ').trim();
     if(!nombreCompletoLegacy){
-      alert('Ingrese nombres y apellidos del paciente');
+      auroAvisoPacientesV1('Ingrese nombres y apellidos del paciente');
       return;
     }
     const partesLegacy = nombreCompletoLegacy.split(/\s+/).filter(Boolean);
@@ -1190,7 +1191,7 @@ async function savePatient(){
       'otro paciente'
     ).trim();
 
-    alert(
+    auroAvisoPacientesV1(
       'La cédula ' + cedulaPaciente +
       ' ya pertenece al paciente ' + nombreExistente +
       '. No se creó un paciente duplicado.'
@@ -1236,6 +1237,7 @@ async function savePatient(){
     estado_civil: pacienteSheet.estado_civil,
     ocupacion: pacienteSheet.ocupacion,
     telefono: pacienteSheet.telefono,
+    whatsapp: pacienteSheet.whatsapp,
     email: pacienteSheet.email,
     direccion: pacienteSheet.direccion,
     ciudad: pacienteSheet.ciudad,
@@ -1283,6 +1285,7 @@ async function savePatient(){
       patients.unshift(pacienteLocal);
     }
 
+    if(typeof auroInvalidarContactosAgenda==='function') auroInvalidarContactosAgenda();
     limpiarFormularioPaciente();
     closePatientModal();
     renderPatients();
@@ -1340,24 +1343,24 @@ async function savePatient(){
           );
           if(vinculo.ok){
             auroLimpiarContextoPacienteDesdeAgenda();
-            alert('Paciente registrado y vinculado correctamente a la cita.');
+            auroAvisoPacientesV1('Paciente registrado y vinculado correctamente a la cita.');
           }else{
             console.warn('IASYN PACIENTES: paciente guardado, vínculo de cita pendiente.', vinculo);
-            alert('El paciente fue guardado, pero no se pudo confirmar automáticamente el vínculo con la cita. Actualice Agenda antes de continuar.');
+            auroAvisoPacientesV1('El paciente fue guardado, pero no se pudo confirmar automáticamente el vínculo con la cita. Actualice Agenda antes de continuar.');
           }
         }catch(errorVinculo){
           console.error('IASYN PACIENTES: error al vincular cita.', errorVinculo);
-          alert('El paciente fue guardado, pero no se pudo confirmar el vínculo con la cita. Actualice Agenda antes de continuar.');
+          auroAvisoPacientesV1('El paciente fue guardado, pero no se pudo confirmar el vínculo con la cita. Actualice Agenda antes de continuar.');
         }
       }
     }, 1200);
 
     if(!contextoAgenda){
-      alert(esEdicion ? 'Paciente actualizado correctamente.' : 'Paciente enviado a Google Sheets correctamente.');
+      auroAvisoPacientesV1(esEdicion ? 'Paciente actualizado correctamente.' : 'Paciente enviado a Google Sheets correctamente.');
     }
   }catch(error){
     console.error(error);
-    alert('No se pudo guardar en Google Sheets. Revise la conexión o la implementación del Apps Script.');
+    auroAvisoPacientesV1('No se pudo guardar en Google Sheets.' + (error && error.auroRespuestaServidor && error.message ? '\nMotivo: ' + error.message : ' Revise la conexión o la implementación del Apps Script.'));
   }
   }finally{
     iasynGuardandoPaciente = false;
@@ -1562,7 +1565,7 @@ function auroLimpiarHistoriaDeOtroPaciente(idPacienteNuevo){
 
 function abrirHistoriaPaciente(idPaciente, modoApertura){
   if(!idPaciente){
-    alert('Este paciente todavía no tiene ID. Actualice la página y vuelva a intentar.');
+    auroAvisoPacientesV1('Este paciente todavía no tiene ID. Actualice la página y vuelva a intentar.');
     return;
   }
 
@@ -1761,21 +1764,53 @@ function normalizarTelefonoEcuador(numero){
 function abrirWhatsApp(numero, mensaje){
   const tel = normalizarTelefonoWhatsAppInternacional(numero);
   if(!tel){
-    alert('No hay número de WhatsApp registrado.');
+    auroAvisoPacientesV1('No hay número de WhatsApp registrado.');
     return;
   }
   const url = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(mensaje || '');
   window.open(url, '_blank');
 }
 
+// SINCPAC3: lectura de contacto con límite de espera y limpieza.
+async function auroLeerContactosSincronizados(){
+  const token=window.AUROSANAX_SEGURIDAD?.obtenerToken?.();
+  if(!token) throw new Error('Sesión no disponible.');
+  const controller=new AbortController();
+  let timer;
+  try{
+    const data=await Promise.race([
+      (async()=>{const r=await fetch(API_URL+'?accion=listarPacientes&t='+Date.now(),{cache:'no-store',signal:controller.signal});
+        if(!r.ok) throw new Error('No se pudo verificar el contacto.');
+        return await r.json();})(),
+      new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Tiempo de espera agotado. Intente nuevamente.'));},10000);})
+    ]);
+    if(!Array.isArray(data)||window.AUROSANAX_SEGURIDAD?.obtenerToken?.()!==token) throw new Error('Sesión o respuesta no válida.');
+    return data;
+  }finally{clearTimeout(timer);}
+}
+async function auroAbrirContactoVigente(id,crearMensaje){
+  const token=window.AUROSANAX_SEGURIDAD?.obtenerToken?.();
+  if(!token) return auroAvisoPacientesV1('Sesión no disponible.');
+  const tab=window.open('about:blank','_blank');
+  if(!tab) return auroAvisoPacientesV1('Permita abrir ventanas para utilizar WhatsApp.');
+  try{
+    tab.opener=null;
+    const lista=await auroLeerContactosSincronizados();
+    const matches=lista.filter(p=>String(p.id_paciente||p.id||'').trim()===String(id||'').trim());
+    if(matches.length!==1||tab.closed||window.AUROSANAX_SEGURIDAD?.obtenerToken?.()!==token) throw new Error('No se pudo verificar el paciente vinculado.');
+    const p=matches[0],tel=normalizarTelefonoWhatsAppInternacional(p.whatsapp||p.telefono||p.celular||'');
+    if(!/^\d{7,15}$/.test(tel)) throw new Error('El paciente no tiene un WhatsApp válido.');
+    tab.location.replace('https://wa.me/'+tel+'?text='+encodeURIComponent(crearMensaje({...p,nombre:auroNombrePacienteLecturaSegura(p)})));
+  }catch(e){try{tab.close();}catch(_){}auroAvisoPacientesV1(e.message||'No se pudo verificar el contacto.');}
+}
 function abrirWhatsAppPaciente(idPaciente){
   const paciente = patients.find(p => p.id_paciente === idPaciente);
   if(!paciente){
-    alert('No se encontró el paciente seleccionado.');
+    auroAvisoPacientesV1('No se encontró el paciente seleccionado.');
     return;
   }
-  const mensaje = `Hola ${paciente.nombre || ''},\n\nLe saluda IASYN.\nQueremos realizar seguimiento a su atención médica.\n\nSi presenta alguna novedad o requiere agendar un control, estamos atentos para ayudarle.`;
-  abrirWhatsApp(paciente.telefono, mensaje);
+  const mensaje = p=> `Hola ${p.nombre || ''},\n\nLe saluda IASYN.\nQueremos realizar seguimiento a su atención médica.\n\nSi presenta alguna novedad o requiere agendar un control, estamos atentos para ayudarle.`;
+  return auroAbrirContactoVigente(idPaciente,mensaje);
 }
 
 /*****************************************************************************************
@@ -1943,3 +1978,292 @@ window.IASYN_PACIENTES = Object.assign(window.IASYN_PACIENTES || {}, {
   seleccionarPacienteHistoria,
   abrirWhatsAppPaciente
 });
+/* ============================================================
+   IASYN2 | PACIENTES GUARDADO REAL Y FICHA V1 (adaptado de AUROSANAX, 27/11/2026) — BLOQUE AGREGADO
+   1) Guardado real: guardarPaciente, editarPaciente y el vínculo con la
+      cita (editarCita desde Pacientes) leen la respuesta real del servidor.
+      Si no confirma o responde success:false, la ventana del paciente NO
+      se cierra, no se agrega a la lista y sale el aviso de error con el
+      motivo (por ejemplo: «El número de documento ya pertenece a otro
+      paciente»). Si confirma, todo sigue igual que antes.
+   2) Ficha: al EDITAR ya no se envían «provincia: Guayas», «estado: Activo»
+      ni «creado_por: IASYN ERP» (valores fijos que pisaban los reales).
+      Al crear un paciente nuevo se envían igual que antes.
+   3) Insignia: «Activo» (como se guarda en la hoja) se muestra como «Activa».
+   4) Avisos: los alert() de este archivo pasan a ventana premium (no congelan).
+   NO TOCA: validaciones, cédula, barrera de duplicados, Agenda, guía,
+   botones, doble clic, otros módulos, Apps Script.
+============================================================ */
+/* ---- Ventanas premium compartidas (se definen una sola vez) ----
+   auroAvisoPremiumV1(texto)      -> reemplaza a alert(), no congela.
+   auroConfirmarPremiumV1(texto)  -> reemplaza a confirm(), devuelve
+                                     una promesa con true / false.
+   Las ventanas salen una detrás de otra (en fila), nunca se pisan.
+   Si la página aún no tiene <body>, usa el aviso normal del navegador. */
+(function(){
+  'use strict';
+  if(typeof window.auroAvisoPremiumV1 === 'function' &&
+     typeof window.auroConfirmarPremiumV1 === 'function') return;
+
+  var ID = 'auroVentanaPremiumV1';
+  var cola = Promise.resolve();
+
+  function estiloPorTexto(texto){
+    var t = String(texto || '').toLowerCase();
+    if(/correctamente|confirmad[oa]|guardad[oa] y|vinculado/.test(t) && !/no se pudo|pero no/.test(t)){
+      return { icono:'✅', color:'#15803d', titulo:'Listo' };
+    }
+    if(/no se pudo|no fue posible|no se encontr|no hay |falló|fallo|error|rechaz|no se guard|no tiene|no es |no se activ|no confirm|pero no/.test(t)){
+      return { icono:'⚠️', color:'#b45309', titulo:'Atención' };
+    }
+    return { icono:'ℹ️', color:'#0f766e', titulo:'Aviso' };
+  }
+
+  function crearBoton(texto, principal, color){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = texto;
+    b.style.cssText = (principal
+      ? 'background:' + color + ';color:#fff;border:1px solid ' + color + ';'
+      : 'background:#fff;color:#334155;border:1px solid #cbd5e1;') +
+      'border-radius:10px;padding:10px 16px;font-size:15px;font-weight:600;' +
+      'cursor:pointer;min-width:120px;flex:1 1 auto;';
+    return b;
+  }
+
+  function mostrar(op){
+    return new Promise(function(resolve){
+      try{
+        if(!document.body){
+          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          else { window.alert(op.texto); resolve(true); }
+          return;
+        }
+        var previo = document.getElementById(ID);
+        if(previo && previo.parentNode) previo.parentNode.removeChild(previo);
+
+        var est = estiloPorTexto(op.texto);
+        var color = op.color || est.color;
+
+        var fondo = document.createElement('div');
+        fondo.id = ID;
+        fondo.setAttribute('role', 'dialog');
+        fondo.setAttribute('aria-modal', 'true');
+        fondo.style.cssText =
+          'position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.45);' +
+          'display:flex;align-items:center;justify-content:center;padding:16px;';
+
+        var caja = document.createElement('div');
+        caja.style.cssText =
+          'background:#fff;border-radius:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto;' +
+          'box-shadow:0 20px 50px rgba(0,0,0,.25);padding:22px 20px 18px;font-family:inherit;' +
+          'border-top:5px solid ' + color + ';';
+
+        var icono = document.createElement('div');
+        icono.style.cssText = 'font-size:30px;line-height:1;margin-bottom:8px;';
+        icono.textContent = op.icono || (op.tipo === 'confirmar' ? '❓' : est.icono);
+
+        var titulo = document.createElement('div');
+        titulo.style.cssText = 'font-size:18px;font-weight:700;color:#0f172a;margin-bottom:8px;';
+        titulo.textContent = op.titulo || (op.tipo === 'confirmar' ? 'Confirme por favor' : est.titulo);
+
+        var cuerpo = document.createElement('div');
+        cuerpo.style.cssText = 'font-size:15px;color:#475569;line-height:1.45;white-space:pre-line;margin-bottom:16px;word-break:break-word;';
+        cuerpo.textContent = op.texto;
+
+        var fila = document.createElement('div');
+        fila.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;';
+
+        var terminado = false;
+        function terminar(valor){
+          if(terminado) return;
+          terminado = true;
+          document.removeEventListener('keydown', teclas, true);
+          if(fondo.parentNode) fondo.parentNode.removeChild(fondo);
+          resolve(valor);
+        }
+        function teclas(ev){
+          if(ev.key === 'Escape'){ ev.preventDefault(); terminar(op.tipo === 'confirmar' ? false : true); }
+        }
+
+        var principal;
+        if(op.tipo === 'confirmar'){
+          var no = crearBoton(op.textoNo || 'Cancelar', false, color);
+          principal = crearBoton(op.textoSi || 'Aceptar', true, color);
+          no.addEventListener('click', function(){ terminar(false); });
+          principal.addEventListener('click', function(){ terminar(true); });
+          fila.appendChild(no);
+          fila.appendChild(principal);
+        }else{
+          principal = crearBoton('Entendido', true, color);
+          principal.addEventListener('click', function(){ terminar(true); });
+          fila.appendChild(principal);
+        }
+
+        caja.appendChild(icono);
+        caja.appendChild(titulo);
+        caja.appendChild(cuerpo);
+        caja.appendChild(fila);
+        fondo.appendChild(caja);
+        document.body.appendChild(fondo);
+        document.addEventListener('keydown', teclas, true);
+        try{ principal.focus(); }catch(e){}
+      }catch(error){
+        console.warn('IASYN VENTANAS PREMIUM V1:', error);
+        try{
+          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          else { window.alert(op.texto); resolve(true); }
+        }catch(e){ resolve(op.tipo === 'confirmar' ? false : true); }
+      }
+    });
+  }
+
+  function enFila(op){
+    var p = cola.then(function(){ return mostrar(op); });
+    cola = p.catch(function(){});
+    return p;
+  }
+
+  window.auroAvisoPremiumV1 = function(texto, op){
+    op = op || {};
+    return enFila({ tipo:'aviso', texto:String(texto == null ? '' : texto),
+      titulo:op.titulo, icono:op.icono, color:op.color });
+  };
+
+  window.auroConfirmarPremiumV1 = function(texto, op){
+    op = op || {};
+    return enFila({ tipo:'confirmar', texto:String(texto == null ? '' : texto),
+      titulo:op.titulo, icono:op.icono, color:op.color, textoSi:op.textoSi, textoNo:op.textoNo });
+  };
+})();
+/* ---- Guardado real compartido (se define una sola vez) ----
+   auroGuardadoRealInstalarV1(nombre, opciones) envuelve window.fetch SOLO
+   para los pedidos POST con mode:'no-cors' cuyas acciones se indiquen.
+   - Quita el no-cors para poder leer la respuesta real del servidor.
+   - success:false  -> el guardado se toma como fallido (lanza error con el motivo).
+   - sin respuesta legible: modo estricto = fallido; modo suave = sigue igual que antes.
+   - Sin red: lanza el error, igual que antes.
+   - Cualquier otro pedido pasa sin tocar. Respeta los envoltorios previos
+     (pase de sesión, Historia guardado real): se encadena, no los reemplaza. */
+(function(){
+  'use strict';
+  if(typeof window.auroGuardadoRealInstalarV1 === 'function') return;
+
+  function leerCuerpo(init){
+    try{
+      if(!init || typeof init.body !== 'string') return null;
+      var cuerpo = JSON.parse(init.body);
+      return cuerpo && typeof cuerpo === 'object' ? cuerpo : null;
+    }catch(e){
+      return null;
+    }
+  }
+
+  window.auroGuardadoRealInstalarV1 = function(nombre, op){
+    op = op || {};
+    var marca = '__auroGuardadoRealV1_' + nombre;
+    if(window[marca]) return;
+    window[marca] = true;
+
+    var fetchPrevio = window.fetch;
+    if(typeof fetchPrevio !== 'function') return;
+
+    var acciones = op.acciones || {};
+
+    function avisar(motivo){
+      if(!op.tituloVentana || typeof window.auroAvisoPremiumV1 !== 'function') return;
+      try{
+        window.auroAvisoPremiumV1(motivo, { titulo: op.tituloVentana, icono:'❌', color:'#b91c1c' });
+      }catch(e){}
+    }
+
+    var envoltura = async function(input, init){
+      var metodo = String((init && init.method) || 'GET').toUpperCase();
+      var cuerpo = (metodo === 'POST' && init && init.mode === 'no-cors') ? leerCuerpo(init) : null;
+      var accion = cuerpo ? String(cuerpo.accion || '') : '';
+
+      if(!accion || !Object.prototype.hasOwnProperty.call(acciones, accion)){
+        return fetchPrevio.apply(this, arguments);
+      }
+
+      var initLeible = Object.assign({}, init);
+      delete initLeible.mode;
+
+      if(typeof op.ajustarCuerpo === 'function'){
+        try{
+          var ajustado = op.ajustarCuerpo(accion, cuerpo);
+          if(ajustado) initLeible.body = JSON.stringify(ajustado);
+        }catch(errorAjuste){
+          console.warn('IASYN GUARDADO REAL V1 (' + nombre + '):', errorAjuste);
+        }
+      }
+
+      var respuesta;
+      try{
+        respuesta = await fetchPrevio.call(window, input, initLeible);
+      }catch(errorRed){
+        if(op.estricto) avisar('No hubo conexión con el servidor. Revise el internet y vuelva a intentar.');
+        throw errorRed;
+      }
+
+      var datos = null;
+      try{ datos = await respuesta.clone().json(); }catch(e){ datos = null; }
+
+      if(!datos || typeof datos !== 'object'){
+        if(!op.estricto) return respuesta;
+        var sinConfirmar = 'El servidor no confirmó el guardado. Vuelva a intentar.';
+        avisar(sinConfirmar);
+        throw new Error(sinConfirmar);
+      }
+
+      if(datos.success === false){
+        var motivo = String(datos.message || datos.error || 'El servidor no aceptó el guardado.');
+        avisar(motivo);
+        var error = new Error(motivo);
+        error.auroRespuestaServidor = datos;
+        throw error;
+      }
+
+      return respuesta;
+    };
+
+    envoltura[marca] = true;
+    window.fetch = envoltura;
+  };
+})();
+function auroAvisoPacientesV1(mensaje){
+  try{
+    if(typeof window.auroAvisoPremiumV1 === 'function') return window.auroAvisoPremiumV1(mensaje);
+  }catch(e){}
+  window.alert(mensaje);
+}
+
+(function(){
+  'use strict';
+  if(typeof window.auroGuardadoRealInstalarV1 !== 'function') return;
+  var CAMPOS_FIJOS_EDICION = ['provincia', 'estado', 'creado_por'];
+  window.auroGuardadoRealInstalarV1('pacientes', {
+    acciones: { guardarPaciente: 1, editarPaciente: 1, editarCita: 1 },
+    estricto: true,
+    ajustarCuerpo: function(accion, cuerpo){
+      if(accion !== 'editarPaciente' || !cuerpo || !cuerpo.data || typeof cuerpo.data !== 'object') return null;
+      var data = Object.assign({}, cuerpo.data);
+      CAMPOS_FIJOS_EDICION.forEach(function(campo){ delete data[campo]; });
+      return Object.assign({}, cuerpo, { data: data });
+    }
+  });
+})();
+
+(function(){
+  'use strict';
+  if(typeof badgeEstado !== 'function' || badgeEstado.__auroFichaV1) return;
+  var badgeEstadoOriginal = badgeEstado;
+  var badgeEstadoV1 = function(e){
+    var valor = String(e == null ? '' : e).trim();
+    if(/^activ[oa]$/i.test(valor)) return badgeEstadoOriginal('Activa');
+    return badgeEstadoOriginal(e);
+  };
+  badgeEstadoV1.__auroFichaV1 = true;
+  badgeEstado = badgeEstadoV1;
+})();
+/* FIN PACIENTES GUARDADO REAL Y FICHA V1 */

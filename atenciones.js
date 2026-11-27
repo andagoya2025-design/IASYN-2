@@ -28,6 +28,8 @@
   let atencionesSheetsCargando = false;
   let recetasSheetsCargadas = false;
   let recetasSheetsCargando = false;
+  let recetasDetallePendiente = null; /* IASYN2 PROTECCIÓN V1 */
+  let detalleAtencionRevision = 0;   /* IASYN2 PROTECCIÓN V1 */
   let consultasPaginaActual = 1;
   const CONSULTAS_POR_PAGINA = 10;
   const RECETAS_STORAGE_KEY = 'aurosanax_recetas_emitidas_v1';
@@ -1086,7 +1088,7 @@
   }
 
 
-  async function enviarAtencionGoogleSheets(atencion, accion){
+  async function enviarAtencionGoogleSheets(atencion, accion, contextoVigente){
     try{
       if(!atencion) return { success:false, message:'No hay atención para enviar' };
       if(typeof API_URL === 'undefined' || !API_URL){
@@ -1147,6 +1149,7 @@
         delete payload.data.hora_atencion;
       }
 
+      if(contextoVigente && !contextoVigente()) return {success:false,message:"El contexto cambió"}; /* IASYN2 PROTECCIÓN V1 */
       const res = await fetch(API_URL, {
         method: 'POST',
         mode: 'no-cors',
@@ -1880,9 +1883,10 @@
       cargarRecetasDesdeSheetsAtenciones(true).then(function(){
         if(contextoAtencionEpoch !== epoch) return;
         if(String(atencionActivaId || '') !== idAtencion) return;
+        if(idPacienteActivo() !== idPaciente || $('auroAtencionActivaBox')?.style.display === 'none') return; /* IASYN2 PROTECCIÓN V1 */
 
         const actual = leerLocal().find(function(item){
-          return String(item.id_atencion || '') === idAtencion;
+          return String(item.id_atencion || '') === idAtencion && String(item.id_paciente || '').trim() === idPaciente;
         }) || a;
 
         renderDetalleAtencion(normalizar(actual));
@@ -1939,6 +1943,13 @@
       2. Inicio manual con selector de médicos activos.
       Ya no se busca una cita atendida cualquiera ni se asigna Aurora por defecto.
     */
+    /* IASYN2 PROTECCIÓN V1: si cambia la sesión, el paciente o la atención mientras se inicia, se detiene. */
+    const epochInicio = contextoAtencionEpoch;
+    const activaInicio = atencionActivaId;
+    const leerTokenInicio = () => typeof window.AUROSANAX_SEGURIDAD?.obtenerToken === 'function' ? String(window.AUROSANAX_SEGURIDAD.obtenerToken() || '') : null;
+    const tokenInicio = leerTokenInicio();
+    const sesionInicioVigente = () => tokenInicio === leerTokenInicio() && tokenInicio !== '';
+    const contextoInicioVigente = () => sesionInicioVigente() && contextoAtencionEpoch === epochInicio && atencionActivaId === activaInicio && idPacienteActivo() === idPaciente;
     let cita = leerCitaSeleccionadaAgenda();
 
     if(cita && !citaAgendaCorrespondePaciente(cita, idPaciente)){
@@ -2028,7 +2039,7 @@
           '\n  Consulta: ' + (a.numero_consulta ? '#' + a.numero_consulta : 'Sin número') +
           '\n  ID atención: ' + String(a.id_atencion || '').trim();
       }).join('\n\n');
-      const continuar = confirm(
+      const continuar = await auroConfirmarAtencionesV1(
         'El médico seleccionado tiene ' + otrasAbiertas.length +
         (otrasAbiertas.length === 1 ? ' atención abierta.' : ' atenciones abiertas.') +
         '\n\n' + detalle + '\n\n' +
@@ -2039,6 +2050,7 @@
       if(!continuar) return null;
     }
 
+    if(!contextoInicioVigente()) return null; /* IASYN2 PROTECCIÓN V1 */
     const num = siguienteConsulta(idPaciente);
 
     const nueva = normalizar({
@@ -2070,7 +2082,7 @@
     */
     const resultadoInicio = await enviarAtencionGoogleSheets(
       nueva,
-      'guardarAtencion'
+      'guardarAtencion', contextoInicioVigente
     );
 
     if(!resultadoInicio || !resultadoInicio.success){
@@ -2088,6 +2100,7 @@
       return null;
     }
 
+    if(!contextoInicioVigente()) return null; /* IASYN2 PROTECCIÓN V1: no activar en otro paciente o sesión */
     if(cita){
       limpiarCitaSeleccionadaAgenda();
     }
@@ -2151,8 +2164,14 @@
       const idDe = a => String(a?.id_atencion || '').trim();
       const pacienteDe = a => String(a?.id_paciente || '').trim();
       const estado = a => String(a?.estado_atencion || '').trim().toLowerCase();
+      /* IASYN2 PROTECCIÓN V1: también se exige la misma sesión y el mismo contexto. */
+      const epochCierre = contextoAtencionEpoch;
+      const leerTokenCierre = () => typeof window.AUROSANAX_SEGURIDAD?.obtenerToken === 'function' ? String(window.AUROSANAX_SEGURIDAD.obtenerToken() || '') : null;
+      const tokenCierre = leerTokenCierre();
+      const sesionCierreVigente = () => tokenCierre === leerTokenCierre() && tokenCierre !== '';
       const mismoContexto = () => String(idPacienteActivo() || '').trim() === paciente &&
-        String(atencionActivaId || '').trim() === id;
+        String(atencionActivaId || '').trim() === id &&
+        sesionCierreVigente() && contextoAtencionEpoch === epochCierre;
       const validar = () => {
         const lista = leerLocal();
         const elegidas = lista.filter(a => idDe(a) === id);
@@ -2166,7 +2185,7 @@
         alert('Seleccione con Ver la única atención abierta del paciente antes de finalizar.');
         return;
       }
-      if(!confirm('¿Finalizar esta atención seleccionada? Quedará registrada como consulta histórica.')) return;
+      if(!(await auroConfirmarAtencionesV1('¿Finalizar esta atención seleccionada? Quedará registrada como consulta histórica.'))) return;
       actual = validar();
       if(!actual || !mismoContexto()){
         alert('Cambió la atención seleccionada. Vuelva a abrirla antes de finalizar.');
@@ -2175,10 +2194,12 @@
       const finalizada = Object.assign({}, actual, {
         estado_atencion:'Finalizada', actualizado_en:fechaHora()
       });
-      const envio = await enviarAtencionGoogleSheets(finalizada, 'editarAtencion');
+      const envio = await enviarAtencionGoogleSheets(finalizada, 'editarAtencion', mismoContexto);
+      if(!sesionCierreVigente()) return; /* IASYN2 PROTECCIÓN V1 */
       // El POST no-cors no prueba persistencia; aun si falló la respuesta,
       // se consulta el estado real para evitar reintentos ciegos.
       const verificacion = await verificarEstadoAtencionRemoto(id, 'Finalizada', paciente);
+      if(!sesionCierreVigente()) return; /* IASYN2 PROTECCIÓN V1 */
       if(!verificacion.success){
         alert('No se confirmó la finalización en Google Sheets. No se cambió el estado local. ' +
           'Revise la conexión y el estado remoto antes de reintentar.');
@@ -2930,6 +2951,7 @@
       Ocultar es únicamente una acción visual.
       NO invalida la atención clínica activa ni rompe el contexto maestro.
     */
+    detalleAtencionRevision += 1; /* IASYN2 PROTECCIÓN V1 */
     const box = $('auroAtencionActivaBox');
     if(box){
       box.style.display = 'none';
@@ -2944,13 +2966,25 @@
     const recetas = recetasPorAtencion(a);
 
     let recetasHTML = '';
-    if(!recetas.length && !recetasSheetsCargadas && !recetasSheetsCargando){
-      cargarRecetasDesdeSheetsAtenciones(false).then(function(){
-        const actual = leerLocal().find(x => String(x.id_atencion || '') === String(a.id_atencion || ''));
+    /* IASYN2 PROTECCIÓN V1: compartir la carga existente sin repintar una selección obsoleta. */
+    const revisionDetalle = ++detalleAtencionRevision;
+    const epochDetalle = contextoAtencionEpoch;
+    const idDetalle = String(a.id_atencion || '').trim();
+    const pacienteDetalle = String(a.id_paciente || '').trim();
+    const leerTokenDetalle = () => typeof window.AUROSANAX_SEGURIDAD?.obtenerToken === 'function' ? String(window.AUROSANAX_SEGURIDAD.obtenerToken() || '') : null;
+    const tokenDetalle = leerTokenDetalle();
+    if(!recetas.length && !recetasSheetsCargadas){
+      if(!recetasDetallePendiente && !recetasSheetsCargando){
+        recetasDetallePendiente = cargarRecetasDesdeSheetsAtenciones(false).finally(function(){ recetasDetallePendiente = null; });
+      }
+      if(recetasDetallePendiente) recetasDetallePendiente.then(function(){
+        if(!recetasSheetsCargadas || revisionDetalle !== detalleAtencionRevision || epochDetalle !== contextoAtencionEpoch || tokenDetalle !== leerTokenDetalle()) return;
+        if(!idDetalle || !pacienteDetalle || String(atencionActivaId || '').trim() !== idDetalle || idPacienteActivo() !== pacienteDetalle || $('auroAtencionActivaBox') !== box || box.style.display === 'none') return;
+        const actual = leerLocal().find(x => String(x.id_atencion || '').trim() === idDetalle && String(x.id_paciente || '').trim() === pacienteDetalle);
         if(actual){
           renderDetalleAtencion(normalizar(actual));
         }
-      });
+      }).catch(function(error){ console.warn(MODULO, 'No se pudo refrescar el detalle de recetas.', error); });
     }
 
     if(recetas.length){
@@ -3598,9 +3632,16 @@
       Los refuerzos son necesarios porque algunos módulos terminan de
       renderizarse de forma asíncrona después del cambio de paciente.
     */
+    /* IASYN2 PROTECCIÓN V1: los refuerzos pertenecen exclusivamente a la historia nueva original. */
+    const epochHistoriaNueva = contextoAtencionEpoch;
+    const pacienteHistoriaNueva = idPacienteNuevo || idPacienteActivo();
+    const leerTokenHistoriaNueva = () => typeof window.AUROSANAX_SEGURIDAD?.obtenerToken === 'function' ? String(window.AUROSANAX_SEGURIDAD.obtenerToken() || '') : null;
+    const tokenHistoriaNueva = leerTokenHistoriaNueva();
+    const contextoHistoriaNuevaVigente = () => contextoAtencionEpoch === epochHistoriaNueva && !atencionActivaId && idPacienteActivo() === pacienteHistoriaNueva && tokenHistoriaNueva === leerTokenHistoriaNueva();
+    const reforzarLimpiezaHistoriaNueva = () => { if(contextoHistoriaNuevaVigente()) auroLimpiarCamposModulosConsultaNueva(); };
     auroLimpiarCamposModulosConsultaNueva();
-    setTimeout(auroLimpiarCamposModulosConsultaNueva, 180);
-    setTimeout(auroLimpiarCamposModulosConsultaNueva, 650);
+    setTimeout(reforzarLimpiezaHistoriaNueva, 180);
+    setTimeout(reforzarLimpiezaHistoriaNueva, 650);
 
     /*
       Se invocan únicamente limpiadores públicos ya existentes.
@@ -3648,7 +3689,7 @@
     }
 
     setTimeout(function(){
-      renderAtencionesPaciente();
+      if(contextoHistoriaNuevaVigente()) renderAtencionesPaciente(); /* IASYN2 PROTECCIÓN V1 */
     }, 220);
   }
 
@@ -4113,6 +4154,34 @@
     };
   };
 
+
+  /* ============================================================
+     IASYN2 | ATENCIONES MENSAJES V1 (adaptado de AUROSANAX, 27/11/2026) — DENTRO DEL MÓDULO
+     Los avisos alert() de este módulo pasan a ventana premium (no congelan
+     la pantalla). Solo afecta a este archivo: el alert del navegador del
+     resto del ERP sigue igual. Las 2 preguntas («¿Finalizar esta atención?»
+     y «el médico ya tiene atenciones abiertas») usan
+     auroConfirmarAtencionesV1, que espera la respuesta igual que antes.
+  ============================================================ */
+  function alert(mensaje){
+    try{
+      if(typeof window.auroAvisoPremiumV1 === 'function'){
+        window.auroAvisoPremiumV1(mensaje);
+        return;
+      }
+    }catch(e){}
+    window.alert(mensaje);
+  }
+
+  function auroConfirmarAtencionesV1(mensaje){
+    try{
+      if(typeof window.auroConfirmarPremiumV1 === 'function'){
+        return window.auroConfirmarPremiumV1(mensaje);
+      }
+    }catch(e){}
+    return Promise.resolve(window.confirm(mensaje));
+  }
+  /* FIN ATENCIONES MENSAJES V1 */
 })();
 
 /* =====================================================
@@ -7779,3 +7848,261 @@
 
   console.info(MODULO+' cargado.');
 })();
+/* ============================================================
+   IASYN2 | ATENCIONES GUARDADO REAL V1 (adaptado de AUROSANAX, 27/11/2026) — BLOQUE AGREGADO
+   Solo para guardarAtencion y editarAtencion (enviados desde este módulo):
+   - se lee la respuesta real; si el servidor responde success:false, el
+     envío se toma como fallido (ya no se cuenta como «enviada»).
+   - MODO SUAVE: si no hay respuesta legible, todo sigue igual que antes.
+   Iniciar y Finalizar atención NO cambian: siguen confirmando con su
+   lectura posterior de la hoja (verificarEstadoAtencionRemoto), como hoy.
+   Con esto, un envío rechazado por el servidor ya no se cuenta como enviado.
+   NO TOCA: control de corrección clínica, auditoría, fechas, botones,
+   doble clic, otros módulos, Apps Script.
+============================================================ */
+/* ---- Ventanas premium compartidas (se definen una sola vez) ----
+   auroAvisoPremiumV1(texto)      -> reemplaza a alert(), no congela.
+   auroConfirmarPremiumV1(texto)  -> reemplaza a confirm(), devuelve
+                                     una promesa con true / false.
+   Las ventanas salen una detrás de otra (en fila), nunca se pisan.
+   Si la página aún no tiene <body>, usa el aviso normal del navegador. */
+(function(){
+  'use strict';
+  if(typeof window.auroAvisoPremiumV1 === 'function' &&
+     typeof window.auroConfirmarPremiumV1 === 'function') return;
+
+  var ID = 'auroVentanaPremiumV1';
+  var cola = Promise.resolve();
+
+  function estiloPorTexto(texto){
+    var t = String(texto || '').toLowerCase();
+    if(/correctamente|confirmad[oa]|guardad[oa] y|vinculado/.test(t) && !/no se pudo|pero no/.test(t)){
+      return { icono:'✅', color:'#15803d', titulo:'Listo' };
+    }
+    if(/no se pudo|no fue posible|no se encontr|no hay |falló|fallo|error|rechaz|no se guard|no tiene|no es |no se activ|no confirm|pero no/.test(t)){
+      return { icono:'⚠️', color:'#b45309', titulo:'Atención' };
+    }
+    return { icono:'ℹ️', color:'#0f766e', titulo:'Aviso' };
+  }
+
+  function crearBoton(texto, principal, color){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = texto;
+    b.style.cssText = (principal
+      ? 'background:' + color + ';color:#fff;border:1px solid ' + color + ';'
+      : 'background:#fff;color:#334155;border:1px solid #cbd5e1;') +
+      'border-radius:10px;padding:10px 16px;font-size:15px;font-weight:600;' +
+      'cursor:pointer;min-width:120px;flex:1 1 auto;';
+    return b;
+  }
+
+  function mostrar(op){
+    return new Promise(function(resolve){
+      try{
+        if(!document.body){
+          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          else { window.alert(op.texto); resolve(true); }
+          return;
+        }
+        var previo = document.getElementById(ID);
+        if(previo && previo.parentNode) previo.parentNode.removeChild(previo);
+
+        var est = estiloPorTexto(op.texto);
+        var color = op.color || est.color;
+
+        var fondo = document.createElement('div');
+        fondo.id = ID;
+        fondo.setAttribute('role', 'dialog');
+        fondo.setAttribute('aria-modal', 'true');
+        fondo.style.cssText =
+          'position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.45);' +
+          'display:flex;align-items:center;justify-content:center;padding:16px;';
+
+        var caja = document.createElement('div');
+        caja.style.cssText =
+          'background:#fff;border-radius:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto;' +
+          'box-shadow:0 20px 50px rgba(0,0,0,.25);padding:22px 20px 18px;font-family:inherit;' +
+          'border-top:5px solid ' + color + ';';
+
+        var icono = document.createElement('div');
+        icono.style.cssText = 'font-size:30px;line-height:1;margin-bottom:8px;';
+        icono.textContent = op.icono || (op.tipo === 'confirmar' ? '❓' : est.icono);
+
+        var titulo = document.createElement('div');
+        titulo.style.cssText = 'font-size:18px;font-weight:700;color:#0f172a;margin-bottom:8px;';
+        titulo.textContent = op.titulo || (op.tipo === 'confirmar' ? 'Confirme por favor' : est.titulo);
+
+        var cuerpo = document.createElement('div');
+        cuerpo.style.cssText = 'font-size:15px;color:#475569;line-height:1.45;white-space:pre-line;margin-bottom:16px;word-break:break-word;';
+        cuerpo.textContent = op.texto;
+
+        var fila = document.createElement('div');
+        fila.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;';
+
+        var terminado = false;
+        function terminar(valor){
+          if(terminado) return;
+          terminado = true;
+          document.removeEventListener('keydown', teclas, true);
+          if(fondo.parentNode) fondo.parentNode.removeChild(fondo);
+          resolve(valor);
+        }
+        function teclas(ev){
+          if(ev.key === 'Escape'){ ev.preventDefault(); terminar(op.tipo === 'confirmar' ? false : true); }
+        }
+
+        var principal;
+        if(op.tipo === 'confirmar'){
+          var no = crearBoton(op.textoNo || 'Cancelar', false, color);
+          principal = crearBoton(op.textoSi || 'Aceptar', true, color);
+          no.addEventListener('click', function(){ terminar(false); });
+          principal.addEventListener('click', function(){ terminar(true); });
+          fila.appendChild(no);
+          fila.appendChild(principal);
+        }else{
+          principal = crearBoton('Entendido', true, color);
+          principal.addEventListener('click', function(){ terminar(true); });
+          fila.appendChild(principal);
+        }
+
+        caja.appendChild(icono);
+        caja.appendChild(titulo);
+        caja.appendChild(cuerpo);
+        caja.appendChild(fila);
+        fondo.appendChild(caja);
+        document.body.appendChild(fondo);
+        document.addEventListener('keydown', teclas, true);
+        try{ principal.focus(); }catch(e){}
+      }catch(error){
+        console.warn('IASYN VENTANAS PREMIUM V1:', error);
+        try{
+          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          else { window.alert(op.texto); resolve(true); }
+        }catch(e){ resolve(op.tipo === 'confirmar' ? false : true); }
+      }
+    });
+  }
+
+  function enFila(op){
+    var p = cola.then(function(){ return mostrar(op); });
+    cola = p.catch(function(){});
+    return p;
+  }
+
+  window.auroAvisoPremiumV1 = function(texto, op){
+    op = op || {};
+    return enFila({ tipo:'aviso', texto:String(texto == null ? '' : texto),
+      titulo:op.titulo, icono:op.icono, color:op.color });
+  };
+
+  window.auroConfirmarPremiumV1 = function(texto, op){
+    op = op || {};
+    return enFila({ tipo:'confirmar', texto:String(texto == null ? '' : texto),
+      titulo:op.titulo, icono:op.icono, color:op.color, textoSi:op.textoSi, textoNo:op.textoNo });
+  };
+})();
+/* ---- Guardado real compartido (se define una sola vez) ----
+   auroGuardadoRealInstalarV1(nombre, opciones) envuelve window.fetch SOLO
+   para los pedidos POST con mode:'no-cors' cuyas acciones se indiquen.
+   - Quita el no-cors para poder leer la respuesta real del servidor.
+   - success:false  -> el guardado se toma como fallido (lanza error con el motivo).
+   - sin respuesta legible: modo estricto = fallido; modo suave = sigue igual que antes.
+   - Sin red: lanza el error, igual que antes.
+   - Cualquier otro pedido pasa sin tocar. Respeta los envoltorios previos
+     (pase de sesión, Historia guardado real): se encadena, no los reemplaza. */
+(function(){
+  'use strict';
+  if(typeof window.auroGuardadoRealInstalarV1 === 'function') return;
+
+  function leerCuerpo(init){
+    try{
+      if(!init || typeof init.body !== 'string') return null;
+      var cuerpo = JSON.parse(init.body);
+      return cuerpo && typeof cuerpo === 'object' ? cuerpo : null;
+    }catch(e){
+      return null;
+    }
+  }
+
+  window.auroGuardadoRealInstalarV1 = function(nombre, op){
+    op = op || {};
+    var marca = '__auroGuardadoRealV1_' + nombre;
+    if(window[marca]) return;
+    window[marca] = true;
+
+    var fetchPrevio = window.fetch;
+    if(typeof fetchPrevio !== 'function') return;
+
+    var acciones = op.acciones || {};
+
+    function avisar(motivo){
+      if(!op.tituloVentana || typeof window.auroAvisoPremiumV1 !== 'function') return;
+      try{
+        window.auroAvisoPremiumV1(motivo, { titulo: op.tituloVentana, icono:'❌', color:'#b91c1c' });
+      }catch(e){}
+    }
+
+    var envoltura = async function(input, init){
+      var metodo = String((init && init.method) || 'GET').toUpperCase();
+      var cuerpo = (metodo === 'POST' && init && init.mode === 'no-cors') ? leerCuerpo(init) : null;
+      var accion = cuerpo ? String(cuerpo.accion || '') : '';
+
+      if(!accion || !Object.prototype.hasOwnProperty.call(acciones, accion)){
+        return fetchPrevio.apply(this, arguments);
+      }
+
+      var initLeible = Object.assign({}, init);
+      delete initLeible.mode;
+
+      if(typeof op.ajustarCuerpo === 'function'){
+        try{
+          var ajustado = op.ajustarCuerpo(accion, cuerpo);
+          if(ajustado) initLeible.body = JSON.stringify(ajustado);
+        }catch(errorAjuste){
+          console.warn('IASYN GUARDADO REAL V1 (' + nombre + '):', errorAjuste);
+        }
+      }
+
+      var respuesta;
+      try{
+        respuesta = await fetchPrevio.call(window, input, initLeible);
+      }catch(errorRed){
+        if(op.estricto) avisar('No hubo conexión con el servidor. Revise el internet y vuelva a intentar.');
+        throw errorRed;
+      }
+
+      var datos = null;
+      try{ datos = await respuesta.clone().json(); }catch(e){ datos = null; }
+
+      if(!datos || typeof datos !== 'object'){
+        if(!op.estricto) return respuesta;
+        var sinConfirmar = 'El servidor no confirmó el guardado. Vuelva a intentar.';
+        avisar(sinConfirmar);
+        throw new Error(sinConfirmar);
+      }
+
+      if(datos.success === false){
+        var motivo = String(datos.message || datos.error || 'El servidor no aceptó el guardado.');
+        avisar(motivo);
+        var error = new Error(motivo);
+        error.auroRespuestaServidor = datos;
+        throw error;
+      }
+
+      return respuesta;
+    };
+
+    envoltura[marca] = true;
+    window.fetch = envoltura;
+  };
+})();
+(function(){
+  'use strict';
+  if(typeof window.auroGuardadoRealInstalarV1 !== 'function') return;
+  window.auroGuardadoRealInstalarV1('atenciones', {
+    acciones: { guardarAtencion: 1, editarAtencion: 1 },
+    estricto: false
+  });
+})();
+/* FIN ATENCIONES GUARDADO REAL V1 */

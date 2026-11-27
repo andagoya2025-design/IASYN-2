@@ -11669,9 +11669,9 @@ if(typeof showScreen==='function'){
 <script id="ordenes-medicas-aurosanax-script" type="application/json" data-iasyn-legacy-disabled="true">
 {"iasyn":"legacy_index_ordenes_desactivado","owner":"plan.js","documento_formal":"ordenes_medicas.js","motivo":"evitar_doble_motor_y_colision_de_funciones"}
 </script>
-  <script src="antecedentes.js?v=20260824_1"></script>
+  <script src="antecedentes.js?v=20261127_iasyn13"></script>
   <!-- AUROSANAX - Módulo Anamnesis inteligente -->
-  <script src="anamnesis.js?v=20260824_1"></script>
+  <script src="anamnesis.js?v=20261127_iasyn13"></script>
 
   <!-- =========================================================
        AUROSANAX · DICTADO CLÍNICO · CONEXIÓN REVERSIBLE
@@ -11688,7 +11688,7 @@ if(typeof showScreen==='function'){
   <script src="cie10_inteligente.js?v=20260824_1"></script>
   <script src="consentimientos.js?v=20260824_1"></script>
   <script src="firma_electronica.js?v=20261115_f1"></script>
-  <script src="recetas.js?v=20261115_f1"></script>
+  <script src="recetas.js?v=20261127_iasyn13"></script>
 
 <script>
 /* =====================================================
@@ -12580,9 +12580,9 @@ if(typeof showScreen==='function'){
 })();
 </script>
 
-<script src="pacientes.js?v=20260824_1"></script>
+<script src="pacientes.js?v=20261127_iasyn13"></script>
 <!-- AUROSANAX - Módulo Agenda Médica -->
-<script src="agenda.js?v=20260824_1"></script>
+<script src="agenda.js?v=20261127_iasyn13"></script>
 <!-- IASYN2: guía contextual aislada; no participa en persistencia clínica -->
 <script src="guia.js?v=EIC_GUIA_V1"></script>
 <script id="auro-erp-inicio-despues-seguridad">
@@ -12617,14 +12617,14 @@ if(typeof showScreen==='function'){
 <script src="catalogo_medicamentos.js?v=20260908_1"></script>
 
 <!-- AUROSANAX - Módulo Plan clínico Fase 1 -->
-<script src="plan.js?v=20261115_f2"></script>
+<script src="plan.js?v=20261127_iasyn13"></script>
 
 <!-- AUROSANAX - Módulo Atenciones -->
-<script src="atenciones.js?v=20261021_ANTIRREGRESIVO_1"></script>
+<script src="atenciones.js?v=20261127_iasyn13"></script>
 <script src="ordenes_medicas.js?v=20261115_f2"></script>
 
 <!-- AUROSANAX - Módulo Obstetricia por atención -->
-<script src="obstetricia.js?v=20260824_1"></script>
+<script src="obstetricia.js?v=20261127_iasyn13"></script>
 
 <!-- AUROSANAX - Centro de integración clínica Diagnósticos
      Carga al final, después de Plan, Atenciones, Ginecología y Obstetricia. -->
@@ -13045,7 +13045,7 @@ if(typeof showScreen==='function'){
 
 
 <!-- AUROSANAX FASE 4: protección de acceso del ERP -->
-<script src="seguridad.js?v=20260907-ENDPOINT-CENTRAL-V1"></script>
+<script src="seguridad.js?v=20261127_iasyn13"></script>
 <script id="auro-seguridad-index-guard">
 (function(){
   'use strict';
@@ -14301,6 +14301,96 @@ if(typeof showScreen==='function'){
 
   restaurarPrefs();
   refrescarVisibilidad();
+})();
+</script>
+
+<script>
+/* ============================================================
+   IASYN2 | HISTORIA GUARDADO REAL V1 (adaptado de AUROSANAX, 27/11/2026) — BLOQUE AGREGADO
+   Problema: "Guardar historia" enviaba el pedido a ciegas (no-cors) y
+   siempre decía "guardado", aunque el servidor lo rechazara o fallara.
+   Ahora, SOLO para guardarHistoriaClinica y editarHistoriaClinica:
+   - el pedido se envía de forma que se pueda leer la respuesta real;
+   - si el servidor responde success:false o no confirma, el guardado
+     se toma como fallido:
+     la pantalla muestra su aviso de error de siempre y una ventana con
+     el motivo real;
+   - si responde bien, todo sigue exactamente igual que antes.
+   NO TOCA: otros módulos y acciones, botones, doble clic, datos enviados,
+   Apps Script. En IASYN 2 no depende de ningún pase de sesión.
+============================================================ */
+(function(){
+  'use strict';
+  if(window.__AURO_HC_GUARDADO_REAL_V1__) return;
+  window.__AURO_HC_GUARDADO_REAL_V1__ = true;
+
+  var fetchPrevio = window.fetch;
+  if(typeof fetchPrevio !== 'function') return;
+
+  var ACCIONES = { guardarHistoriaClinica: 1, editarHistoriaClinica: 1 };
+
+  function accionDelPedido(init){
+    try{
+      if(!init || typeof init.body !== 'string') return '';
+      var cuerpo = JSON.parse(init.body);
+      return cuerpo && typeof cuerpo === 'object' ? String(cuerpo.accion || '') : '';
+    }catch(e){
+      return '';
+    }
+  }
+
+  function avisar(motivo){
+    setTimeout(function(){
+      var modal = window.auroPlanRecetaV1MostrarModal;
+      if(typeof modal !== 'function') return;
+      modal({
+        icono: '❌', color: '#b91c1c',
+        titulo: 'La historia no se guardó',
+        texto: motivo,
+        botones: [{ texto: 'Entendido', valor: 'ok', principal: true }]
+      });
+    }, 0);
+  }
+
+  var fetchHistoria = async function(input, init){
+    var metodo = String((init && init.method) || 'GET').toUpperCase();
+    var accion = (metodo === 'POST' && init && init.mode === 'no-cors') ? accionDelPedido(init) : '';
+
+    if(!ACCIONES[accion]){
+      return fetchPrevio.apply(this, arguments);
+    }
+
+    var initLeible = Object.assign({}, init);
+    delete initLeible.mode;
+
+    var respuesta;
+    try{
+      respuesta = await fetchPrevio.call(window, input, initLeible);
+    }catch(errorRed){
+      avisar('No hubo conexión con el servidor. Revise el internet y vuelva a presionar «Guardar historia».');
+      throw errorRed;
+    }
+
+    var datos = null;
+    try{ datos = await respuesta.clone().json(); }catch(e){ datos = null; }
+
+    if(!datos || typeof datos !== 'object'){
+      var sinConfirmar = 'El servidor no confirmó el guardado. Vuelva a presionar «Guardar historia».';
+      avisar(sinConfirmar);
+      throw new Error(sinConfirmar);
+    }
+
+    if(datos.success === false){
+      var motivo = String(datos.message || 'El servidor no aceptó el guardado.');
+      avisar(motivo);
+      throw new Error(motivo);
+    }
+
+    return respuesta;
+  };
+
+  fetchHistoria.__auroHcGuardadoRealV1 = true;
+  window.fetch = fetchHistoria;
 })();
 </script>
 
