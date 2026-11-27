@@ -16,12 +16,12 @@
 })(typeof window==='object'?window:null, function(w){
   'use strict';
   const d=w.document, PREFIX='aurosanax.notificaciones.v1.', E='aurosanax:';
-  const modules={atenciones:'Atenciones',anamnesis:'Anamnesis',firma:'Firma electrónica',diagnosticos:'Diagnósticos',agenda:'Agenda',pacientes:'Pacientes',examen:'Examen físico',plan:'Plan clínico',recetas:'Recetas',documentos:'Documentos',resultados:'Resultados',obstetricia:'Obstetricia',estetica:'Estética',recomendaciones:'Recomendaciones',certificados:'Certificados',ordenes:'Órdenes médicas'};
-  const ready=new Set(['atenciones','anamnesis','diagnosticos','examen','recetas','firma','recomendaciones','certificados','ordenes']);
+  const modules={atenciones:'Atenciones',anamnesis:'Anamnesis',firma:'Firma electrónica',diagnosticos:'Diagnósticos',agenda:'Agenda',pacientes:'Pacientes',examen:'Examen físico',plan:'Plan clínico',recetas:'Recetas',documentos:'Documentos',resultados:'Resultados',obstetricia:'Obstetricia',estetica:'Estética',recomendaciones:'Recomendaciones',certificados:'Certificados',ordenes:'Órdenes médicas',historia:'Historia clínica'};
+  const ready=new Set(['atenciones','anamnesis','diagnosticos','examen','recetas','firma','recomendaciones','certificados','ordenes','historia']);
   const extraModules=new Set(['diagnosticos','examen']);
   const recetaMessages=Object.freeze({alta:'Receta médica guardada correctamente.',edicion:'Receta médica actualizada correctamente.',plan_pendiente:'Receta guardada. Sincronización con el Plan no confirmada.',no_confirmada:'No se pudo confirmar el guardado de la receta.'});
   const legacyReady=new Set(['atenciones','anamnesis']);
-  const messages={recomendacion:'Recomendaciones guardadas correctamente.',firma:'Documento firmado correctamente.',inicio:'Atención iniciada y confirmada.',cierre:'Atención finalizada y confirmada.',anamnesis:'Anamnesis guardada y confirmada.',pendiente:'Atención: confirmación de guardado pendiente.',prueba:'Prueba de notificaciones de IASYN.',firma_receta:'Receta firmada correctamente.',firma_certificado:'Certificado firmado correctamente.',firma_recomendacion:'Recomendaciones firmadas correctamente.',firma_orden:'Orden médica firmada correctamente.',certificado:'Certificado guardado correctamente.',orden:'Orden médica emitida correctamente.'};
+  const messages={recomendacion:'Recomendaciones guardadas correctamente.',firma:'Documento firmado correctamente.',inicio:'Atención iniciada y confirmada.',cierre:'Atención finalizada y confirmada.',anamnesis:'Anamnesis guardada y confirmada.',pendiente:'Atención: confirmación de guardado pendiente.',prueba:'Prueba de notificaciones de IASYN.',firma_receta:'Receta firmada correctamente.',firma_certificado:'Certificado firmado correctamente.',firma_recomendacion:'Recomendaciones firmadas correctamente.',firma_orden:'Orden médica firmada correctamente.',certificado:'Certificado guardado correctamente.',orden:'Orden médica emitida correctamente.',historia:'Historia clínica guardada correctamente.'};
   const clean=x=>typeof x==='string'?x.trim():'';
   const now=()=>Date.now();
   const limit=(x,a,b,f)=>typeof x==='number'&&Number.isFinite(x)?Math.min(b,Math.max(a,x)):f;
@@ -44,7 +44,7 @@
     p.firmaRecetaV1=true;
     if(raw.recomendacionesV1===true)for(const c of ['visual','audio'])if(typeof raw.modules?.recomendaciones?.[c]==='boolean')p.modules.recomendaciones[c]=raw.modules.recomendaciones[c];
     p.recomendacionesV1=true;
-    if(raw.iasynDocumentosV1===true)for(const k of ['certificados','ordenes'])for(const c of ['visual','audio'])if(typeof raw.modules?.[k]?.[c]==='boolean')p.modules[k][c]=raw.modules[k][c];
+    if(raw.iasynDocumentosV1===true)for(const k of ['certificados','ordenes','historia'])for(const c of ['visual','audio'])if(typeof raw.modules?.[k]?.[c]==='boolean')p.modules[k][c]=raw.modules[k][c];
     p.iasynDocumentosV1=true;
     return p;
   }
@@ -148,9 +148,13 @@
     const k=x.id_operacion_nv,pac=clean(x.id_paciente),hist=clean(x.id_historia);
     if(!Number.isSafeInteger(k)||k<=0||!pac||!hist)return;
     if(kind==='begin'){if(k<=anHigh)return;anHigh=k;for(const [id,t] of anOps){if(now()-t.at>300000)anOps.delete(id);}if(anOps.size<32)anOps.set(k,{...ticket(),pac,hist});return;}
-    const t=anOps.get(k);if(!valid(t)||t.pac!==pac||t.hist!==hist)return;
+    const t=anOps.get(k);if(!valid(t)||t.pac!==pac||t.hist!==hist){anOps.delete(k);return;}
+    anOps.delete(k);
     if(kind==='confirmed'&&!clean(x.actualizado_en))return;
-    anOps.delete(k);publish('anamnesis',kind==='confirmed'?'anamnesis':'pendiente','ana-op:'+generation+':'+k,true);
+    /* IASYN: el guardado automático mientras se escribe NO habla. Solo se avisa
+       si la persona presionó un botón «Guardar…» en esta atención (últimos 60 s). */
+    if(!iasynGuardarReciente(true))return;
+    publish('anamnesis',kind==='confirmed'?'anamnesis':'pendiente','ana-op:'+generation+':'+k,true);
   }
   function anInput(x,kind){
     if(Object.prototype.hasOwnProperty.call(x,'id_operacion_nv')){anOperation(x,kind);return;}
@@ -280,6 +284,7 @@
     return !!origen&&sync()&&origen.generation===generation&&origen.context===context&&origen.epoch===epoch;
   }
   function entregarAvisoFirma(){
+    try{iasynEntregarFirma();}catch{} /* IASYN: se entrega aquí, DESPUÉS de reactivar el audio al volver al ERP */
     const aviso=avisoFirmaPendiente;
     if(!aviso)return;
     if(!contextoFirmaVigente(aviso.origen)||now()-aviso.at>120000){
@@ -304,6 +309,32 @@
     if(seen.has('firma-receta:'+id))return;
     avisoFirmaPendiente={origen,id,at:now()};
     w.setTimeout(entregarAvisoFirma,0);
+  }));
+  /* IASYN 2 — clic humano en «Guardar…» (para Anamnesis e Historia) y control de ocupación. */
+  let iasynClicGuardar=null;
+  d.addEventListener('click',e=>{
+    try{
+      if(!e.isTrusted||role!=='main')return;
+      const b=e.target?.closest?.('button');
+      if(!b||b.disabled||!/guardar/i.test(String(b.textContent||'')))return;
+      if(!sync())return;
+      iasynClicGuardar=ticket();
+    }catch{}
+  },true);
+  function iasynGuardarReciente(consumir){
+    const t=iasynClicGuardar;
+    if(!t||!sync()||t.generation!==generation||t.context!==context||now()-t.at>60000)return false;
+    if(consumir)iasynClicGuardar=null;
+    return true;
+  }
+  function anBusy(){
+    for(const [id,t] of anOps){if(now()-t.at>20000)anOps.delete(id);}
+    return anJobs>0||anOps.size>0;
+  }
+  w.addEventListener(E+'historia-guardada',safe(x=>{
+    if(role!=='main'||!sync()||x.confirmado!==true||x.sin_cambios===true)return;
+    if(!iasynGuardarReciente(true))return;
+    publish('historia','historia','historia:'+now(),true);
   }));
   /* IASYN 2 — FIRMA (todos los documentos) sin tocar firma_electronica.js.
      Origen: clic humano en un botón «Firmar…» de la atención activa.
@@ -340,8 +371,6 @@
     iasynAvisoFirma={origen,id,at:now(),msg};
     w.setTimeout(iasynEntregarFirma,0);
   }));
-  w.addEventListener('focus',()=>iasynEntregarFirma());
-  d.addEventListener('visibilitychange',()=>{if(!d.hidden)iasynEntregarFirma();});
   /* IASYN 2 — Certificado guardado / Orden médica emitida: solo tras respuesta OK del servidor
      y si la atención y el contexto siguen siendo los mismos. */
   function iasynDocumentoGuardado(mod,msg,e){
@@ -391,7 +420,7 @@
   function cancelDxRetry(){if(dxRetryTimer!==null){w.clearTimeout(dxRetryTimer);dxRetryTimer=null;}}
   function retryDxAudio(q){
     if(!valid(q.ticket)||!dxAllowed('diagnosticos')||!enabled()||!armed||!focused()||mic.size||starting||closing||!prefs.modules.diagnosticos.audio||now()-q.at>=5000)return;
-    if(playing||prime||queue.length||anJobs||anOps.size||tones.size||now()<quietUntil){
+    if(playing||prime||queue.length||anBusy()||tones.size||now()<quietUntil){
       dxRetryTimer=w.setTimeout(()=>{dxRetryTimer=null;retryDxAudio(q);},100);return;
     }
     queue.push(q);w.setTimeout(pump,0);
@@ -411,13 +440,13 @@
       }else dxVisual(x.mod,text);
       // Los avisos de nueva cobertura son subordinados a Atenciones y Anamnesis.
       // Los avisos existentes de RC7 tienen prioridad sobre Recetas.
-      const priorizarRC7=x.mod!=='recetas'&&(playing?.mod==='recetas'||(!playing&&queue[0]?.mod==='recetas'))&&prefs.modules[x.mod].audio&&enabled()&&armed&&focused()&&!mic.size&&!anJobs&&!anOps.size;
+      const priorizarRC7=x.mod!=='recetas'&&(playing?.mod==='recetas'||(!playing&&queue[0]?.mod==='recetas'))&&prefs.modules[x.mod].audio&&enabled()&&armed&&focused()&&!mic.size&&!anBusy();
       if(priorizarRC7)preemptDxAudio();
-      if(x.mod==='diagnosticos'&&prefs.modules[x.mod].audio&&enabled()&&armed&&focused()&&!mic.size&&(playing||queue.length||anJobs||anOps.size||tones.size||(!priorizarRC7&&now()<quietUntil))){
+      if(x.mod==='diagnosticos'&&prefs.modules[x.mod].audio&&enabled()&&armed&&focused()&&!mic.size&&(playing||queue.length||anBusy()||tones.size||(!priorizarRC7&&now()<quietUntil))){
         if(c.id!==context||c.epoch!==epoch)continue;
         cancelDxRetry();retryDxAudio({text,mod:x.mod,ticket:ticket(),at:x.at,rc6Extra:true});continue;
       }
-      if(!prefs.modules[x.mod].audio||!enabled()||!armed||!focused()||mic.size||playing||queue.length||anJobs||anOps.size||tones.size||(!priorizarRC7&&now()<quietUntil))continue;
+      if(!prefs.modules[x.mod].audio||!enabled()||!armed||!focused()||mic.size||playing||queue.length||anBusy()||tones.size||(!priorizarRC7&&now()<quietUntil))continue;
       if(c.id!==context||c.epoch!==epoch){if(!sync()||context!==c.id||epoch!==c.epoch)continue;}
       if(!dxAllowed(x.mod))continue;
       queue.push({text,mod:x.mod,ticket:ticket(),at:now(),rc6Extra:true});w.setTimeout(pump,0);
