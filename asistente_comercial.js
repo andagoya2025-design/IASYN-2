@@ -886,6 +886,26 @@
    * PLACEHOLDERS
    * ========================================================== */
 
+  /* IASYN 2.1.0: dirección del centro desde Configuración → Datos del centro
+     (misma lectura pública que usan el ERP y el portal de resultados). */
+  let direccionCentroCache = "";
+  let direccionCentroPedida = false;
+  function direccionCentro() {
+    if (!direccionCentroPedida) {
+      direccionCentroPedida = true;
+      try {
+        apiGet("obtenerConfiguracion")
+          .then(cfg => {
+            const c = cfg && typeof cfg === "object" ? (cfg.data && typeof cfg.data === "object" ? cfg.data : cfg) : {};
+            direccionCentroCache = asString(c.direccion_clinica || c.direccion || "").trim();
+          })
+          .catch(() => {});
+      } catch (_e) {}
+    }
+    return direccionCentroCache;
+  }
+  try { global.setTimeout(direccionCentro, 0); } catch (_e) {}
+
   function buildPlaceholderContext(extraContext) {
     const business = CONFIG.business || {};
     const runtime = CONFIG.runtimeDefaults || {};
@@ -897,7 +917,7 @@
       medico: "",
       servicio: "",
       enlace: runtime.enlace || business.appointmentUrl || "",
-      ubicacion: runtime.ubicacion || business.address || "",
+      ubicacion: runtime.ubicacion || business.address || direccionCentro() || "nuestro consultorio",
       ...(extraContext || {})
     };
   }

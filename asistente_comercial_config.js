@@ -59,12 +59,17 @@
       businessType: "CONSULTORIO_MEDICO",
       displayName: "",
       publicBrandName: "",
-      city: "Guayaquil",
+      /* IASYN 2.1.0: sin datos fijos de un centro. La dirección sale de
+         Configuración → Datos del centro y el enlace de citas es el
+         formulario de ESTE mismo sitio. */
+      city: "",
       country: "Ecuador",
-      address:
-        "Edificio Ágora 21, sector Mall del Sol, Guayaquil, Ecuador.",
-      neverMentionCities: ["Quito"],
-      appointmentUrl: "https://iasyn.fyi/formulariocitas.html",
+      address: "",
+      neverMentionCities: [],
+      appointmentUrl: (function () {
+        try { return new URL("formulariocitas.html", global.location.href).href; }
+        catch (_e) { return ""; }
+      })(),
       defaultChannel: "GENERAL"
     },
 
@@ -413,7 +418,7 @@
         category: "UBICACION",
         title: "Ubicación",
         response:
-          "Estamos en el Edificio Ágora 21, sector Mall del Sol, en Guayaquil. Si deseas, te comparto la ubicación.",
+          "Estamos en {{ubicacion}}. Si deseas, te comparto la ubicación.",
         meta: {
           keywords: [
             "ubicación",
