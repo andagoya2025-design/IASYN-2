@@ -1666,6 +1666,7 @@ async function solicitarFirmaOrden(id){
         state.firmasPorDocumento[id]=firmada;
         render(); // Actualizacion visual sin recargar la pagina.
         aviso('Orden médica firmada electrónicamente y archivada.','ok');
+        try{ window.dispatchEvent(new CustomEvent('aurosanax:iasyn-firma-documento-confirmada',{detail:{tipo_documento:'ORDEN_MEDICA',id_atencion:txt(proceso.id_atencion),id_solicitud:txt(proceso.id_solicitud)}})); }catch(_e){} /* IASYN2 VOZ FIRMA V1.5: solo aviso de voz */
         return;
       }
       if(valor==='CANCELADA'){

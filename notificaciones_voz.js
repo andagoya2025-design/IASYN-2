@@ -429,7 +429,9 @@
     iasynAvisoFirma=null;
     publish('firma',aviso.msg,'firma-doc:'+aviso.id);
   }
-  w.addEventListener(E+'firma-electronica-completada',safe(x=>{
+  /* IASYN2 VOZ FIRMA V1.5: Certificados y Órdenes firman con su propio flujo y no emiten
+     «firma-electronica-completada»; emiten este aviso propio (solo lo escucha la voz). */
+  function iasynFirmaConfirmada(x){
     if(role!=='main'||!x||!sync())return;
     const id=clean(x.id_solicitud);
     if(!id||seen.has('firma-doc:'+id)||iasynAvisoFirma?.id===id)return;
@@ -440,7 +442,9 @@
     const msg=IASYN_FIRMA_MSG[clean(x.tipo_documento).toUpperCase()]||'firma';
     iasynAvisoFirma={id,at:now(),msg,owner};
     w.setTimeout(iasynEntregarFirma,0);
-  }));
+  }
+  w.addEventListener(E+'firma-electronica-completada',safe(iasynFirmaConfirmada));
+  w.addEventListener(E+'iasyn-firma-documento-confirmada',safe(iasynFirmaConfirmada));
   /* IASYN 2 — Certificado guardado / Orden médica emitida: solo tras respuesta OK del servidor
      y si la atención y el contexto siguen siendo los mismos. */
   function iasynDocumentoGuardado(mod,msg,e){

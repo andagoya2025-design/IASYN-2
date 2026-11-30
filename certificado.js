@@ -1487,6 +1487,7 @@ async function esperarFirmaCertificado(idSolicitud,idCertificado,idAtencion){
       if(txt(state.editandoId)===txt(idCertificado)) actualizarControlesFirma();
       msg('ok','Certificado firmado electrónicamente y archivado en IASYN.');
       toastPremium('ok','Certificado firmado correctamente y archivado en IASYN.');
+      try{ window.dispatchEvent(new CustomEvent('aurosanax:iasyn-firma-documento-confirmada',{detail:{tipo_documento:'CERTIFICADO',id_atencion:txt(idAtencion),id_solicitud:txt(idSolicitud)}})); }catch(_e){} /* IASYN2 VOZ FIRMA V1.5: solo aviso de voz */
       return;
     }
     if(estado==='ERROR') throw Error(r?.error||'El motor reportó un error de firma.');
