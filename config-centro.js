@@ -344,7 +344,8 @@
       configuracionCentro = await apiGet('obtenerConfiguracion');
       if(!configuracionCentro || typeof configuracionCentro !== 'object' || Array.isArray(configuracionCentro)) configuracionCentro = {};
 
-      document.getElementById('cfgNombreClinica').value = valorConfigCentro('nombre_clinica', 'IASYN DEMO');
+      document.getElementById('cfgNombreClinica').value = valorConfigCentro('nombre_clinica', '');
+      try { const st = document.getElementById('iasynStatCentro'); if (st) st.textContent = valorConfigCentro('nombre_clinica', '') || '—'; } catch (_e) {} /* IASYN 2.1.0: nombre real del centro */
       document.getElementById('cfgWhatsappClinica').value = valorConfigCentro('whatsapp_clinica', '');
       document.getElementById('cfgEmailClinica').value = valorConfigCentro('email_clinica', '');
       document.getElementById('cfgDireccionClinica').value = valorConfigCentro('direccion_clinica', '');

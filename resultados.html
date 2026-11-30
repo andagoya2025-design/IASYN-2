@@ -35,12 +35,15 @@
 </main>
 <footer class="footer"><span><strong id="clinic-footer">Centro médico</strong> · Resultados médicos</span><span>Privacidad y confianza · © <span id="year"></span></span></footer>
 </div>
+<script src="iasyn-config.js?v=1.1.0"></script>
 <script>
 (function(){
  'use strict';
  /* PORTAL IASYN-2: endpoint exclusivo de iasyn-config.js en GitHub,
     verificado por lectura el 25/10/2026. No reutilizar el de Aurosanax Prueba. */
- var CONFIG=Object.freeze({backendResultadosUrl:'https://script.google.com/macros/s/AKfycbz-Pc74aqgzRU95wyMzLw3UWj4OJtobRLhVfesWgT-WEbOX-JfLmzNpUPZKdNpVJnx8Ng/exec',habilitado:true});
+ /* IASYN 2.1.0: la dirección sale de iasyn-config.js (una sola línea por instalación). */
+ var IASYN_CFG=window.IASYN_CONFIG||{};
+ var CONFIG=Object.freeze({backendResultadosUrl:(IASYN_CFG.installationConfigured===true&&IASYN_CFG.installationWebAppUrl)||'',habilitado:IASYN_CFG.installationConfigured===true});
  var titulo=document.getElementById('state-title');
  var mensaje=document.getElementById('state-message');
  document.getElementById('year').textContent=String(new Date().getFullYear());

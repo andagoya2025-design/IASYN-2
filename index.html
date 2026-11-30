@@ -5109,11 +5109,7 @@ async function auroCargarLogoSidebarInstitucional(){
 
 window.auroCargarLogoSidebarInstitucional = auroCargarLogoSidebarInstitucional;
 
-let patients=[
-  {nombre:'Paciente demo 1',cedula:'0900000001',telefono:'0990000001',email:'demo1@mail.com',servicio:'Ginecología',ultima:'05/06/2026',estado:'Activa',ciudad:'Guayaquil'},
-  {nombre:'Paciente demo 2',cedula:'0900000002',telefono:'0990000002',email:'demo2@mail.com',servicio:'Obstetricia',ultima:'05/06/2026',estado:'Control',ciudad:'Guayaquil'},
-  {nombre:'Paciente demo 3',cedula:'0900000003',telefono:'0990000003',email:'demo3@mail.com',servicio:'Estética funcional',ultima:'04/06/2026',estado:'Seguimiento',ciudad:'Guayaquil'}
-];
+let patients=[]; /* IASYN 2.1.0: sin pacientes de demostración; se cargan desde la base del centro. */
 
 let citasAgendaWeb = [];
 let citasAgendaWebCargadas = false;
@@ -12633,7 +12629,7 @@ if(typeof showScreen==='function'){
 <script src="ordenes_medicas.js?v=20261130_iasyn_voz6"></script>
 
 <!-- AUROSANAX - Módulo Obstetricia por atención -->
-<script src="obstetricia.js?v=20261130_iasyn_v13"></script>
+<script src="obstetricia.js?v=2.1.0"></script>
 
 <!-- AUROSANAX - Centro de integración clínica Diagnósticos
      Carga al final, después de Plan, Atenciones, Ginecología y Obstetricia. -->

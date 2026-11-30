@@ -710,5 +710,23 @@
     setTimeout(() => {
       verificar();
     }, 0);
+  } else {
+    /*
+     * IASYN 2.1.0 · DIAGNÓSTICO AUTOMÁTICO EN UNA COPIA YA CONFIGURADA
+     * Si este sitio ya tiene su Web App en iasyn-config.js, se usa esa misma URL
+     * para revisar el estado (solo lectura). No instala nada ni pide código.
+     * En un sitio nuevo sin configurar, la pantalla queda vacía como siempre.
+     */
+    fetch('iasyn-config.js?t=' + Date.now(), { cache: 'no-store' })
+      .then(r => (r && r.ok ? r.text() : ''))
+      .then(js => {
+        const m = /IASYN_INSTALLATION_WEB_APP_URL\s*=\s*['"]([^'"]+)['"]/.exec(String(js || ''));
+        const url = m ? texto(m[1]) : '';
+        if (!webAppValida(url) || texto(refs.webAppUrl.value)) return;
+        refs.webAppUrl.value = url;
+        setStatus('stWebApp','ok','Endpoint /exec de esta copia (iasyn-config.js)');
+        verificar();
+      })
+      .catch(() => {});
   }
 })();
