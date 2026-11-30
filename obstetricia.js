@@ -785,7 +785,8 @@ async function guardar(){
         detail:{
           id_atencion:txt(r.id_atencion),
           id_obstetricia:txt(r.id_obstetricia),
-          actualizado_en:txt(registroActual?.actualizado_en)
+          actualizado_en:txt(registroActual?.actualizado_en),
+          edicion:!!editar /* IASYN2 VOZ V1.3: solo para el texto del aviso */
         }
       }))
     }catch(_){}

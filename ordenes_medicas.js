@@ -1112,7 +1112,8 @@ function editarFormal(id){
     const justificacion=await solicitarJustificacionGlobal({excepcional:false}); if(!justificacion) return;
     if(!confirm('Se creará una nueva versión de esta orden y la versión anterior quedará como reemplazada. ¿Continuar?')) return;
     const dataCorreccion=datosCorreccionDesdeDocumento(reg,itemsNuevos,justificacion); const guardarBtn=modal.querySelector('[data-aom-guardar-editor]'); if(guardarBtn) guardarBtn.disabled=true;
-    try{ const r=await post('editarOrdenMedica',dataCorreccion); if(!respuestaOk(r)) throw Error(txt(r?.error||r?.mensaje||r?.message)||'No se pudo editar la orden.'); cerrarEditorFormal(); await cargar(); aviso('Corrección guardada. Se creó una nueva versión y se conservó la anterior.','ok'); }
+    try{ const r=await post('editarOrdenMedica',dataCorreccion); if(!respuestaOk(r)) throw Error(txt(r?.error||r?.mensaje||r?.message)||'No se pudo editar la orden.'); cerrarEditorFormal(); await cargar(); aviso('Corrección guardada. Se creó una nueva versión y se conservó la anterior.','ok');
+      try{ if(txt(window.getIdAtencionActiva?.())===txt(reg.id_atencion)) document.dispatchEvent(new CustomEvent('aurosanax:orden-medica-guardada',{detail:{id_atencion:txt(reg.id_atencion),contexto_epoch:window.getContextoAtencionEpoch?.(),confirmado:true,correccion:true}})); }catch(_e){} /* IASYN2 VOZ V1.3: aviso de corrección, tras respuesta OK */ }
     catch(e){ if(guardarBtn) guardarBtn.disabled=false; aviso('No se pudo guardar la corrección: '+(e.message||e),'err'); }
   });
 }

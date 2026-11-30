@@ -8813,6 +8813,13 @@ function auroHistoriaMostrarSinCambios(modulo){
       await auroHistoriaRefrescarEstadoConsultaActiva('hc_estetica');
     }
 
+    /* IASYN2 VOZ V1.3: solo aviso, tras respuesta OK y en la misma consulta. */
+    try{
+      if(String(window.getIdAtencionActiva?.() || '').trim() === texto_(ctx.id_atencion)){
+        document.dispatchEvent(new CustomEvent('aurosanax:estetica-guardada',{detail:{id_atencion:texto_(ctx.id_atencion),contexto_epoch:window.getContextoAtencionEpoch?.(),confirmado:true,edicion:esEdicion}}));
+      }
+    }catch(_e){}
+
     return json;
   }
 
@@ -11685,12 +11692,12 @@ if(typeof showScreen==='function'){
   <script src="dictado_clinico.js?v=20261127_iasyn_voz"></script>
   <!-- ===== FIN DICTADO CLÍNICO ===== -->
 
-  <script src="examenfisico.js?v=20261127_iasyn_voz"></script>
+  <script src="examenfisico.js?v=20261130_iasyn_v13"></script>
   <!-- AUROSANAX - Módulo CIE-10 Inteligente -->
   <script src="cie10_inteligente.js?v=20260824_1"></script>
   <script src="consentimientos.js?v=20260824_1"></script>
   <script src="firma_electronica.js?v=20261115_f1"></script>
-  <script src="recetas.js?v=20261127_iasyn_voz"></script>
+  <script src="recetas.js?v=20261130_iasyn_v13"></script>
 
 <script>
 /* =====================================================
@@ -12623,10 +12630,10 @@ if(typeof showScreen==='function'){
 
 <!-- AUROSANAX - Módulo Atenciones -->
 <script src="atenciones.js?v=20261127_iasyn_voz"></script>
-<script src="ordenes_medicas.js?v=20261127_iasyn_voz"></script>
+<script src="ordenes_medicas.js?v=20261130_iasyn_voz5"></script>
 
 <!-- AUROSANAX - Módulo Obstetricia por atención -->
-<script src="obstetricia.js?v=20261127_iasyn13"></script>
+<script src="obstetricia.js?v=20261130_iasyn_v13"></script>
 
 <!-- AUROSANAX - Centro de integración clínica Diagnósticos
      Carga al final, después de Plan, Atenciones, Ginecología y Obstetricia. -->
@@ -13048,7 +13055,7 @@ if(typeof showScreen==='function'){
 
 <!-- AUROSANAX FASE 4: protección de acceso del ERP -->
 <script src="seguridad.js?v=20261127_iasyn_voz"></script>
-<script src="notificaciones_voz.js?v=20261127_iasyn_voz4"></script>
+<script src="notificaciones_voz.js?v=20261130_iasyn_voz5"></script>
 <script id="auro-seguridad-index-guard">
 (function(){
   'use strict';

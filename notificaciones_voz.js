@@ -17,11 +17,11 @@
   'use strict';
   const d=w.document, PREFIX='aurosanax.notificaciones.v1.', E='aurosanax:';
   const modules={atenciones:'Atenciones',anamnesis:'Anamnesis',firma:'Firma electrónica',diagnosticos:'Diagnósticos',agenda:'Agenda',pacientes:'Pacientes',examen:'Examen físico',plan:'Plan clínico',recetas:'Recetas',documentos:'Documentos',resultados:'Resultados',obstetricia:'Obstetricia',estetica:'Estética',recomendaciones:'Recomendaciones',certificados:'Certificados',ordenes:'Órdenes médicas',historia:'Historia clínica'};
-  const ready=new Set(['atenciones','anamnesis','diagnosticos','examen','recetas','firma','recomendaciones','certificados','ordenes','historia']);
+  const ready=new Set(['atenciones','anamnesis','diagnosticos','examen','recetas','firma','recomendaciones','certificados','ordenes','historia','obstetricia','estetica','pacientes']); /* IASYN2 VOZ V1.3: + Obstetricia, Estética, Pacientes */
   const extraModules=new Set(['diagnosticos','examen']);
   const recetaMessages=Object.freeze({alta:'Receta médica guardada correctamente.',edicion:'Receta médica actualizada correctamente.',plan_pendiente:'Receta guardada. Sincronización con el Plan no confirmada.',no_confirmada:'No se pudo confirmar el guardado de la receta.'});
   const legacyReady=new Set(['atenciones','anamnesis']);
-  const messages={recomendacion:'Recomendaciones guardadas correctamente.',firma:'Documento firmado correctamente.',inicio:'Atención iniciada y confirmada.',cierre:'Atención finalizada y confirmada.',anamnesis:'Anamnesis guardada y confirmada.',pendiente:'Atención: confirmación de guardado pendiente.',prueba:'Prueba de notificaciones de IASYN.',firma_receta:'Receta firmada correctamente.',firma_certificado:'Certificado firmado correctamente.',firma_recomendacion:'Recomendaciones firmadas correctamente.',firma_orden:'Orden médica firmada correctamente.',certificado:'Certificado guardado correctamente.',orden:'Orden médica emitida correctamente.',historia:'Historia clínica guardada correctamente.'};
+  const messages={recomendacion:'Recomendaciones guardadas correctamente.',firma:'Documento firmado correctamente.',inicio:'Atención iniciada y confirmada.',cierre:'Atención finalizada y confirmada.',anamnesis:'Anamnesis guardada y confirmada.',pendiente:'Atención: confirmación de guardado pendiente.',prueba:'Prueba de notificaciones de IASYN.',firma_receta:'Receta firmada correctamente.',firma_certificado:'Certificado firmado correctamente.',firma_recomendacion:'Recomendaciones firmadas correctamente.',firma_orden:'Orden médica firmada correctamente.',certificado:'Certificado guardado correctamente.',orden:'Orden médica emitida correctamente.',orden_corregida:'Orden médica corregida correctamente.',obstetricia_alta:'Obstetricia guardada correctamente.',obstetricia_edicion:'Obstetricia actualizada correctamente.',estetica_alta:'Estética guardada correctamente.',estetica_edicion:'Estética actualizada correctamente.',paciente_alta:'Paciente guardado correctamente.',paciente_edicion:'Paciente actualizado correctamente.',historia:'Historia clínica guardada correctamente.'};
   const clean=x=>typeof x==='string'?x.trim():'';
   const now=()=>Date.now();
   const limit=(x,a,b,f)=>typeof x==='number'&&Number.isFinite(x)?Math.min(b,Math.max(a,x)):f;
@@ -46,6 +46,9 @@
     p.recomendacionesV1=true;
     if(raw.iasynDocumentosV1===true)for(const k of ['certificados','ordenes','historia'])for(const c of ['visual','audio'])if(typeof raw.modules?.[k]?.[c]==='boolean')p.modules[k][c]=raw.modules[k][c];
     p.iasynDocumentosV1=true;
+    /* IASYN2 VOZ V1.3: estas casillas también se conservan al recargar y al volver a entrar. */
+    if(raw.iasynModulosV13===true)for(const k of ['obstetricia','estetica','pacientes'])for(const c of ['visual','audio'])if(typeof raw.modules?.[k]?.[c]==='boolean')p.modules[k][c]=raw.modules[k][c];
+    p.iasynModulosV13=true;
     return p;
   }
   let role='',active=false,owner='',sessionToken='',prefs=defaults(),items=[],seen=new Set(),origins=new Map(),retired=new Set();
@@ -65,6 +68,35 @@
   function current(){try{return {id:clean(w.getIdAtencionActiva?.()),epoch:w.getContextoAtencionEpoch?.()??null};}catch{return {id:'',epoch:null};}}
   function load(){try{return normalized(JSON.parse(w.localStorage.getItem(PREFIX+owner)||'null'));}catch{return defaults();}}
   function save(){try{w.localStorage.setItem(PREFIX+owner,JSON.stringify(prefs));return true;}catch{return false;}}
+  /* IASYN2 PREFERENCIAS EN SERVIDOR V1 (30/11/2026): las preferencias (sin datos clínicos) también se
+     guardan en el servidor, por usuario, para que sigan iguales en cualquier computadora.
+     Si el servidor no responde, todo sigue como antes con la copia de este navegador. */
+  let nvHost=null;
+  const nvMarcaClave=()=>PREFIX+owner+'.t';
+  function nvApiUrl(){try{return clean(w.IASYN_CONFIG?.apiUrl)||clean(w.API_URL);}catch{return '';}}
+  function nvMarcaLocal(){try{return Number(w.localStorage.getItem(nvMarcaClave()))||0;}catch{return 0;}}
+  function nvMarcar(t){try{w.localStorage.setItem(nvMarcaClave(),String(t));}catch{}}
+  async function nvServidor(accion,extra){
+    const u=nvApiUrl();if(!u||!sessionToken||typeof w.fetch!=='function')return null;
+    const r=await w.fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({accion,data:Object.assign({token:sessionToken},extra||{})})});
+    if(!r||!r.ok)return null;return await r.json();
+  }
+  function nvSubirPreferencias(){
+    try{const t=Date.now();nvMarcar(t);nvServidor('iasynPreferenciasVozGuardar',{preferencias:JSON.stringify(prefs),actualizado:t}).catch(()=>{});}catch{}
+  }
+  function nvBajarPreferencias(){
+    const yo=owner;
+    try{nvServidor('iasynPreferenciasVozLeer').then(r=>{
+      if(!active||owner!==yo||!r||r.success!==true)return;
+      if(!r.preferencias){let hay=false;try{hay=!!w.localStorage.getItem(PREFIX+owner);}catch{}if(hay)nvSubirPreferencias();return;}
+      const t=Number(r.actualizado)||0;if(t===nvMarcaLocal())return;if(t<nvMarcaLocal()){nvSubirPreferencias();return;} /* lo de este navegador es más nuevo: se sube */
+      let raw;try{raw=JSON.parse(r.preferencias);}catch{return;}
+      stopAudio();prefs=normalized(raw);save();nvMarcar(t);
+      if(!enabled())armed=false;else resumeAudio();
+      paint();refreshAudioUI();
+      if(role==='config'&&nvHost)configUI(nvHost);
+    }).catch(()=>{});}catch{}
+  }
   function localVoices(){try{return (w.speechSynthesis?.getVoices?.()||[]).filter(v=>v.localService===true&&/^es(?:[-_]|$)/i.test(v.lang));}catch{return [];}}
   function focused(){return !d.hidden&&(!d.hasFocus||d.hasFocus());}
   function stopAudio(){
@@ -194,7 +226,7 @@
     stopAudio();if(busy||now()<quietUntil)return false;mic.add(r);return true;
   }
   function micEnd(r){mic.delete(r);entregarAvisoFirma();try{iasynEntregarFirma();}catch{}}
-  function configure(raw){if(!sync())return false;stopAudio();prefs=normalized(raw);if(!enabled())armed=false;else resumeAudio();const ok=save();paint();refreshAudioUI();return ok;}
+  function configure(raw){if(!sync())return false;stopAudio();prefs=normalized(raw);if(!enabled())armed=false;else resumeAudio();const ok=save();if(ok)nvSubirPreferencias();paint();refreshAudioUI();return ok;}
   function testAudio(){if(!arm()||mic.size||queue.length>=8)return false;stopPrime();queue.push({mod:'prueba',text:messages.prueba,ticket:ticket(),at:now()});pump();return true;}
   function suspend(){stopAudio();armed=false;refreshAudioUI();}
   function deactivate(){reset();active=false;refreshAudioUI();}
@@ -222,7 +254,7 @@
   function button(text,fn){const b=el('button',text,'auro-nv-btn');b.type='button';b.addEventListener('click',e=>{e.preventDefault();try{fn();}catch{}});return b;}
   function styles(){if(d.getElementById('auro-nv-css'))return;const s=el('style');s.id='auro-nv-css';s.textContent='.auro-nv-btn{border:1px solid #ead5e0;background:#fff;color:#78194e;border-radius:10px;padding:8px 12px;font:inherit;cursor:pointer}.auro-nv-panel{padding:16px;color:inherit;max-width:760px}.auro-nv-panel label{display:block;margin:8px 0}.auro-nv-panel select,.auro-nv-panel input[type=range]{max-width:100%;width:100%}.auro-nv-panel fieldset{margin:12px 0;padding:10px;border:1px solid #ead5e0;border-radius:8px}.auro-nv-panel small{display:block;margin:6px 0;color:#666}.auro-nv-dialog{max-width:min(94vw,520px);max-height:80vh;overflow:auto;border:1px solid #ead5e0;border-radius:12px;padding:16px}.auro-nv-dialog p{border-bottom:1px solid #eee;padding:8px}.auro-nv-count{font-size:.8em;margin-left:4px}.auro-nv-controls{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.auro-nv-controls .auro-nv-btn{font-size:13px;line-height:1.2;padding:6px;white-space:nowrap}';d.head.append(s);}
   function configUI(host){
-    const panel=el('div','','auro-nv-panel'),head=el('h4','Notificaciones y voz');panel.append(head,el('small','Preferencias de este usuario y navegador. Los avisos clínicos no contienen nombres ni datos médicos.'));
+    const panel=el('div','','auro-nv-panel'),head=el('h4','Notificaciones y voz');panel.append(head,el('small','Preferencias de este usuario (se conservan en cualquier computadora). Los avisos clínicos no contienen nombres ni datos médicos.'));
     function select(label,options,value){const l=el('label',label),s=el('select');for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o);}s.value=value;l.append(s);panel.append(l);return s;}
     function range(label,min,max,step,value){const l=el('label',label+' · '+value),r=el('input');r.type='range';r.min=min;r.max=max;r.step=step;r.value=value;r.addEventListener('input',()=>{l.firstChild.nodeValue=label+' · '+r.value;});l.append(r);panel.append(l);return r;}
     function check(label,on,parent,disabled=false){const l=el('label'),c=el('input');c.type='checkbox';c.checked=on;c.disabled=disabled;l.append(c,d.createTextNode(' '+label));parent.append(l);return c;}
@@ -231,8 +263,8 @@
     const voices=localVoices(),voice=select('Voz local en español',[['','Automática'],...voices.map(v=>[v.voiceURI,v.name+' ('+v.lang+')'])],prefs.voice);if(!voice.value)voice.value='';
     const visual=check('Mostrar centro de avisos visuales',prefs.visual,panel),fields={};
     for(const [k,title] of Object.entries(modules)){const f=el('fieldset'),legend=el('legend',title);f.append(legend);fields[k]={visual:check('Aviso visual',prefs.modules[k].visual,f,!ready.has(k)),audio:check('Audio',prefs.modules[k].audio,f,!ready.has(k))};if(!ready.has(k))f.append(el('small','Pendiente de validar el origen de la operación. No activo.'));panel.append(f);}
-    const status=el('p');status.setAttribute('role','status');const get=()=>({iasynDocumentosV1:true,rc6Diagnosticos:true,rc7Modulos:true,rc8Recetas:true,firmaRecetaV1:true,recomendacionesV1:true,mode:mode.value,volume:Number(vol.value),rate:Number(rate.value),voice:voice.value,visual:visual.checked,modules:Object.fromEntries(Object.entries(fields).map(([k,c])=>[k,{visual:c.visual.checked,audio:c.audio.checked}]))});
-    panel.append(button('Guardar preferencias',()=>{status.textContent=configure(get())?'Preferencias guardadas en este navegador.':'No fue posible persistir las preferencias.';}),button('Guardar y probar sonido',()=>{const ok=configure(get()),played=testAudio();status.textContent=(ok?'Preferencias guardadas. ':'Preferencias no persistidas. ')+(played?'Prueba solicitada.':'Audio no disponible o silenciado.');}),status);
+    const status=el('p');status.setAttribute('role','status');const get=()=>({iasynModulosV13:true,iasynDocumentosV1:true,rc6Diagnosticos:true,rc7Modulos:true,rc8Recetas:true,firmaRecetaV1:true,recomendacionesV1:true,mode:mode.value,volume:Number(vol.value),rate:Number(rate.value),voice:voice.value,visual:visual.checked,modules:Object.fromEntries(Object.entries(fields).map(([k,c])=>[k,{visual:c.visual.checked,audio:c.audio.checked}]))});
+    panel.append(button('Guardar preferencias',()=>{status.textContent=configure(get())?'Preferencias guardadas.':'No fue posible persistir las preferencias.';}),button('Guardar y probar sonido',()=>{const ok=configure(get()),played=testAudio();status.textContent=(ok?'Preferencias guardadas. ':'Preferencias no persistidas. ')+(played?'Prueba solicitada.':'Audio no disponible o silenciado.');}),status);
     if(!voices.length)panel.append(el('small','No se detectó una voz local en español. Si está disponible, se utilizará el timbre.'));
     host.replaceChildren(panel);
   }
@@ -273,8 +305,10 @@
   }
   function activate(which,hosts){
     try{if(active)return true;role=which==='config'?'config':'main';const i=identity();if(!i)return false;owner=i.id;sessionToken=i.token;prefs=load();active=true;const c=current();context=c.id;epoch=c.epoch;styles();
-      if(role==='config'&&hosts?.panel)configUI(hosts.panel);
+      if(role==='config'&&hosts?.panel){nvHost=hosts.panel;configUI(hosts.panel);}
       if(role==='main'&&hosts?.headers)mainUI(hosts.headers);
+      nvBajarPreferencias();
+      if(role==='main')iasynObservarPedidosFirma();
       return true;}catch{deactivate();return false;}
   }
   for(const [name,fn] of Object.entries(listeners))w.addEventListener(E+name,safe(fn));
@@ -362,23 +396,49 @@
       iasynFirmaOrigen=ticket();
     }catch{}
   },true);
+  /* IASYN2 VOZ FIRMA V1.4 (30/11/2026): además del clic en «Firmar…», cuenta como origen
+     que ESTA página haya pedido una firma nueva al servidor (firmarDocumento sin cancelar/reabrir).
+     Así avisa también en consultas finalizadas y cuando el botón cambia de texto al pulsarlo.
+     Solo se observa el pedido; nunca se modifica ni se retrasa. firma_electronica.js no se toca. */
+  let iasynFirmaPedidos=[];
+  function iasynTomarPedido(){
+    const t=now();iasynFirmaPedidos=iasynFirmaPedidos.filter(p=>t-p.at<=600000&&p.owner===owner);
+    return iasynFirmaPedidos.shift()||null;
+  }
+  function iasynObservarPedidosFirma(){
+    try{
+      const base=w.fetch;if(typeof base!=='function'||base.__iasynNvFirma)return;
+      const envuelta=function(input,init){
+        try{
+          const b=init&&typeof init.body==='string'?init.body:'';
+          if(active&&role==='main'&&b.indexOf('"accion":"firmarDocumento"')!==-1&&!/"operacion_(frontend|agente)"\s*:\s*"/.test(b)){
+            iasynFirmaPedidos.push({at:now(),owner});if(iasynFirmaPedidos.length>20)iasynFirmaPedidos.shift();
+          }
+        }catch{}
+        return base.apply(this,arguments);
+      };
+      envuelta.__iasynNvFirma=true;w.fetch=envuelta;
+    }catch{}
+  }
   function iasynEntregarFirma(){
     const aviso=iasynAvisoFirma;
     if(!aviso)return;
-    if(!contextoFirmaVigente(aviso.origen)||now()-aviso.at>120000){iasynAvisoFirma=null;return;}
+    if(!sync()||aviso.owner!==owner||now()-aviso.at>300000){iasynAvisoFirma=null;return;}
     if(!focused())return;
     if(enabled()&&prefs.modules.firma.audio&&(!armed||mic.size))return;
     iasynAvisoFirma=null;
     publish('firma',aviso.msg,'firma-doc:'+aviso.id);
   }
   w.addEventListener(E+'firma-electronica-completada',safe(x=>{
-    if(role!=='main'||!x||!sync()||!context)return;
-    const origen=iasynFirmaOrigen,id=clean(x.id_solicitud);
-    if(!origen||!id||clean(x.id_atencion)!==context||!valid(origen))return;
-    if(seen.has('firma-doc:'+id))return;
-    iasynFirmaOrigen=null;
+    if(role!=='main'||!x||!sync())return;
+    const id=clean(x.id_solicitud);
+    if(!id||seen.has('firma-doc:'+id)||iasynAvisoFirma?.id===id)return;
+    const porClic=!!(context&&iasynFirmaOrigen&&clean(x.id_atencion)===context&&valid(iasynFirmaOrigen));
+    const porPedido=!!iasynTomarPedido();
+    if(!porClic&&!porPedido)return;
+    if(porClic)iasynFirmaOrigen=null;
     const msg=IASYN_FIRMA_MSG[clean(x.tipo_documento).toUpperCase()]||'firma';
-    iasynAvisoFirma={origen,id,at:now(),msg};
+    iasynAvisoFirma={id,at:now(),msg,owner};
     w.setTimeout(iasynEntregarFirma,0);
   }));
   /* IASYN 2 — Certificado guardado / Orden médica emitida: solo tras respuesta OK del servidor
@@ -392,7 +452,19 @@
     }catch{}
   }
   d.addEventListener(E+'certificado-guardado',e=>iasynDocumentoGuardado('certificados','certificado',e));
-  d.addEventListener(E+'orden-medica-guardada',e=>iasynDocumentoGuardado('ordenes','orden',e));
+  d.addEventListener(E+'orden-medica-guardada',e=>iasynDocumentoGuardado('ordenes',e?.detail?.correccion===true?'orden_corregida':'orden',e)); /* IASYN2 VOZ V1.3 */
+  /* IASYN2 VOZ V1.3 — Estética: tras respuesta OK, misma consulta y mismo contexto. */
+  d.addEventListener(E+'estetica-guardada',e=>iasynDocumentoGuardado('estetica',e?.detail?.edicion===true?'estetica_edicion':'estetica_alta',e));
+  /* IASYN2 VOZ V1.3 — Obstetricia: su módulo avisa solo tras guardar en la base (botón Guardar). */
+  w.addEventListener(E+'obstetricia-guardada',safe(x=>{
+    if(role!=='main'||!sync()||!context||clean(x.id_atencion)!==context)return;
+    publish('obstetricia',x.edicion===true?'obstetricia_edicion':'obstetricia_alta','obs:'+context+':'+now(),true);
+  }));
+  /* IASYN2 VOZ V1.3 — Pacientes: solo cuando el guardado se confirmó leyendo la base. */
+  w.addEventListener(E+'paciente-confirmado',safe(x=>{
+    if(role!=='main'||!sync()||!clean(x.id_paciente))return;
+    publish('pacientes',x.operacion==='edicion'?'paciente_edicion':'paciente_alta','pac:'+clean(x.id_paciente)+':'+now(),true);
+  }));
   // RC6 — Diagnósticos: evento propietario tras POST y lectura comparada.
   // No se escucha el clic ni el estado del botón. No se consulta ni modifica la base.
   function clearDxPending(){

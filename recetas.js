@@ -4846,7 +4846,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
       <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>Vista previa de receta AUROSANAX</title>
+        <title>Vista previa de receta IASYN</title>
         <script>
           (function(){
             var esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||

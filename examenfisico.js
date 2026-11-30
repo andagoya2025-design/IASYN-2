@@ -3041,7 +3041,9 @@ async function auroGuardarExamenFisicoSheets(){
 
   const payload = {
     accion: 'guardarExamenFisico',
-    data: payloadData
+    /* IASYN2 VELOCIDAD EXAMEN V1: el detalle se guarda una sola vez (abajo).
+       Con SCRIB 21 el servidor ya no lo repite; con scripts anteriores, igual que siempre. */
+    data: Object.assign({}, payloadData, { iasyn_detalle_aparte: true })
   };
 
   try{
@@ -3074,7 +3076,11 @@ async function auroGuardarExamenFisicoSheets(){
       ).trim();
 
       if(idExamenGuardado && typeof auroGuardarDetalleExamenFisicoSheets === 'function'){
-        const nvDetalle=await auroGuardarDetalleExamenFisicoSheets(idExamenGuardado);
+        let nvDetalle=await auroGuardarDetalleExamenFisicoSheets(idExamenGuardado).catch(e=>({success:false,message:String(e&&e.message||e)}));
+        /* IASYN2 VELOCIDAD EXAMEN V1: si el detalle no se confirmó, se reintenta una vez. */
+        if(!(nvDetalle&&nvDetalle.success===true)){
+          nvDetalle=await auroGuardarDetalleExamenFisicoSheets(idExamenGuardado); /* si vuelve a fallar con error, sigue la ruta de error de siempre */
+        }
         // Aviso únicamente cuando principal y detalle devuelven éxito y el contexto sigue vigente.
         // Mantener exactamente el retorno y el flujo clínico originales, incluso ante un fallo parcial.
         try{
