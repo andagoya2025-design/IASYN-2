@@ -15,6 +15,7 @@
  * 10) Aviso de choque de horario con «Guardar igual»         → lista 32
  * 11) 2.4.0: iasynSiNo / iasynTextoSN (preguntas elegantes con respaldo
  *     nativo) e iasynLeerEnLote (varias lecturas en 1 pedido, SCRIB 24)
+ * 12) 2.5.0: lecturas que salen a la vez viajan juntas en 1 pedido
  * Para desactivar todo: quitar el <script src="iasyn-capa.js"> de la página.
  * ============================================================ */
 (function (w, d) {
@@ -33,7 +34,13 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  w.iasynEsc = w.iasynEsc || esc;   /* 2.4.0: escape común para textos de pacientes en pantalla */
+  w.iasynEsc = w.iasynEsc || esc;
+  /* 2.5.0: hora sola guardada por Google como «1899-12-30 HH:mm:ss» o «1899-12-30THH:mm» → «HH:mm». */
+  w.iasynHoraCorta = function (v) {
+    var s = txt(v);
+    var m = s.match(/^1899-12-3[01][T ](\d{2}):(\d{2})/);
+    return m ? m[1] + ':' + m[2] : s;
+  };   /* 2.4.0: escape común para textos de pacientes en pantalla */
   function token() {
     try {
       return txt(sessionStorage.getItem('iasyn_seguridad_token') || sessionStorage.getItem('aurosanax_seguridad_token') || '');
@@ -205,6 +212,70 @@
   }
   var enCurso = {};
   var fetchNativo = w.fetch ? w.fetch.bind(w) : null;
+
+  /* ============ 12) 2.5.0 · LECTURAS QUE SALEN JUNTAS → 1 PEDIDO ============
+     Al abrir una atención, los módulos piden decenas de lecturas casi a la vez.
+     Las que salen dentro de la misma ventana corta (25 ms) se mandan juntas en
+     UN pedido (iasynLoteLecturas, SCRIB 24). Cada módulo recibe EXACTAMENTE la
+     misma respuesta que antes. Si el lote falla o falta una respuesta, esa
+     lectura sale sola como siempre. Solo lecturas (listar/buscar/obtener),
+     nunca firma, sesión ni guardados. Freno: localStorage iasyn_juntar_lecturas = 'no'. */
+  var LOTE_LECTURA = /^(listar|buscar|obtener)[A-Za-z0-9_]*$/;
+  var LOTE_NUNCA = /firma|firmad|token|sesion|usuario|clave|bootstrap|instal|respaldo|lote|logo/i;
+  var LOTE_VENTANA_MS = 25, LOTE_MAX = 60;
+  var loteCola = [], loteReloj = null, loteApagado = false;
+  try { loteApagado = String(localStorage.getItem('iasyn_juntar_lecturas') || '').toLowerCase() === 'no'; } catch (_eL) {}
+  function juntarLectura(url, opciones) {
+    if (loteApagado || PUBLICA || !fetchNativo || !token()) return null;
+    if (opciones && (opciones.body || (opciones.signal && opciones.signal.aborted))) return null;
+    var q;
+    try { q = new URL(url, location.href).searchParams; } catch (_e) { return null; }
+    var accion = txt(q.get('accion'));
+    if (!LOTE_LECTURA.test(accion) || LOTE_NUNCA.test(accion)) return null;
+    var params = {};
+    q.forEach(function (v, k) {
+      if (k === 'accion' || k === 'iasyn_token' || k === 'token' || k === '_') return;
+      if (k === 't' && /^\d{12,14}$/.test(v)) return;   /* marca de tiempo anticaché */
+      params[k] = v;
+    });
+    return new Promise(function (resolver, rechazar) {
+      var item = { url: url, opciones: opciones, accion: accion, params: params, resolver: resolver, rechazar: rechazar, listo: false };
+      if (opciones && opciones.signal) {
+        opciones.signal.addEventListener('abort', function () {
+          if (item.listo) return; item.listo = true;
+          rechazar(typeof DOMException === 'function' ? new DOMException('Lectura cancelada.', 'AbortError') : new Error('AbortError'));
+        });
+      }
+      loteCola.push(item);
+      if (loteCola.length >= LOTE_MAX) { clearTimeout(loteReloj); loteReloj = null; despacharLote(); }
+      else if (!loteReloj) loteReloj = setTimeout(function () { loteReloj = null; despacharLote(); }, LOTE_VENTANA_MS);
+    });
+  }
+  function lecturaSola(item) {
+    if (item.listo) return;
+    fetchNativo(item.url, item.opciones).then(function (r) { if (!item.listo) { item.listo = true; item.resolver(r); } },
+      function (e) { if (!item.listo) { item.listo = true; item.rechazar(e); } });
+  }
+  async function despacharLote() {
+    var grupo = loteCola.splice(0, loteCola.length).filter(function (x) { return !x.listo; });
+    if (!grupo.length) return;
+    if (grupo.length === 1 || loteApagado) { grupo.forEach(lecturaSola); return; }
+    /* Lecturas repetidas (misma acción y mismos datos) viajan una sola vez. */
+    var unicos = new Map();
+    grupo.forEach(function (x) { var k = w.iasynClaveLote(x.accion, x.params); if (!unicos.has(k)) unicos.set(k, { accion: x.accion, params: x.params }); });
+    var inicio = Date.now(), mapa = null;
+    try { mapa = await w.iasynLeerEnLote(Array.from(unicos.values())); } catch (_e) { mapa = null; }
+    if (!mapa) { loteApagado = true; grupo.forEach(lecturaSola); return; }   /* sin SCRIB 24: como antes */
+    var juntas = 0;
+    grupo.forEach(function (x) {
+      if (x.listo) return;
+      var k = w.iasynClaveLote(x.accion, x.params);
+      if (!mapa.has(k)) { lecturaSola(x); return; }
+      x.listo = true; juntas++;
+      x.resolver(new Response(JSON.stringify(mapa.get(k)), { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } }));
+    });
+    try { console.info('[IASYN2 tiempos]', { lectura: 'lecturas juntas', pedidas: grupo.length, en_un_pedido: juntas, ms: Date.now() - inicio }); } catch (_e2) {}
+  }
   var ACCIONES_GUARDAR = /^(guardar|editar|registrar|crear|actualizar|anular|finalizar|cerrar)/i;
   var ACCIONES_SILENCIO = /Firma|firmar|Voz|latido|heartbeat|despertar|Bitacora|bitacora|cerrarSesion|validarLogin/i;
   var pastillaGuardando = null, guardandoN = 0;
@@ -272,6 +343,8 @@
         if (metodo === 'GET' && typeof recurso === 'string') {
           var t = token();
           if (t && !/[?&](iasyn_token|token)=/.test(recurso)) recurso += (recurso.indexOf('?') === -1 ? '?' : '&') + 'iasyn_token=' + encodeURIComponent(t);
+          var juntada = juntarLectura(recurso, opciones);
+          if (juntada) return juntada;
           return fetchNativo(recurso, opciones);
         }
         if (metodo === 'POST' && typeof opciones.body === 'string' && opciones.body.charAt(0) === '{') {

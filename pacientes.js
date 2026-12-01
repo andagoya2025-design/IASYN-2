@@ -937,7 +937,7 @@ async function cargarPacientesDesdeSheets(){
       origen_registro: p.origen_registro || p.origen || '',
       fecha_historica: p.fecha_historica || p.ultima_atencion_historica || p.fecha_ultima_atencion || '',
       /* Compatibilidad: se conserva ultima, pero ya NO participa en Última atención. */
-      ultima: p.actualizado_en ? new Date(p.actualizado_en).toLocaleDateString('es-EC') : '',
+      ultima: p.actualizado_en ? new Date(String(p.actualizado_en).replace(/^(\d{4}-\d{2}-\d{2}) /,'$1T')).toLocaleDateString('es-EC') : '', /* 2.5.0: también «yyyy-MM-dd HH:mm:ss» (SCRIB 23) en cualquier navegador */
       estado: p.estado || 'Activa'
     }));
 

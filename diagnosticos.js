@@ -3856,7 +3856,7 @@
   function pareceFechaTecnica(valor){
     const v = texto(valor);
     if(!v) return false;
-    if(/^1899-12-3[01]t/i.test(v)) return true;
+    if(/^1899-12-3[01][t ]/i.test(v)) return true;
     return /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}:\d{2}(\.\d+)?z?$/i.test(v);
   }
 

@@ -947,6 +947,8 @@
   function horaVisualAtencion(hora){
     if(!hora) return '—';
     const s = String(hora);
+    /* IASYN 2.5.0: hora sola guardada como «1899-12-30 HH:mm:ss» (con espacio). */
+    if(/^1899-12-3[01][ T]\d{2}:\d{2}/.test(s)) return s.slice(11,16);
     if(s.includes('T')){
       const hhmm = s.slice(11,16);
       return hhmm || '—';
@@ -4327,8 +4329,8 @@
     const s = texto(v);
     if(!s) return '';
     if(/^\d{1,2}:\d{2}/.test(s)) return s.slice(0,5);
-    if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return s.slice(11,16);
-    if(/^1899-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return s.slice(11,16);
+    if(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) return s.slice(11,16);
+    if(/^1899-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) return s.slice(11,16);
     return s;
   }
 

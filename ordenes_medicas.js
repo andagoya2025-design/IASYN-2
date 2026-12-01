@@ -1558,8 +1558,50 @@ async function esperarArchivoFirmadoOrden(reg,proceso){
   }
   return null;
 }
+/* IASYN 2.5.0: una sola consulta por atención (antes, una por orden y en fila).
+   Mismo criterio exacto (firmaOrdenExacta: tipo, id, versión y FIRMADO) y el
+   servidor devuelve las filas de la más nueva a la más vieja, igual que antes.
+   Si la consulta única falla, se usa el recorrido de siempre. */
+async function consultarFirmasOrdenesPorAtencion(regs){
+  const porAtencion=new Map();
+  for(const reg of regs){
+    const idA=txt(reg.id_atencion);
+    if(!idA) return null;
+    if(!porAtencion.has(idA)) porAtencion.set(idA,[]);
+    porAtencion.get(idA).push(reg);
+  }
+  const nuevas={};
+  const respuestas=await Promise.all([...porAtencion.keys()].map(idA=>
+    postFirmaOrden('consultarDocumentosFirmados',{tipo_documento:'ORDEN_MEDICA',id_atencion:idA})
+  ));
+  [...porAtencion.values()].forEach((lista,i)=>{
+    const docs=Array.isArray(respuestas[i]?.documentos)?respuestas[i].documentos:[];
+    for(const reg of lista){
+      const id=txt(reg.id_orden);
+      const firmada=docs.find(x=>firmaOrdenExacta(x,id,datosDocumentoEmitido(reg).version));
+      if(firmada) nuevas[id]=firmada;
+    }
+  });
+  return nuevas;
+}
 async function sincronizarFirmasOrdenes(idAtencion,tokenCarga){
   const t=++state.firmaConsultaToken;
+  if(state.ordenesEmitidas.length){
+    try{
+      const inicio=Date.now();
+      const rapidas=await consultarFirmasOrdenesPorAtencion(state.ordenesEmitidas);
+      if(rapidas){
+        try{console.info('[IASYN2 tiempos]',{lectura:'firmas de órdenes',ordenes:state.ordenesEmitidas.length,ms:Date.now()-inicio});}catch(_e){}
+        if(tokenCarga===state.token&&t===state.firmaConsultaToken&&txt(idAtencion)===txt(state.idAtencion)){
+          state.firmasPorDocumento=rapidas;
+        }
+        return;
+      }
+    }catch(e){
+      console.warn('IASYN Órdenes: consulta única no disponible; se consulta orden por orden.',e);
+    }
+  }
+  if(tokenCarga!==state.token||t!==state.firmaConsultaToken) return;
   const nuevas={};
   for(const reg of state.ordenesEmitidas){
     if(tokenCarga!==state.token||t!==state.firmaConsultaToken) return;

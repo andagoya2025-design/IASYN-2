@@ -1334,7 +1334,7 @@
 <div class="modalx" id="modalConfig" onclick="cerrarModal(event)"><div class="modal-panel" onclick="event.stopPropagation()"><div class="modal-head"><h5 id="modalTitle">Nuevo registro</h5><button class="modal-close" onclick="cerrarModal()"><i class="bi bi-x-lg"></i></button></div><div class="modal-bodyx" id="modalBody"></div></div></div>
 
 <script src="iasyn-config.js?v=1.1.0"></script>
-<script src="iasyn-capa.js?v=2.4.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.5.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
   const API_URL = String(
     (window.IASYN_CONFIG && window.IASYN_CONFIG.apiUrl) || ''
@@ -1614,7 +1614,7 @@
     let txt = String(valor).trim();
     if(!txt) return '';
 
-    const iso = txt.match(/T(\d{2}):(\d{2})/);
+    const iso = txt.match(/T(\d{2}):(\d{2})/) || txt.match(/^1899-12-3[01] (\d{2}):(\d{2})/); /* 2.5.0: hora sola «1899-12-30 HH:mm:ss» */
     if(iso) return iso[1] + ':' + iso[2];
 
     if(/^\d{1}:\d{2}$/.test(txt)) return '0' + txt;

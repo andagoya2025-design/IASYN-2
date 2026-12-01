@@ -418,7 +418,7 @@
   </div>
 
   <script src="iasyn-config.js?v=1.1.0"></script>
-  <script src="iasyn-capa.js?v=2.4.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-capa.js?v=2.5.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <script>
     const API_URL = String(
       (window.IASYN_CONFIG &&
@@ -705,6 +705,8 @@
       }
       let s = String(valor).trim();
       if(!s) return '';
+      /* IASYN 2.5.0: hora sola como «1899-12-30 HH:mm:ss». */
+      if(/^1899-12-3[01] \d{2}:\d{2}/.test(s)) return s.slice(11,16);
       if(s.includes('T')){
         const d = new Date(s);
         if(!isNaN(d)) return String(d.getUTCHours()).padStart(2,'0') + ':' + String(d.getUTCMinutes()).padStart(2,'0');

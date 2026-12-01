@@ -147,7 +147,7 @@ function auroHoraVisualAgenda(valor){
   let txt = String(valor || '').trim();
   if(!txt) return '';
 
-  const iso = txt.match(/T(\d{2}):(\d{2})/);
+  const iso = txt.match(/T(\d{2}):(\d{2})/) || txt.match(/^1899-12-3[01] (\d{2}):(\d{2})/); /* 2.5.0: hora sola «1899-12-30 HH:mm:ss» */
   if(iso) return iso[1] + ':' + iso[2];
 
   if(/^\d{1}:\d{2}$/.test(txt)) return '0' + txt;

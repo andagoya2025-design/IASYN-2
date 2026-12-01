@@ -17,7 +17,7 @@
 (function (w, d) {
   'use strict';
   if (w.__iasynModulos) return;
-  w.__iasynModulos = '2.4.1';
+  w.__iasynModulos = '2.5.0';
 
   function txt(v) { return String(v == null ? '' : v).trim(); }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -713,16 +713,92 @@
     try { bajarBase64(await post('iasynDescargarFirmados', { ids: ids, id_atencion: idAt })); notificar('Descarga lista.', 'ok'); }
     catch (e) { aviso(e.message, 'error'); } finally { deshabilitar(btn, false); }
   }
+  /* 2.5.0 · Documentos firmados: barra discreta «Documentos firmados (N)» que se abre,
+     con «Ver» (PDF en pantalla) y «Descargar». Además, cada documento de la vista
+     (receta, recomendación, certificado, orden) lleva su sello: «Firmado ✓» con
+     Ver/Descargar, o «Pendiente de firma». Solo cambia lo que se ve. */
+  var NOMBRES_DOC = { RECETA: 'Receta', CERTIFICADO: 'Certificado', RECOMENDACION: 'Recomendaciones', ORDEN_MEDICA: 'Orden médica' };
+  function nombreDoc(t) { t = txt(t).toUpperCase(); return NOMBRES_DOC[t] || txt(t).replace(/_/g, ' ').toLowerCase(); }
+  function fechaFirma(x) {
+    var f = txt(x.firmado_en || x.fecha_firma || x.actualizado_en || x.creado_en);
+    var m = f.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+    return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] + ':' + m[5] : '') : f;
+  }
+  function firmadoPara(lista, marca) {
+    var p = txt(marca).split('|'), tipo = txt(p[0]).toUpperCase(), id = txt(p[1]), version = txt(p[2]);
+    if (!tipo || !id) return null;
+    var hall = (lista || []).filter(function (x) {
+      if (txt(x.tipo_documento).toUpperCase() !== tipo) return false;
+      if ([x.id_documento_origen, x.id_receta, x.id_certificado, x.id_recomendacion].map(txt).indexOf(id) === -1) return false;
+      if (tipo === 'ORDEN_MEDICA' && version) {
+        var v = txt(x.version_documento);
+        if (!v) { try { v = txt((JSON.parse(txt(x.detalle_json) || '{}') || {}).version_documento); } catch (_e) { v = ''; } }
+        if (v && Number(v) !== Number(version)) return false;
+      }
+      return true;
+    });
+    return hall.length ? hall[hall.length - 1] : null;   /* la firma más reciente */
+  }
+  async function verFirmado(x, btn, idAt) {
+    var v = w.open('', '_blank');   /* se abre ya, para que el navegador no la bloquee */
+    if (v) { try { v.opener = null; v.document.write('<p style="font-family:Arial;padding:24px;color:#475569">Abriendo el documento firmado…</p>'); } catch (_e) {} }
+    deshabilitar(btn, true, 'Abriendo…');
+    try {
+      var r = await post('iasynDescargarFirmados', { ids: [x.drive_file_id], id_atencion: idAt });
+      var bin = atob(r.base64), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+      if (v && !v.closed) v.location.href = url; else w.open(url, '_blank');
+      setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+    } catch (e) { try { if (v) v.close(); } catch (_e2) {} aviso(e.message, 'error'); } finally { deshabilitar(btn, false); }
+  }
+  function cssSellos() {
+    if (d.getElementById('iasynSellosCSS')) return;
+    var st = d.createElement('style'); st.id = 'iasynSellosCSS';
+    st.textContent =
+      '.iasyn-sello{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:12.5px}' +
+      '.iasyn-sello-ok{display:inline-flex;align-items:center;gap:4px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:999px;padding:2px 9px;font-weight:700}' +
+      '.iasyn-sello-pend{display:inline-flex;align-items:center;gap:4px;background:#fffbeb;color:#92400e;border:1px solid #fde68a;border-radius:999px;padding:2px 9px;font-weight:700}' +
+      '.iasyn-sello .btn-sm{padding:2px 9px;font-size:12px}' +
+      '.iasyn-firmados-barra details{flex:1 1 auto;min-width:0}.iasyn-firmados-barra summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;color:#334155}' +
+      '.iasyn-firmados-barra summary::-webkit-details-marker{display:none}' +
+      '.iasyn-firmados-lista{display:flex;flex-direction:column;gap:4px;margin-top:6px}' +
+      '.iasyn-firmados-fila{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 0;border-top:1px solid #f1f5f9}.iasyn-firmados-fila span{flex:1 1 180px;min-width:0}' +
+      '@media print{.iasyn-sello button,.iasyn-firmados-barra{display:none!important}}';
+    d.head.appendChild(st);
+  }
+  function sellarDocumentos(overlay, lista, idAt) {
+    cssSellos();
+    overlay.querySelectorAll('[data-iasyn-doc]').forEach(function (art) {
+      if (art.querySelector(':scope > .iasyn-sello')) return;
+      var x = firmadoPara(lista, art.getAttribute('data-iasyn-doc'));
+      var caja = d.createElement('div'); caja.className = 'iasyn-sello';
+      if (x) {
+        caja.innerHTML = '<span class="iasyn-sello-ok"><i class="bi bi-patch-check-fill"></i> Firmado electrónicamente ✓</span><small class="text-muted">' + esc(fechaFirma(x)) + '</small>';
+        if (txt(x.drive_file_id)) {
+          var bv = d.createElement('button'); bv.type = 'button'; bv.className = 'btn-soft btn-sm'; bv.innerHTML = '<i class="bi bi-eye me-1"></i>Ver firmado';
+          bv.onclick = function () { verFirmado(x, bv, idAt); };
+          var bd = d.createElement('button'); bd.type = 'button'; bd.className = 'btn-soft btn-sm'; bd.innerHTML = '<i class="bi bi-download me-1"></i>Descargar';
+          bd.onclick = function () { descargar([x.drive_file_id], bd, idAt); };
+          caja.appendChild(bv); caja.appendChild(bd);
+        }
+      } else {
+        caja.innerHTML = '<span class="iasyn-sello-pend"><i class="bi bi-hourglass-split"></i> Pendiente de firma</span>';
+      }
+      art.insertBefore(caja, art.firstChild);
+    });
+  }
   async function panelFirmados(overlay) {
     if (!overlay || overlay.querySelector('.iasyn-firmados-barra')) return;
     var idAt = idAtencionActiva(); if (!idAt) return;
+    cssSellos();
     var barra = d.createElement('div');
     barra.className = 'iasyn-firmados-barra no-print';
-    barra.style.cssText = 'position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eef2f7;padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px';
-    barra.innerHTML = '<i class="bi bi-patch-check-fill" style="color:var(--iasyn-c1)"></i> <b>Documentos firmados</b> <span class="text-muted" data-r>buscando…</span>';
+    barra.style.cssText = 'position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eef2f7;padding:6px 12px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;font-size:13.5px';
+    barra.innerHTML = '<details><summary><i class="bi bi-patch-check-fill" style="color:var(--iasyn-c1)"></i> <b>Documentos firmados</b> <span class="text-muted" data-r>(buscando…)</span> <i class="bi bi-chevron-down small"></i></summary><div class="iasyn-firmados-lista" data-l></div></details>';
     overlay.insertBefore(barra, overlay.firstChild);
-    /* 2.4.0 · Imprimir con membrete (logo, nombre, colores y datos de la clínica). */
-    var imp = d.createElement('button'); imp.type = 'button'; imp.className = 'btn-auro btn-sm'; imp.style.marginLeft = 'auto';
+    /* Imprimir con membrete (misma plantilla que el informe histórico). */
+    var imp = d.createElement('button'); imp.type = 'button'; imp.className = 'btn-auro btn-sm';
     imp.innerHTML = '<i class="bi bi-printer me-1"></i> Imprimir con membrete';
     imp.onclick = function () { imprimirMembrete(overlay, barra.__firmados || []); };
     barra.appendChild(imp);
@@ -736,22 +812,36 @@
       if (!r || r.success === false) r = await post('iasynDetalleAtencion', { id_atencion: idAt });
       var lista = (r.firmados || []).filter(function (x) { return txt(x.drive_file_id); });
       barra.__firmados = lista;
-      var info = barra.querySelector('[data-r]');
-      if (!lista.length) { info.textContent = 'ninguno en esta atención'; return; }
-      info.textContent = lista.length + ' en esta atención';
+      var info = barra.querySelector('[data-r]'), caja = barra.querySelector('[data-l]');
+      info.textContent = '(' + lista.length + ')';
+      /* Sellos en cada documento, también en los que la vista dibuja después. */
+      var raiz = d.getElementById('auroVistaIntegralOverlay') || overlay;
+      sellarDocumentos(raiz, lista, idAt);
+      try {
+        var obs = new MutationObserver(function () {
+          if (!raiz.isConnected) { obs.disconnect(); return; }
+          sellarDocumentos(raiz, lista, idAt);
+        });
+        obs.observe(raiz, { childList: true, subtree: true });
+      } catch (_eO) {}
+      if (!lista.length) { caja.innerHTML = '<small class="text-muted">Ningún documento firmado en esta atención.</small>'; return; }
       lista.forEach(function (x) {
-        var b = d.createElement('button'); b.type = 'button'; b.className = 'btn-soft btn-sm';
-        b.innerHTML = '<i class="bi bi-download me-1"></i>' + esc(txt(x.tipo_documento || 'Documento').replace(/_/g, ' ').toLowerCase());
+        var fila = d.createElement('div'); fila.className = 'iasyn-firmados-fila';
+        fila.innerHTML = '<span><b>' + esc(nombreDoc(x.tipo_documento)) + '</b> <small class="text-muted">' + esc(fechaFirma(x)) + '</small></span>';
+        var bv = d.createElement('button'); bv.type = 'button'; bv.className = 'btn-soft btn-sm'; bv.innerHTML = '<i class="bi bi-eye me-1"></i>Ver';
+        bv.onclick = function () { verFirmado(x, bv, idAt); };
+        var b = d.createElement('button'); b.type = 'button'; b.className = 'btn-soft btn-sm'; b.innerHTML = '<i class="bi bi-download me-1"></i>Descargar';
         b.onclick = function () { descargar([x.drive_file_id], b, idAt); };
-        barra.appendChild(b);
+        fila.appendChild(bv); fila.appendChild(b);
+        caja.appendChild(fila);
       });
       if (lista.length > 1) {
-        var t = d.createElement('button'); t.type = 'button'; t.className = 'btn-auro btn-sm';
+        var t = d.createElement('button'); t.type = 'button'; t.className = 'btn-auro btn-sm'; t.style.alignSelf = 'flex-start';
         t.innerHTML = '<i class="bi bi-file-zip me-1"></i> Descargar todos';
         t.onclick = function () { descargar(lista.map(function (x) { return x.drive_file_id; }), t, idAt); };
-        barra.appendChild(t);
+        caja.appendChild(t);
       }
-    } catch (e) { barra.querySelector('[data-r]').textContent = 'no se pudo consultar (' + e.message + ')'; }
+    } catch (e) { barra.querySelector('[data-r]').textContent = '(no se pudo consultar: ' + e.message + ')'; }
   }
   /* 2.4.0 · Hoja membretada: se imprime lo que muestra la vista integral (todas las
      secciones abiertas), con el membrete de la clínica arriba y, al final, la lista de
@@ -761,54 +851,132 @@
       return new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
     } catch (_e) { return new Date().toLocaleString(); }
   }
+  /* 2.5.0 · PLANTILLA COMÚN DE IMPRESIÓN A4 (vista integral e informe histórico).
+     Misma hoja: márgenes, letra, cabecera con logo y datos del centro, pie en cada
+     página. Copia TODOS los estilos de la página (así la orden, la receta, la
+     recomendación y el certificado conservan su formato) y limita íconos e imágenes
+     para que ninguno ocupe una hoja entera. */
+  function datosCentroImpresion() {
+    var cfg = centro();
+    var cs = getComputedStyle(d.documentElement);
+    var dir = txt(cfg.direccion_clinica || cfg.direccion), ciudad = txt(cfg.ciudad_clinica || cfg.ciudad);
+    var sinTilde = function (x) { return txt(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+    /* La dirección ya trae la ciudad: no repetirla. */
+    if (ciudad && dir && sinTilde(dir).indexOf(sinTilde(ciudad)) !== -1) ciudad = '';
+    return {
+      nombre: txt(cfg.nombre_clinica || cfg.nombre_comercial || w.auroNombreCentro || ''),
+      subtitulo: txt(cfg.especialidad_clinica || cfg.subtitulo || cfg.eslogan || ''),
+      logo: txt(cfg.logo_url || cfg.logo || ''),
+      lineas: [[dir, ciudad].filter(Boolean).join(', '), [txt(cfg.telefono_clinica || cfg.telefono), txt(cfg.email_clinica || cfg.correo_clinica || cfg.email)].filter(Boolean).join(' · ')].filter(Boolean),
+      ruc: txt(cfg.ruc_clinica || cfg.ruc),
+      c1: txt(cs.getPropertyValue('--iasyn-c1')) || '#7a174f',
+      c2: txt(cs.getPropertyValue('--iasyn-c2')) || '#a52a6a'
+    };
+  }
+  function estilosDeLaPagina() {
+    var partes = [];
+    Array.prototype.forEach.call(d.querySelectorAll('link[rel="stylesheet"][href]'), function (l) { partes.push('<link rel="stylesheet" href="' + esc(l.href) + '">'); });
+    Array.prototype.forEach.call(d.querySelectorAll('style'), function (st) { partes.push('<style>' + st.textContent.replace(/<\/style/gi, '<\\/style') + '</style>'); });
+    return partes.join('');
+  }
+  w.iasynPlantillaImpresion = function (o) {
+    o = o || {};
+    var v = o.ventana || w.open('', '_blank');
+    if (!v) { aviso('Permita las ventanas emergentes para imprimir.', 'aviso'); return null; }
+    try { v.opener = null; } catch (_e) {}
+    var c = datosCentroImpresion();
+    var cab = o.cabecera === false ? '' :
+      '<div class="ip-topline"><span class="ip-confidencial">CONFIDENCIAL</span><span class="ip-codigo">' + esc(o.codigo || 'Documento clínico') + '</span></div>' +
+      '<header class="ip-cab"><div class="ip-titulo"><h1>' + esc(o.titulo || 'Documento clínico') + '</h1>' + (o.subtitulo ? '<p>' + esc(o.subtitulo) + '</p>' : '') +
+      (c.ruc ? '<small>RUC ' + esc(c.ruc) + '</small>' : '') + '</div>' +
+      '<div class="ip-marca">' + (c.logo ? '<img src="' + esc(c.logo) + '" alt="" onerror="this.remove()">' : '') +
+      '<div><b>' + esc(c.nombre) + '</b>' + (c.subtitulo ? '<span>' + esc(c.subtitulo) + '</span>' : '') +
+      c.lineas.map(function (l) { return '<small>' + esc(l) + '</small>'; }).join('') + '</div></div></header>' +
+      (o.paciente && o.paciente.length ? '<section class="ip-pac">' + o.paciente.filter(function (p) { return txt(p[1]); }).map(function (p) {
+        return '<div><span>' + esc(p[0]) + '</span><b>' + esc(p[1]) + '</b></div>';
+      }).join('') + '</section>' : '');
+    var pie = o.pie === false ? '' : '<footer class="ip-pie">' + esc([c.nombre].concat(c.lineas).filter(Boolean).join(' · ')) + ' · Impreso: ' + esc(fechaHoraQuito()) + ' · Con tecnología IASYN ERP</footer>';
+    var css =
+      '@page{size:A4;margin:11mm 11mm 15mm}' +
+      'html,body{background:#fff!important;margin:0!important;padding:0!important;height:auto!important;min-height:0!important;overflow:visible!important}' +
+      'body{font-family:Arial,Helvetica,sans-serif!important;color:#18212f;font-size:10.5px;line-height:1.42;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.ip-hoja{width:188mm;max-width:100%;margin:0 auto}' +
+      '.ip-topline{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}' +
+      '.ip-confidencial{border:1px solid #b4233c;color:#9f1239;font-size:7.5px;font-weight:900;letter-spacing:.16em;padding:2px 7px;border-radius:4px}' +
+      '.ip-codigo{font-size:7.4px;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;font-weight:800}' +
+      '.ip-cab{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;border-top:2px solid ' + c.c1 + ';border-bottom:1px solid #dfe4ea;padding:8px 0 7px;margin-bottom:8px}' +
+      '.ip-titulo h1{margin:0;font-size:15px;color:' + c.c1 + ';letter-spacing:.01em}.ip-titulo p{margin:2px 0 0;color:#475569;font-size:10px}.ip-titulo small{display:block;color:#94a3b8;font-size:8.5px;margin-top:3px}' +
+      '.ip-marca{display:flex;gap:9px;align-items:center;text-align:right}.ip-marca img{max-height:46px;max-width:120px;object-fit:contain}' +
+      '.ip-marca b{display:block;font-size:12.5px;color:#18212f}.ip-marca span{display:block;color:' + c.c1 + ';font-size:9px;font-weight:700}.ip-marca small{display:block;color:#64748b;font-size:8.5px;line-height:1.35}' +
+      '.ip-pac{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 12px;background:#fbf6f9;border:1px solid #edf0f3;border-radius:5px;padding:6px 9px;margin-bottom:10px}' +
+      '.ip-pac span{display:block;font-size:7.6px;color:#687386;text-transform:uppercase;letter-spacing:.06em;font-weight:800}.ip-pac b{font-size:10.5px}' +
+      '.ip-pie{margin-top:14px;border-top:1px solid #e2e8f0;padding-top:4px;font-size:8px;color:#94a3b8;text-align:center}' +
+      '@media print{.ip-pie{position:fixed;left:0;right:0;bottom:0;background:#fff}.ip-hoja{padding-bottom:8mm}}' +
+      '.ip-cuerpo svg:not([width]):not([height]){width:1.1em;height:1.1em}.ip-cuerpo svg{max-width:100%;max-height:28mm}' +
+      '.ip-cuerpo img{max-width:100%;height:auto;max-height:55mm;object-fit:contain}.ip-cuerpo .bi::before{font-size:1em}' +
+      '.ip-bar{position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid #e2e8f0;text-align:center;padding:8px}' +
+      '.ip-bar button{background:' + c.c1 + ';color:#fff;border:0;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer}' +
+      '@media screen{body{background:#e9edf2!important}.ip-hoja{background:#fff;margin:14px auto;padding:10mm 11mm 12mm;box-shadow:0 12px 38px rgba(15,23,42,.13)}}' +
+      '@media print{.ip-bar{display:none!important}}' + (o.css || '');
+    v.document.open();
+    v.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + esc(o.tituloVentana || o.titulo || 'Documento') + '</title>' +
+      (o.estilosPagina ? estilosDeLaPagina() : '') + '<style>' + css + '</style></head><body>' +
+      '<div class="ip-bar"><button type="button" onclick="print()">Imprimir / Guardar PDF</button></div>' +
+      '<div class="ip-hoja">' + cab + '<div class="ip-cuerpo">' + (o.cuerpo || '') + '</div>' + pie + '</div></body></html>');
+    v.document.close();
+    if (o.imprimir !== false) setTimeout(function () { try { v.focus(); v.print(); } catch (_e) {} }, 800);
+    return v;
+  };
+
+  /* Vista integral con membrete: usa la plantilla común. Hoja compacta: los datos
+     van en 3 columnas (antes, una tarjeta grande por renglón) y cada documento
+     conserva su formato. Los documentos llevan su sello «Firmado ✓» o «Pendiente». */
   function imprimirMembrete(overlay, firmados) {
     var raiz = d.getElementById('auroVistaIntegralOverlay') || overlay;
     var cuerpo = raiz && raiz.querySelector('.avi-body');
     if (!cuerpo) { aviso('Espere a que cargue la vista integral.', 'aviso'); return; }
     var v = w.open('', '_blank');
     if (!v) { aviso('Permita las ventanas emergentes para imprimir.', 'aviso'); return; }
-    var cfg = centro();
-    var cs = getComputedStyle(d.documentElement);
-    var c1 = txt(cs.getPropertyValue('--iasyn-c1')) || '#8b1e5a';
-    var c2 = txt(cs.getPropertyValue('--iasyn-c2')) || '#c23b83';
+    var c = datosCentroImpresion();
     var copia = cuerpo.cloneNode(true);
     copia.querySelectorAll('details').forEach(function (x) { x.open = true; x.setAttribute('open', ''); });
-    copia.querySelectorAll('button,.avi-orden-acciones,.no-print,script').forEach(function (x) { x.remove(); });
-    var estilos = Array.prototype.map.call(d.querySelectorAll('#auroVistaIntegralCSS'), function (x) { return x.textContent; }).join('\n');
-    var iconos = d.querySelector('link[href*="bootstrap-icons"]');
+    copia.querySelectorAll('button,.avi-orden-acciones,.no-print,script,.iasyn-firmados-barra').forEach(function (x) { x.remove(); });
     var cab = raiz.querySelector('.avi-head-copy');
     var titulo = cab ? txt((cab.querySelector('[data-avi-paciente]') || {}).textContent) : '';
     var sub = cab ? txt((cab.querySelector('[data-avi-subcontexto]') || {}).textContent) : '';
     var num = cab ? txt((cab.querySelector('[data-avi-numero-consulta]') || {}).textContent) : '';
-    var datos = [cfg.direccion_clinica || cfg.direccion, cfg.ciudad_clinica || cfg.ciudad, cfg.telefono_clinica || cfg.telefono, cfg.email_clinica || cfg.correo_clinica || cfg.email].map(txt).filter(Boolean);
-    var ruc = txt(cfg.ruc_clinica || cfg.ruc);
     var listaFirmados = (firmados || []).map(function (x) {
-      return '<tr><td>' + esc(txt(x.tipo_documento || 'Documento').replace(/_/g, ' ')) + '</td><td>' + esc(txt(x.nombre_archivo)) + '</td><td>' + esc(txt(x.fecha_firma || x.firmado_en || x.actualizado_en || x.creado_en).slice(0, 16)) + '</td><td>Firmado electrónicamente</td></tr>';
+      return '<tr><td>' + esc(nombreDoc(x.tipo_documento)) + '</td><td>' + esc(txt(x.nombre_archivo)) + '</td><td>' + esc(fechaFirma(x)) + '</td><td>Firmado electrónicamente ✓</td></tr>';
     }).join('');
-    v.document.open();
-    v.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>' + esc('Atención ' + num + ' · ' + titulo) + '</title>' +
-      (iconos ? '<link rel="stylesheet" href="' + esc(iconos.href) + '">' : '') +
-      '<style>' + estilos + '</style><style>' +
-      '@page{size:A4;margin:14mm 12mm 16mm}body{font-family:Inter,Arial,sans-serif;color:#1f2937;margin:0;background:#fff}' +
-      '.mb-cab{display:flex;align-items:center;gap:16px;border-bottom:3px solid ' + c1 + ';padding:0 0 10px;margin-bottom:14px}' +
-      '.mb-cab img{max-height:64px;max-width:170px;object-fit:contain}.mb-cab b{font-size:19px;display:block;color:' + c1 + '}.mb-cab small{color:#64748b;display:block;font-size:11.5px;line-height:1.4}' +
-      '.mb-barra{height:5px;background:linear-gradient(90deg,' + c1 + ',' + c2 + ');margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      '.mb-pac{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;margin-bottom:10px}.mb-pac b{font-size:15px}' +
-      '.avi-body{max-height:none!important;overflow:visible!important;padding:0!important}.avi-section{break-inside:auto;page-break-inside:auto}.avi-section summary{list-style:none}.avi-chevron{display:none}' +
-      '.mb-firmados{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.mb-firmados th,.mb-firmados td{border:1px solid #e2e8f0;padding:5px 7px;text-align:left}.mb-firmados th{background:#f8fafc}' +
-      '.mb-pie{margin-top:18px;border-top:1px solid #e2e8f0;padding-top:6px;font-size:10.5px;color:#94a3b8;text-align:center}' +
-      '.mb-noimp{text-align:center;margin:10px 0}@media print{.mb-noimp{display:none}}</style></head><body>' +
-      '<div class="mb-barra"></div><div class="mb-cab">' + (cfg.logo_url ? '<img src="' + esc(cfg.logo_url) + '" alt="">' : '') +
-      '<div><b>' + esc(cfg.nombre_clinica || w.auroNombreCentro || '') + '</b><small>' + esc(datos.join(' · ')) + '</small>' + (ruc ? '<small>RUC ' + esc(ruc) + '</small>' : '') + '</div></div>' +
-      '<div class="mb-pac"><div><b>' + esc(titulo) + '</b><br>' + esc(sub) + '</div><div style="text-align:right">' + esc(num) + '<br>Impreso: ' + esc(fechaHoraQuito()) + '</div></div>' +
-      '<div class="mb-noimp"><button onclick="print()">Imprimir / Guardar PDF</button></div>' +
-      copia.outerHTML +
-      '<h3 style="font-size:15px;color:' + c1 + ';margin:18px 0 4px">Documentos firmados de esta atención</h3>' +
-      (listaFirmados ? '<table class="mb-firmados"><thead><tr><th>Documento</th><th>Archivo</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>' + listaFirmados + '</tbody></table>'
-        : '<p style="font-size:12.5px;color:#64748b">No hay documentos firmados en esta atención.</p>') +
-      '<div class="mb-pie">' + esc(cfg.nombre_clinica || '') + ' · Con tecnología IASYN ERP</div></body></html>');
-    v.document.close();
-    setTimeout(function () { try { v.focus(); v.print(); } catch (_e) {} }, 700);
+    var cssVista =
+      '.avi-body{max-height:none!important;overflow:visible!important;padding:0!important;display:block!important;background:none!important}' +
+      '.avi-section{border:0!important;box-shadow:none!important;background:none!important;margin:0 0 9px!important;padding:0!important;break-inside:auto;page-break-inside:auto}' +
+      '.avi-section>summary{list-style:none;display:block!important;font-size:11.5px!important;font-weight:900!important;color:' + c.c1 + '!important;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #dfe4ea!important;padding:3px 0!important;margin:0 0 5px!important;background:none!important;break-after:avoid}' +
+      '.avi-section>summary::-webkit-details-marker{display:none}.avi-section-label i{display:none}' +
+      '.avi-section-body{padding:0!important;background:none!important}.avi-chevron,.avi-section-count{display:none!important}' +
+      '.avi-lines{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:3px 14px!important}' +
+      '.avi-line{border:0!important;box-shadow:none!important;background:none!important;padding:2px 0!important;margin:0!important;min-height:0!important;break-inside:avoid}' +
+      '.avi-line b{display:block;font-size:7.8px!important;color:#687386!important;text-transform:uppercase;letter-spacing:.05em}.avi-line p{margin:0!important;font-size:10px!important}' +
+      '.avi-span-full{grid-column:1/-1!important}' +
+      '[class*="avi-"][class*="-card"]{box-shadow:none!important;break-inside:avoid}' +
+      'article[data-iasyn-doc]{box-shadow:none!important;border:1px solid #dfe4ea!important;border-radius:6px!important;padding:9px 11px!important;margin:7px 0!important;max-width:100%!important;break-inside:avoid-page;background:#fff!important}' +
+      '.iasyn-sello{margin:0 0 6px!important}.iasyn-sello small{display:none}' +
+      '.ip-firmados{width:100%;border-collapse:collapse;font-size:9.5px;margin-top:4px}.ip-firmados th,.ip-firmados td{border-bottom:1px solid #edf0f3;padding:4px 5px;text-align:left}.ip-firmados th{background:#f7f8fa;color:#475569}' +
+      '.ip-h2{font-size:11.5px;font-weight:900;color:' + c.c1 + ';text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #dfe4ea;padding:3px 0;margin:12px 0 5px}';
+    w.iasynPlantillaImpresion({
+      ventana: v,
+      titulo: 'Vista integral de la atención',
+      subtitulo: 'Registro clínico de la consulta',
+      codigo: 'Vista integral · IASYN 2.5.0',
+      tituloVentana: 'Atención ' + num + ' · ' + titulo,
+      paciente: [['Paciente', titulo], ['Atención', sub], ['Consulta', num], ['Impreso', fechaHoraQuito()]],
+      estilosPagina: true,
+      css: cssVista,
+      cuerpo: copia.outerHTML +
+        '<h2 class="ip-h2">Documentos firmados de esta atención</h2>' +
+        (listaFirmados ? '<table class="ip-firmados"><thead><tr><th>Documento</th><th>Archivo</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>' + listaFirmados + '</tbody></table>'
+          : '<p style="font-size:10px;color:#64748b">No hay documentos firmados en esta atención.</p>')
+    });
   }
   w.iasynImprimirVistaMembrete = function () { var o = d.getElementById('auroVistaIntegralOverlay'); var b = o && o.querySelector('.iasyn-firmados-barra'); imprimirMembrete(o, b ? b.__firmados : []); };
 

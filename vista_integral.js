@@ -147,12 +147,19 @@
     return s;
   }
 
+  /* 2.5.0: CIE-10 con punto (N760 → N76.0). Solo cambia cómo se ve. */
+  function cieConPunto(v){
+    const s=texto(v);
+    const m=s.toUpperCase().match(/^([A-Z]\d{2})(\d{1,2}|X)$/);
+    return m ? m[1]+'.'+m[2] : s;
+  }
+
   function horaVisual(v){
     const s = texto(v);
     if(!s) return '';
     if(/^\d{1,2}:\d{2}/.test(s)) return s.slice(0,5);
-    if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return s.slice(11,16);
-    if(/^1899-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return s.slice(11,16);
+    if(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) return s.slice(11,16);
+    if(/^1899-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) return s.slice(11,16);
     return s;
   }
 
@@ -1331,7 +1338,7 @@
     if(seccionNorm.includes('certificados')) return contar('.avi-cert-page');
     if(seccionNorm.includes('recomendaciones')) return contar('.avi-rec-page');
     if(seccionNorm === 'recetas') return contar('.avi-rx-card');
-    if(seccionNorm === 'plan' || seccionNorm === 'plan terapeutico'){
+    if(seccionNorm === 'plan' || seccionNorm.startsWith('plan terapeutico')){
       // Cada apartado clínico cuenta una vez; cada orden formal, una vez.
       return contar('.avi-plan-block:not([data-avi-ordenes-formales])') +
         contar('.avi-orden-formal') +
@@ -1344,7 +1351,7 @@
     const sec=slot?.querySelector('.avi-section');
     if(!sec) return;
     const contenido=sec.querySelector('.avi-section-body')?.innerHTML || '';
-    const total=contarRegistrosVisiblesVistaIntegral('Plan terapéutico',contenido);
+    const total=contarRegistrosVisiblesVistaIntegral('Plan terapéutico e indicaciones',contenido);
     const label=sec.querySelector('.avi-section-label');
     if(!label) return;
     let contador=label.querySelector('.avi-section-count');
@@ -1734,7 +1741,7 @@
           orden:limpiarTextoClinico(x.orden||x.nombre||x.examen||x.procedimiento||x.descripcion||x.texto||x.nombre_examen),
           cat:limpiarTextoClinico(x.cat||x.categoria),
           obs:limpiarTextoClinico(x.obs||x.observacion||x.observaciones),
-          cie:limpiarTextoClinico(x.codigo_cie10),
+          cie:cieConPunto(limpiarTextoClinico(x.codigo_cie10)),
           diagnostico:limpiarTextoClinico(x.diagnostico)
         };
       }).filter(x=>x&&x.orden);
@@ -1757,12 +1764,12 @@
         ['ID orden',clave],['Versión',texto(reg.version||'1')]
       ];
       const dx=(Array.isArray(d.diagnosticos)?d.diagnosticos:[]).filter(x=>x&&(x.codigo_cie10||x.descripcion));
-      tarjetas.push('<article class="avi-orden-formal avi-orden-documento" data-avi-orden-documento="'+esc(clave)+'">'+
+      tarjetas.push('<article class="avi-orden-formal avi-orden-documento" data-avi-orden-documento="'+esc(clave)+'" data-iasyn-doc="'+esc('ORDEN_MEDICA|'+clave+'|'+texto(reg.version||'1'))+'">'+
         '<header class="avi-orden-head"><strong>'+esc(nombreCentro)+'</strong><span>'+esc(fechaVisual(reg.fecha_emision||d.fecha_emision))+'</span></header>'+
         '<h4 class="avi-orden-title">ORDEN MÉDICA</h4>'+
         '<div class="avi-orden-acciones"><button type="button" class="avi-btn avi-btn-primary" data-avi-orden-oficial="'+esc(clave)+'"><i class="bi bi-file-earmark-medical"></i> Ver documento oficial / Imprimir</button></div>'+
         '<div class="avi-orden-datos">'+datos.filter(x=>x[1]).map(function(x){return '<div><b>'+esc(x[0])+':</b> '+esc(x[1])+'</div>';}).join('')+'</div>'+
-        (dx.length?'<div class="avi-orden-dx"><b>DIAGNÓSTICOS DE LA ATENCIÓN</b>'+dx.map(x=>'<div>'+esc([x.codigo_cie10,x.descripcion].filter(Boolean).join(' — '))+'</div>').join('')+'</div>':'')+
+        (dx.length?'<div class="avi-orden-dx"><b>DIAGNÓSTICOS DE LA ATENCIÓN</b>'+dx.map(x=>'<div>'+esc([cieConPunto(x.codigo_cie10),x.descripcion].filter(Boolean).join(' — '))+'</div>').join('')+'</div>':'')+
         '<div class="avi-orden-tabla-wrap"><table class="avi-orden-tabla"><thead><tr><th>N.º</th><th>Examen / procedimiento</th><th>Categoría</th><th>Observación</th></tr></thead><tbody>'+
         items.map(function(x,i){return '<tr><td>'+esc(i+1)+'</td><td><b>'+esc(x.orden)+'</b>'+(x.cie?'<div>CIE-10: '+esc(x.cie)+(x.diagnostico?' · '+esc(x.diagnostico):'')+'</div>':'')+'</td><td>'+esc(x.cat)+'</td><td>'+esc(x.obs)+'</td></tr>';}).join('')+'</tbody></table></div>'+
         (texto(d.observaciones_generales)?'<p class="avi-orden-observaciones"><b>Observaciones:</b> '+esc(d.observaciones_generales)+'</p>':'')+
@@ -1909,7 +1916,7 @@
       });
 
       slotPlan.innerHTML = seccion(
-        'Plan terapéutico','bi-list-check',htmlPlan,true
+        'Plan terapéutico e indicaciones','bi-list-check',htmlPlan,true
       );
       incluirOrdenesEnPlanVista(overlay,id);
     }
@@ -2033,7 +2040,7 @@
       const estado = norm(dx.estado || 'Activo');
       if(['inactivo','inactiva','anulado','anulada','eliminado','eliminada'].includes(estado)) return;
 
-      const codigo = texto(
+      const codigo = cieConPunto(
         dx.codigo || dx.codigo_cie10 || dx.diagnostico_cie10 || dx.cie10 || ''
       );
       const nombre = texto(
@@ -2171,7 +2178,7 @@
     }
 
     if(!diagnosticos.length){
-      const codigo = texto(
+      const codigo = cieConPunto(
         receta.diagnostico_cie10 || receta.cie10 || receta.codigo_cie10 || ''
       );
       const nombre = texto(
@@ -2246,7 +2253,7 @@
       const centro=cfg.datos&&typeof cfg.datos==='object'?cfg.datos:cfg;
       const nombreCentro=texto(centro.nombre_clinica||centro.nombre_comercial||centro.nombre||'IASYN ERP');
       const contacto=[centro.direccion_clinica||centro.direccion,centro.ciudad_clinica||centro.ciudad,centro.telefono_clinica||centro.telefono,centro.email_clinica||centro.email].map(texto).filter(Boolean);
-      return '<article class="avi-rx-card avi-rx-documento">'+
+      return '<article class="avi-rx-card avi-rx-documento" data-iasyn-doc="'+esc('RECETA|'+texto(r.id_receta||r.id||''))+'">'+
         '<div class="avi-rx-institucional"><strong>'+esc(nombreCentro)+'</strong><span>'+esc(fechaRx)+'</span></div>'+
         '<h3 class="avi-rx-doc-titulo">RECETA MÉDICA</h3>'+
         '<div class="avi-rx-identificacion">'+
@@ -2476,7 +2483,7 @@
     if(texto(d.dieta_cuidados)) bloques.push('<section class="avi-rec-section"><h5>DIETA Y CUIDADOS</h5>'+parrafosRecomendacionVistaIntegral(d.dieta_cuidados)+'</section>');
     if(texto(d.recomendaciones_generales)) bloques.push('<section class="avi-rec-section"><h5>RECOMENDACIONES GENERALES</h5>'+parrafosRecomendacionVistaIntegral(d.recomendaciones_generales)+'</section>');
     if(!bloques.some(Boolean)) return '';
-    return '<article class="avi-rec-page">'+
+    return '<article class="avi-rec-page" data-iasyn-doc="'+esc('RECOMENDACION|'+texto(registro.id_recomendacion))+'">'+
       '<header class="avi-rec-head"><strong>'+esc(institucion)+'</strong>'+
       '<span>'+esc(fecha?fechaDocumentoVistaIntegral(fecha):'')+'</span></header>'+
       '<h4 class="avi-rec-title">RECOMENDACIONES MÉDICAS</h4>'+
@@ -2530,10 +2537,10 @@
     const raw = texto(valor);
     if(!raw) return '';
 
-    let m = raw.match(/^(?:1899-\d{2}-\d{2}T)?(\d{2}):(\d{2})/);
+    let m = raw.match(/^(?:1899-\d{2}-\d{2}[T ])?(\d{2}):(\d{2})/);
     if(m) return m[1]+':'+m[2];
 
-    m = raw.match(/^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2})/);
+    m = raw.match(/^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/);
     if(m) return m[1]+':'+m[2];
 
     return raw;
@@ -2608,7 +2615,7 @@
 
     const dxHtml = dx.length
       ? dx.map(function(x){
-          const codigo = primerDatoCertificado(x.codigo_cie10,x.codigo);
+          const codigo = cieConPunto(primerDatoCertificado(x.codigo_cie10,x.codigo));
           const desc = primerDatoCertificado(x.descripcion,x.diagnostico);
           return '<div class="avi-cert-dx-row"><b>'+esc(codigo || 'S/C')+'</b>'+
             (desc ? ' · '+esc(desc) : '')+'</div>';
@@ -2628,7 +2635,7 @@
       registroSenescyt ? 'Registro SENESCYT: '+registroSenescyt : ''
     ].filter(Boolean);
 
-    return '<article class="avi-cert-page">'+
+    return '<article class="avi-cert-page" data-iasyn-doc="'+esc('CERTIFICADO|'+texto(registro.id_certificado))+'">'+
       '<div class="avi-cert-official-head">'+
         '<div>'+
           '<strong>'+esc(nombreCentro)+'</strong>'+
@@ -4128,14 +4135,14 @@
     );
 
     const diagnosticos = seccion(
-      'Diagnóstico CIE-10','bi-journal-medical',
+      'Diagnóstico CIE-10 (presuntivo o definitivo)','bi-journal-medical',
       diagnosticosVistaHTML(),true
     );
 
     const hayRecetasAsociadas = recetasPorAtencion(idAtencion).length > 0;
 
     const planInicial = seccion(
-      'Plan terapéutico','bi-list-check',
+      'Plan terapéutico e indicaciones','bi-list-check',
       planHTML({ omitirMedicamentos:hayRecetasAsociadas }),true
     );
 
