@@ -40,11 +40,11 @@ CONTRATO ANTIRREGRESIVO
       const raw=window.localStorage.getItem(PREF_KEY);
       const p=raw?JSON.parse(raw):{};
       return {
-        activa:p.activa!==false,
+        activa:p.activa===true, /* IASYN 2.1.0: por defecto NO se abre solo; se abre solo si el usuario elige «Sí». */
         x:Number.isFinite(Number(p.x))?Number(p.x):null,
         y:Number.isFinite(Number(p.y))?Number(p.y):null
       };
-    }catch(_e){ return {activa:true,x:null,y:null}; }
+    }catch(_e){ return {activa:false,x:null,y:null}; }
   }
 
   function guardarPreferencias(){
@@ -140,6 +140,9 @@ CONTRATO ANTIRREGRESIVO
         font-weight:900;cursor:pointer
       }
       .iasyn-guia-switch[data-activa="true"]{background:#fdf4ff;color:#86198f;border-color:rgba(192,38,211,.45)}
+      .iasyn-guia-switch{display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background .18s,color .18s,border-color .18s}
+      .iasyn-guia-switch::before{content:"";width:9px;height:9px;border-radius:50%;background:#cbd5e1;box-shadow:0 0 0 3px rgba(203,213,225,.35)}
+      .iasyn-guia-switch[data-activa="true"]::before{background:#c026d3;box-shadow:0 0 0 3px rgba(192,38,211,.18)}
 
       /* Estado cerrado: avatar mínimo, no pastilla horizontal. */
       .iasyn-guia-launcher{
@@ -317,7 +320,7 @@ CONTRATO ANTIRREGRESIVO
     const toggle=document.createElement('button'); toggle.type='button'; toggle.className='iasyn-guia-btn'; toggle.setAttribute('aria-expanded','false');
     actions.append(toggle);
     const mode=document.createElement('div'); mode.className='iasyn-guia-mode';
-    const modeLabel=document.createElement('span'); modeLabel.textContent='Asistente';
+    const modeLabel=document.createElement('span'); modeLabel.textContent='Abrir solo al cambiar de módulo';
     const modeSwitch=document.createElement('button'); modeSwitch.type='button'; modeSwitch.className='iasyn-guia-switch';
     mode.append(modeLabel,modeSwitch);
     body.append(summary,next,detail,actions,mode); card.append(top,body);
@@ -347,11 +350,12 @@ CONTRATO ANTIRREGRESIVO
     n.toggle.hidden=!c.expandible || !c.detalle;n.actions.hidden=n.toggle.hidden;
     const activa=preferencias.activa!==false;
     n.modeSwitch.dataset.activa=activa?'true':'false';
-    n.modeSwitch.textContent=activa?'ACTIVO':'INACTIVO';
+    n.modeSwitch.textContent=activa?'Sí':'No';
+    n.modeSwitch.title=activa?'Se abre solo en cada módulo. Pulse para que no se abra solo.':'No se abre solo. Pulse para que se abra en cada módulo.';
     n.modeSwitch.setAttribute('aria-pressed',activa?'true':'false');
     n.launcher.dataset.activa=activa?'true':'false';
-    n.launcher.setAttribute('title',activa?'Asistente activo':'Asistente inactivo');
-    n.launcher.setAttribute('aria-label',(activa?'Asistente activo. ':'Asistente inactivo. ')+'Abrir o mover Asistente IASYN2');
+    n.launcher.setAttribute('title','Abrir ayuda del Asistente IASYN');
+    n.launcher.setAttribute('aria-label','Abrir o mover la ayuda del Asistente IASYN');
     if(r.oculta){ n.card.style.display='none';n.launcher.classList.add('is-visible'); }
     else{ n.card.style.display='';n.launcher.classList.remove('is-visible'); }
   }
@@ -362,11 +366,14 @@ CONTRATO ANTIRREGRESIVO
     let r=mounts.get(clave);
     if(!r){
       const nodes=crearNodo(clave);
-      r={id:clave,nodes,config:normalizar(config),expandida:false,oculta:false};
+      r={id:clave,nodes,config:normalizar(config),expandida:false,oculta:preferencias.activa===false};
       activarArrastre(r);
       activarArrastreLauncher(r);
       nodes.toggle.addEventListener('click',function(){r.expandida=!r.expandida;pintar(r);});
-      nodes.close.addEventListener('click',function(){r.oculta=true;pintar(r);});
+      nodes.close.addEventListener('click',function(){
+        /* IASYN 2.1.0: cerrar con la ✕ se recuerda: no vuelve a abrirse solo hasta que el usuario elija «Sí». */
+        r.oculta=true;preferencias.activa=false;guardarPreferencias();pintar(r);
+      });
       nodes.modeSwitch.addEventListener('click',function(){
         preferencias.activa=!(preferencias.activa!==false);
         guardarPreferencias();
@@ -374,14 +381,14 @@ CONTRATO ANTIRREGRESIVO
       });
       h.append(nodes.card,nodes.launcher);mounts.set(clave,r);
     }else{
-      r.config=normalizar(config);r.expandida=r.config.expandida;r.oculta=false;
+      r.config=normalizar(config);r.expandida=r.config.expandida;if(preferencias.activa!==false)r.oculta=false;
     }
     pintar(r);return r.nodes.card;
   }
 
   function actualizar(id,config){
     const r=mounts.get(texto(id,''));if(!r)return false;
-    ocultarOtros(r.id);activo=r.id;r.config=normalizar(Object.assign({},r.config,config||{}));r.oculta=false;pintar(r);return true;
+    ocultarOtros(r.id);activo=r.id;r.config=normalizar(Object.assign({},r.config,config||{}));if(preferencias.activa!==false)r.oculta=false;pintar(r);return true;
   }
   function mostrar(id){ const r=mounts.get(texto(id,''));if(!r)return false;ocultarOtros(r.id);activo=r.id;r.oculta=false;pintar(r);return true; }
   function ocultar(id){ const r=mounts.get(texto(id,''));if(!r)return false;r.oculta=true;posicionPredeterminada(host());pintar(r);return true; }
@@ -396,7 +403,10 @@ CONTRATO ANTIRREGRESIVO
       const id=texto(d.id,'');if(!id)return;
       const existente=mounts.get(id);
       if(preferencias.activa===false){
-        if(existente){ existente.config=normalizar(d.config||{}); existente.oculta=true; pintar(existente); }
+        /* IASYN 2.1.0: con «No» se prepara la ayuda del módulo actual, pero cerrada (solo el robotito).
+           Si el usuario ya la tenía abierta, solo se actualiza el texto. */
+        if(existente){ existente.config=normalizar(d.config||{}); }
+        montar(id,null,d.config||{});
         return;
       }
       montar(id,null,d.config||{});

@@ -12590,7 +12590,7 @@ if(typeof showScreen==='function'){
 <!-- AUROSANAX - Módulo Agenda Médica -->
 <script src="agenda.js?v=20261127_iasyn13"></script>
 <!-- IASYN2: guía contextual aislada; no participa en persistencia clínica -->
-<script src="guia.js?v=EIC_GUIA_V1"></script>
+<script src="guia.js?v=2.1.0"></script>
 <script id="auro-erp-inicio-despues-seguridad">
   /* AUROSANAX: preparar el ERP, pero no cargar datos antes de validar la sesión. */
   window.__auroErpInicializacionPromesa = null;
@@ -14320,6 +14320,80 @@ if(typeof showScreen==='function'){
 
   restaurarPrefs();
   refrescarVisibilidad();
+})();
+</script>
+
+<!-- ============================================================
+  IASYN 2.1.0 | BARRA FLOTANTE PREMIUM: MINIMIZABLE Y SOLO CON ATENCIÓN ABIERTA
+  - Solo se muestra cuando la atención seleccionada está ABIERTA (cuando Finalizar tiene sentido).
+  - Puede minimizarse a un botón pequeño abajo a la derecha; se recuerda (por defecto minimizada).
+  - No cambia Finalizar ni su protección (primer clic desbloquea), ni el guardado, ni las flechas.
+  - Para deshacer: quitar este bloque.
+============================================================ -->
+<style>
+  #iasynUxFloatDock .iasyn-dock-min-btn{order:-1}
+  #iasynUxFloatDock.iasyn-dock-min{padding:5px!important;gap:0!important;border-radius:999px!important;
+    background:linear-gradient(135deg,#8b1e5a,#c23b83)!important;border:0!important;
+    box-shadow:0 10px 26px rgba(139,30,90,.32)!important}
+  #iasynUxFloatDock.iasyn-dock-min > button:not(.iasyn-dock-min-btn){display:none!important}
+  #iasynUxFloatDock.iasyn-dock-min .iasyn-dock-min-btn{background:transparent!important;border:0!important;color:#fff!important;
+    min-width:44px!important;min-height:44px!important;border-radius:999px!important}
+  #iasynUxFloatDock.iasyn-dock-min .iasyn-dock-min-btn:hover{background:rgba(255,255,255,.14)!important}
+  #iasynUxFloatDock.iasyn-dock-sin-atencion{display:none!important}
+</style>
+<script>
+(function iasynDockPremium210(){
+  'use strict';
+  const dock=document.getElementById('iasynUxFloatDock');
+  if(!dock || dock.__iasynDock210) return;
+  dock.__iasynDock210=true;
+  const KEY='iasyn_ui_floatdock_min_v210';
+  function leerMin(){ try{ const v=localStorage.getItem(KEY); return v===null ? true : v==='1'; }catch(_e){ return true; } }
+  function guardarMin(v){ try{ localStorage.setItem(KEY, v ? '1' : '0'); }catch(_e){} }
+  function txt(v){ return String(v==null?'':v).trim(); }
+  function atencionAbierta(){
+    try{
+      const a=typeof window.getAtencionActiva==='function' ? window.getAtencionActiva() : null;
+      const id=typeof window.getIdAtencionActiva==='function' ? txt(window.getIdAtencionActiva()) : '';
+      return !!(a && id && txt(a.id_atencion)===id && txt(a.estado_atencion).toLowerCase()==='abierta');
+    }catch(_e){ return false; }
+  }
+  const btn=document.createElement('button');
+  btn.type='button';
+  btn.className='iasyn-dock-min-btn';
+  dock.insertBefore(btn, dock.firstChild);
+  function esquina(){
+    dock.style.left=''; dock.style.top=''; dock.style.right=''; dock.style.bottom='';
+  }
+  function pintar(){
+    const min=dock.classList.contains('iasyn-dock-min');
+    btn.innerHTML=min ? '<i class="bi bi-ui-checks-grid"></i>' : '<i class="bi bi-dash-lg"></i>';
+    btn.title=min ? 'Abrir controles de la atención (Finalizar, subir, bajar)' : 'Minimizar controles';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-expanded', min ? 'false' : 'true');
+  }
+  function aplicarMin(min, guardar){
+    dock.classList.toggle('iasyn-dock-min', !!min);
+    if(min) esquina();
+    if(guardar) guardarMin(!!min);
+    pintar();
+  }
+  btn.addEventListener('click', function(e){
+    e.preventDefault();
+    aplicarMin(!dock.classList.contains('iasyn-dock-min'), true);
+  });
+  function revisarAtencion(){
+    dock.classList.toggle('iasyn-dock-sin-atencion', !atencionAbierta());
+  }
+  aplicarMin(leerMin(), false);
+  requestAnimationFrame(function(){ if(dock.classList.contains('iasyn-dock-min')) esquina(); });
+  revisarAtencion();
+  ['aurosanax:atencion-seleccionada','aurosanax:atencion-iniciada','aurosanax:atencion-actualizada',
+   'aurosanax:atencion-finalizada','aurosanax:atencion-limpiada'].forEach(function(n){
+    window.addEventListener(n, function(){ setTimeout(revisarAtencion, 60); });
+  });
+  try{ new MutationObserver(function(){ revisarAtencion(); }).observe(dock,{attributes:true,attributeFilter:['class']}); }catch(_e){}
+  setInterval(revisarAtencion, 1500);
 })();
 </script>
 
