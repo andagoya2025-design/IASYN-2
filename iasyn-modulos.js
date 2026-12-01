@@ -17,7 +17,7 @@
 (function (w, d) {
   'use strict';
   if (w.__iasynModulos) return;
-  w.__iasynModulos = '2.5.0';
+  w.__iasynModulos = '2.5.1';
 
   function txt(v) { return String(v == null ? '' : v).trim(); }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -224,12 +224,43 @@
   /* ======================= CONSENTIMIENTOS ======================= */
   var PLANTILLAS_BASE = [
     { id: 'general', nombre: 'Consulta y examen médico', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a realizar la consulta, el examen físico y los exámenes necesarios para mi atención. Se me explicó en palabras claras el propósito, los beneficios, los riesgos y las alternativas. Pude hacer preguntas y fueron respondidas. Sé que puedo retirar este consentimiento en cualquier momento.' },
-    { id: 'procedimiento', nombre: 'Procedimiento médico o estético', texto: 'Yo, {paciente}, con documento {documento}, autorizo la realización de: {procedimiento} en {zona}. Se me explicaron los beneficios esperados, los riesgos frecuentes y poco frecuentes, las alternativas y los cuidados posteriores. Entiendo que los resultados pueden variar entre personas. Declaro haber informado mis alergias, medicamentos y enfermedades. Pude hacer preguntas y fueron respondidas.' }
+    { id: 'procedimiento', nombre: 'Procedimiento médico o estético', texto: 'Yo, {paciente}, con documento {documento}, autorizo la realización de: {procedimiento} en {zona}. Se me explicaron los beneficios esperados, los riesgos frecuentes y poco frecuentes, las alternativas y los cuidados posteriores. Entiendo que los resultados pueden variar entre personas. Declaro haber informado mis alergias, medicamentos y enfermedades. Pude hacer preguntas y fueron respondidas.' },
+    /* 2.5.0 · Plantillas listas para que el médico las REVISE y AJUSTE a su práctica
+       (Administrar plantillas → «Ajustar»). Lenguaje claro; no reemplazan su criterio. */
+    { id: 'toxina', clave: /toxina|botul|botox/, nombre: 'Toxina botulínica', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a aplicarme toxina botulínica en {zona}. Se me explicó que su efecto es temporal (aproximadamente 3 a 6 meses) y que el resultado se ve entre 3 y 14 días. Riesgos frecuentes: dolor, enrojecimiento o pequeños moretones en los sitios de aplicación, dolor de cabeza leve. Riesgos poco frecuentes: caída del párpado o de la ceja, asimetría, sensación de pesadez, reacción alérgica. No debo aplicarme si estoy embarazada o dando de lactar, o si tengo enfermedades neuromusculares. Cuidados: no masajear ni acostarme en las 4 horas siguientes y evitar ejercicio intenso ese día. Pude hacer preguntas y fueron respondidas. Fecha: {fecha}.' },
+    { id: 'hialuronico', clave: /hialur|relleno|filler/, nombre: 'Ácido hialurónico (relleno)', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a aplicarme ácido hialurónico en {zona}. Se me explicó que el resultado es temporal y depende del producto y de cada persona. Riesgos frecuentes: hinchazón, enrojecimiento, dolor y moretones por algunos días, pequeñas irregularidades. Riesgos poco frecuentes: infección, nódulos, reacción alérgica, y de forma rara, obstrucción de un vaso sanguíneo que puede causar daño de la piel o, muy raramente, alteración de la visión; si noto dolor intenso, piel pálida o morada, o cambios en la vista, debo avisar de inmediato. Cuidados: no masajear salvo indicación, evitar calor intenso y maquillaje por 24 horas. Pude hacer preguntas y fueron respondidas. Fecha: {fecha}.' },
+    { id: 'prp', clave: /\bprp\b|plasma rico|plaquetas/, nombre: 'PRP (plasma rico en plaquetas)', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a realizarme un tratamiento con plasma rico en plaquetas (PRP) en {zona}, obtenido de mi propia sangre. Se me explicó que pueden necesitarse varias sesiones y que los resultados varían entre personas. Riesgos frecuentes: dolor, hinchazón, enrojecimiento o moretones en la zona y en el sitio de la toma de sangre. Riesgos poco frecuentes: infección, mareo durante la extracción. Declaro haber informado si tomo anticoagulantes o antiinflamatorios. Pude hacer preguntas y fueron respondidas. Fecha: {fecha}.' },
+    { id: 'laser', clave: /l[aá]ser|\bipl\b|luz pulsada|co2|co₂/, nombre: 'Láser', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a realizarme un tratamiento con láser ({procedimiento}) en {zona}. Se me explicó que pueden requerirse varias sesiones. Riesgos frecuentes: enrojecimiento, ardor, hinchazón, costras pequeñas. Riesgos poco frecuentes: ampollas, quemadura, manchas oscuras o claras en la piel, cicatriz, infección. Debo usar los lentes de protección durante el procedimiento. Cuidados: protector solar todos los días, evitar el sol y no retirar las costras. Declaro haber informado si estoy embarazada, si tomo medicamentos que causan sensibilidad a la luz o si tengo tendencia a manchas o queloides. Pude hacer preguntas y fueron respondidas. Fecha: {fecha}.' },
+    { id: 'diu', clave: /\bdiu\b|dispositivo intrauterino|t de cobre|mirena/, nombre: 'Colocación de DIU', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a colocarme un dispositivo intrauterino (DIU). Se me explicó cómo funciona, su eficacia, cuánto tiempo dura y las otras opciones de anticoncepción. Riesgos frecuentes: dolor tipo cólico, sangrado o manchado, cambios en la menstruación. Riesgos poco frecuentes: expulsión del DIU, infección pélvica, y de forma rara, perforación del útero. Debo acudir al control indicado y consultar de inmediato si tengo dolor intenso, fiebre, flujo con mal olor o sangrado abundante. Declaro que no estoy embarazada según mi conocimiento. Pude hacer preguntas y fueron respondidas. Fecha: {fecha}.' },
+    { id: 'colposcopia', clave: /colpos/, nombre: 'Colposcopía', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a realizarme una colposcopía, que es la revisión del cuello del útero con un equipo de aumento, y si es necesario la toma de una muestra (biopsia). Se me explicó su propósito y cómo se realiza. Molestias frecuentes: incomodidad similar al examen ginecológico, ardor leve por las soluciones usadas, manchado leve si se toma una muestra. Riesgos poco frecuentes: sangrado mayor o infección. Debo consultar si tengo sangrado abundante, fiebre o dolor intenso. Pude hacer preguntas y fueron respondidas. Fecha: {fecha}.' },
+    { id: 'biopsia', clave: /biops/, nombre: 'Biopsia', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a tomarme una biopsia de {zona}, para su estudio en laboratorio. Se me explicó por qué se necesita, cómo se hace y que puede usarse anestesia local. Riesgos frecuentes: dolor leve, sangrado pequeño, moretón. Riesgos poco frecuentes: infección, sangrado mayor, cicatriz, reacción a la anestesia. El resultado se entregará en la fecha indicada y puede requerir otros estudios. Pude hacer preguntas y fueron respondidas. Fecha: {fecha}.' }
   ];
+  function normaliza(v) { return txt(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
   function plantillas() {
     var extra = [];
     try { var raw = centro().plantillas_consentimiento; if (raw) extra = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_e) {}
-    return PLANTILLAS_BASE.concat(Array.isArray(extra) ? extra.filter(function (p) { return p && p.nombre && p.texto; }) : []);
+    extra = Array.isArray(extra) ? extra.filter(function (p) { return p && p.nombre && p.texto; }) : [];
+    /* 2.5.0: una plantilla propia con el MISMO nombre que una lista reemplaza a la lista
+       (así el médico «ajusta» la plantilla). Las demás propias se suman al final. */
+    var usadas = {};
+    var base = PLANTILLAS_BASE.map(function (b) {
+      var propia = extra.filter(function (p) { return normaliza(p.nombre) === normaliza(b.nombre); }).pop();
+      if (propia) { usadas[normaliza(propia.nombre)] = 1; return Object.assign({}, b, { texto: propia.texto, ajustada: true }); }
+      return b;
+    });
+    return base.concat(extra.filter(function (p) { return !usadas[normaliza(p.nombre)]; }));
+  }
+  /* 2.5.0: plantilla que corresponde a un procedimiento (por nombre). Si ninguna, la general de procedimiento. */
+  function plantillaParaProcedimiento(tipo) {
+    var t = normaliza(tipo), lista = plantillas();
+    if (t) {
+      for (var i = 0; i < lista.length; i++) {
+        var p = lista[i];
+        if ((p.clave && p.clave.test(t)) || (p.id !== 'general' && p.id !== 'procedimiento' && normaliza(p.nombre) === t)) return i;
+      }
+    }
+    for (var j = 0; j < lista.length; j++) if (lista[j].id === 'procedimiento') return j;
+    return 0;
   }
   function rellenar(texto, extra) {
     var c = contexto(), cfg = centro(), a = atencion() || {};
@@ -239,7 +270,7 @@
       centro: txt(cfg.nombre_clinica || w.auroNombreCentro || 'el centro médico'),
       procedimiento: txt(extra.procedimiento || '__________'), zona: txt(extra.zona || 'la zona indicada'), fecha: fechaCorta(hoy())
     };
-    return String(texto).replace(/\{(\w+)\}/g, function (_, k) { return datos[k] !== undefined ? datos[k] : '{' + k + '}'; });
+    return String(texto).replace(/\{(\w+)\}/g, function (_, k) { return datos[k] !== undefined ? datos[k] : '{' + k + '}'; }).replace(/\ba el (m[eé]dico|centro)/g, 'al $1');   /* 2.5.0: «a el médico» → «al médico» */
   }
   var lienzo = null, hayTrazo = false;
   function pintarConsentimientos() {
@@ -248,7 +279,15 @@
     if (!m.dataset.listo) {
       m.dataset.listo = '1';
       m.innerHTML =
-        '<div class="cardx p-4 mt-3"><h5 class="fw-bold mb-3"><i class="bi bi-pen me-1"></i> Firmar y guardar consentimiento</h5>' +
+        '<div class="cardx p-4 mt-3"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3"><h5 class="fw-bold mb-0"><i class="bi bi-pen me-1"></i> Firmar y guardar consentimiento</h5>' +
+        (esAdmin() ? '<button type="button" class="btn-soft btn-sm" id="icAdministrar"><i class="bi bi-sliders me-1"></i> Administrar plantillas</button>' : '') + '</div>' +
+        (esAdmin() ? '<div id="icAdmin" class="iasyn-cons-admin" style="display:none">' +
+          '<p class="text-muted small mb-2">Las plantillas listas (toxina, ácido hialurónico, PRP, láser, DIU, colposcopía, biopsia) son una base: revíselas y ajústelas a su práctica. ' +
+          'Puede usar {paciente}, {documento}, {medico}, {centro}, {procedimiento}, {zona} y {fecha}.</p>' +
+          '<div id="icaBase" class="iasyn-lista mb-3"></div>' +
+          '<div class="row g-2">' + campo('icaNombre', 'Nombre de la plantilla', 'text', 'placeholder="Ej. Toxina botulínica"', 'col-md-4') + campo('icaTexto', 'Texto', 'area', 'rows="6"', 'col-md-8') + '</div>' +
+          '<div class="d-flex gap-2 mt-2"><button type="button" class="btn-auro" id="icaGuardar">Guardar plantilla</button></div>' +
+          '<h6 class="fw-bold mt-3 mb-2">Mis plantillas</h6><div id="icaLista" class="iasyn-lista"></div><hr></div>' : '') +
         '<div class="row g-3">' +
           '<div class="col-md-4"><label class="form-label fw-bold" for="icPlantilla">Plantilla</label><select id="icPlantilla" class="form-select"></select></div>' +
           campo('icProc', 'Procedimiento', 'text', 'placeholder="Si aplica"') +
@@ -265,6 +304,14 @@
       ['icProc', 'icZona'].forEach(function (id) { d.getElementById(id).addEventListener('input', actualizarTexto); });
       d.getElementById('icBorrar').onclick = borrarFirma;
       d.getElementById('icGuardar').onclick = guardarConsentimiento;
+      if (esAdmin()) {
+        d.getElementById('icAdministrar').onclick = function () {
+          var caja = d.getElementById('icAdmin'), abrir = caja.style.display === 'none';
+          caja.style.display = abrir ? '' : 'none';
+          if (abrir) { listarPlantillasBase('ica'); listarPlantillas('ica'); }
+        };
+        d.getElementById('icaGuardar').onclick = function () { guardarPlantilla('ica'); };
+      }
       prepararLienzo();
     }
     var sel2 = d.getElementById('icPlantilla');
@@ -272,7 +319,7 @@
     if (w.__iasynConsentPara) {
       d.getElementById('icProc').value = w.__iasynConsentPara.tipo || '';
       d.getElementById('icZona').value = w.__iasynConsentPara.zona || '';
-      sel2.value = '1';
+      sel2.value = String(plantillaParaProcedimiento(w.__iasynConsentPara.tipo));
       w.__iasynConsentPara = null;
     }
     actualizarTexto();
@@ -482,22 +529,44 @@
     m.innerHTML = '<div class="iasyn-modulo-grid">' + accesos.map(function (a) {
       return '<a class="iasyn-tarjeta-acceso" href="configuracion.html#' + a[0] + '"><i class="bi ' + a[1] + '"></i><div><b>' + a[2] + '</b><small>' + a[3] + '</small></div></a>';
     }).join('') + '</div>' +
-    '<div class="cardx p-4 mt-3"><h5 class="fw-bold"><i class="bi bi-cloud-arrow-down me-1"></i> Respaldo</h5>' +
-    (esAdmin()
-      ? '<p class="text-muted mb-2">Cada día se guarda una copia automática en la carpeta «Respaldos IASYN» de su Google Drive (se conservan las últimas 30).</p>' +
-        '<div id="irEstado" class="iasyn-fila mb-2"><div class="iasyn-fila-texto"><b>Respaldo automático</b><small>Consultando estado…</small></div></div>' +
-        '<div class="d-flex gap-2 flex-wrap mb-2"><button type="button" class="btn-auro" id="irActivar"><i class="bi bi-shield-check me-1"></i> Activar respaldo automático</button>' +
-        '<button type="button" class="btn-soft" id="irApagar"><i class="bi bi-pause-circle me-1"></i> Apagar respaldo</button></div>' +
-        '<div class="d-flex gap-2 flex-wrap"><button type="button" class="btn-auro" id="irExcel"><i class="bi bi-file-earmark-excel me-1"></i> Descargar respaldo en Excel</button>' +
-        '<button type="button" class="btn-soft" id="irAhora"><i class="bi bi-arrow-repeat me-1"></i> Hacer respaldo ahora</button>' +
-        '<button type="button" class="btn-soft" id="irVer"><i class="bi bi-list-ul me-1"></i> Ver respaldos</button></div><div id="irLista" class="iasyn-lista mt-3"></div>'
-      : '<div class="iasyn-vacio">El respaldo solo lo maneja el administrador del centro.</div>') +
-    '</div>' +
+    htmlRespaldo() +
     (esAdmin() ? '<div class="cardx p-4 mt-3"><h5 class="fw-bold"><i class="bi bi-file-earmark-text me-1"></i> Plantillas de consentimiento</h5>' +
       '<p class="text-muted mb-2">Agregue sus propios textos. Puede usar {paciente}, {documento}, {medico}, {centro}, {procedimiento}, {zona} y {fecha}.</p>' +
       '<div class="row g-2">' + campo('ipcNombre', 'Nombre de la plantilla', 'text', 'placeholder="Ej. Toxina botulínica"', 'col-md-4') + campo('ipcTexto', 'Texto', 'area', 'rows="5"', 'col-md-8') + '</div>' +
       '<div class="d-flex gap-2 mt-2"><button type="button" class="btn-auro" id="ipcGuardar">Guardar plantilla</button></div><div id="ipcLista" class="iasyn-lista mt-3"></div></div>' : '');
     if (!esAdmin()) return;
+    conectarRespaldo();
+    d.getElementById('ipcGuardar').onclick = guardarPlantilla;
+    listarPlantillas();
+  }
+  /* 2.5.0 · El panel de Respaldo es uno solo: sale en la Configuración del ERP y en
+     configuracion.html (la configuración completa), siempre solo para el administrador. */
+  function htmlRespaldo() {
+    return '<div class="cardx p-4 mt-3"><h5 class="fw-bold"><i class="bi bi-cloud-arrow-down me-1"></i> Respaldo</h5>' +
+    (esAdmin()
+      ? '<p class="text-muted mb-2">Cada día se guarda una copia automática en la carpeta «Respaldos IASYN» de su Google Drive (se conservan las últimas 30).</p>' +
+        '<div id="irAviso"></div>' +
+        '<div id="irEstado" class="iasyn-fila mb-2"><div class="iasyn-fila-texto"><b>Respaldo automático</b><small>Consultando estado…</small></div></div>' +
+        '<div class="d-flex gap-2 flex-wrap mb-2"><button type="button" class="btn-auro" id="irActivar"><i class="bi bi-shield-check me-1"></i> Activar respaldo automático</button>' +
+        '<button type="button" class="btn-soft" id="irApagar"><i class="bi bi-pause-circle me-1"></i> Apagar respaldo</button></div>' +
+        '<div class="d-flex gap-2 flex-wrap"><button type="button" class="btn-auro" id="irExcel"><i class="bi bi-file-earmark-excel me-1"></i> Descargar respaldo en Excel</button>' +
+        '<button type="button" class="btn-soft" id="irAhora"><i class="bi bi-arrow-repeat me-1"></i> Hacer respaldo ahora</button>' +
+        '<button type="button" class="btn-soft" id="irVer"><i class="bi bi-list-ul me-1"></i> Ver respaldos</button></div><div id="irLista" class="iasyn-lista mt-3"></div>' +
+        '<details class="iasyn-recuperar mt-3"><summary><i class="bi bi-life-preserver me-1"></i> ¿Cómo recuperar un respaldo?</summary><ol>' +
+        '<li>Pulse «Ver respaldos» y abra la copia de la fecha que necesita (se abre en Google Drive).</li>' +
+        '<li>Busque en esa copia la pestaña y los datos que se perdieron (por ejemplo «pacientes» o «recetas»).</li>' +
+        '<li>Cópielos a mano a la hoja de trabajo del sistema, o pida ayuda a soporte antes de tocar nada.</li>' +
+        '<li>El sistema <b>nunca</b> restaura solo: así no se pisa información nueva por error.</li></ol></details>'
+      : '<div class="iasyn-vacio">El respaldo solo lo maneja el administrador del centro.</div>') +
+    '</div>';
+  }
+  w.iasynPanelRespaldo = function (contenedor) {
+    if (!contenedor || contenedor.dataset.iasynRespaldo) return;
+    contenedor.dataset.iasynRespaldo = '1';
+    contenedor.innerHTML = htmlRespaldo();
+    if (esAdmin()) conectarRespaldo();
+  };
+  function conectarRespaldo() {
     d.getElementById('irExcel').onclick = async function (e) {
       var b = e.currentTarget; deshabilitar(b, true, 'Preparando…');
       try {
@@ -534,8 +603,6 @@
       catch (err) { aviso(err.message, 'error'); } finally { deshabilitar(b, false); }
     };
     estadoRespaldo();
-    d.getElementById('ipcGuardar').onclick = guardarPlantilla;
-    listarPlantillas();
   }
   function pintarEstadoRespaldo(r) {
     var caja = d.getElementById('irEstado'); if (!caja || !r) return;
@@ -546,6 +613,19 @@
     caja.innerHTML = '<div class="iasyn-fila-texto"><b>Respaldo automático</b><small>' + esc(partes.join(' · ')) + '</small></div>' +
       '<span class="iasyn-etiqueta ' + (activo ? 'ok' : 'pend') + '">' + (activo ? 'Activo' : 'Apagado') + '</span>' +
       (r.carpeta_url ? '<a class="btn-soft btn-sm" target="_blank" rel="noopener" href="' + esc(r.carpeta_url) + '">Abrir carpeta</a>' : '');
+    /* 2.5.0 · Avisos: último respaldo con más de 2 días, o falló, y cuántas copias hay. */
+    var cajaAviso = d.getElementById('irAviso');
+    if (cajaAviso) {
+      var avisos = [], m = txt(r.ultimo_respaldo).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+      if (r.ultimo_error) avisos.push(['error', 'El último respaldo automático FALLÓ' + (r.ultimo_error_fecha ? ' (' + r.ultimo_error_fecha + ')' : '') + ': ' + r.ultimo_error + '. Pulse «Hacer respaldo ahora».']);
+      if (activo && m) {
+        var dias = Math.floor((Date.now() - new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime()) / 86400000);
+        if (dias > 2) avisos.push(['aviso', 'El último respaldo tiene ' + dias + ' días. Revise que el respaldo automático siga funcionando o pulse «Hacer respaldo ahora».']);
+      }
+      if (!activo) avisos.push(['aviso', 'El respaldo automático está apagado: sus datos no se copian solos.']);
+      if (typeof r.total === 'number') avisos.push(['info', 'Copias guardadas en su Drive: ' + r.total + '.']);
+      cajaAviso.innerHTML = avisos.map(function (a) { return '<div class="iasyn-respaldo-aviso es-' + a[0] + '">' + esc(a[1]) + '</div>'; }).join('');
+    }
     var bA = d.getElementById('irActivar'), bP = d.getElementById('irApagar');
     if (bA) bA.style.display = activo ? 'none' : '';
     if (bP) bP.style.display = activo ? '' : 'none';
@@ -571,30 +651,53 @@
   function plantillasPropias() {
     try { var raw = centro().plantillas_consentimiento; var l = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : []; return Array.isArray(l) ? l : []; } catch (_e) { return []; }
   }
-  function listarPlantillas() {
-    var caja = d.getElementById('ipcLista'); if (!caja) return;
-    var l = plantillasPropias();
-    caja.innerHTML = l.length ? l.map(function (p, i) { return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(p.nombre) + '</b><small>' + esc(String(p.texto).slice(0, 90)) + '…</small></div><button type="button" class="btn-soft btn-sm" data-q="' + i + '">Quitar</button></div>'; }).join('')
-      : '<div class="iasyn-vacio">Aún no tiene plantillas propias (se usan las dos básicas).</div>';
-    caja.querySelectorAll('button[data-q]').forEach(function (b) {
-      b.onclick = async function () {
-        if (!(await w.iasynConfirmar('¿Quitar esta plantilla?', { si: 'Quitar' }))) return;
-        var l2 = plantillasPropias(); l2.splice(Number(b.getAttribute('data-q')), 1); await grabarPlantillas(l2);
+  /* 2.5.0: también se usa dentro de Consentimientos (prefijo «ica»); en Configuración, «ipc». */
+  function listarPlantillasBase(pref) {
+    var caja = d.getElementById(pref + 'Base'); if (!caja) return;
+    var lista = plantillas().filter(function (p) { return p.clave; });
+    caja.innerHTML = lista.map(function (p) {
+      return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(p.nombre) + '</b><small>' + (p.ajustada ? 'Ajustada por usted' : 'Plantilla lista · revísela') + '</small></div>' +
+        '<button type="button" class="btn-soft btn-sm" data-ajustar="' + esc(p.nombre) + '">Ajustar</button></div>';
+    }).join('');
+    caja.querySelectorAll('button[data-ajustar]').forEach(function (b) {
+      b.onclick = function () {
+        var p = plantillas().filter(function (x) { return x.nombre === b.getAttribute('data-ajustar'); })[0]; if (!p) return;
+        var n = d.getElementById(pref + 'Nombre'), t = d.getElementById(pref + 'Texto');
+        if (n) n.value = p.nombre; if (t) { t.value = p.texto; t.focus(); }
       };
     });
   }
-  async function grabarPlantillas(lista) {
+  function listarPlantillas(pref) {
+    pref = typeof pref === 'string' ? pref : 'ipc';
+    var caja = d.getElementById(pref + 'Lista'); if (!caja) return;
+    var l = plantillasPropias();
+    caja.innerHTML = l.length ? l.map(function (p, i) { return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(p.nombre) + '</b><small>' + esc(String(p.texto).slice(0, 90)) + '…</small></div><button type="button" class="btn-soft btn-sm" data-q="' + i + '">Quitar</button></div>'; }).join('')
+      : '<div class="iasyn-vacio">Aún no tiene plantillas propias (se usan las plantillas listas).</div>';
+    caja.querySelectorAll('button[data-q]').forEach(function (b) {
+      b.onclick = async function () {
+        if (!(await w.iasynConfirmar('¿Quitar esta plantilla?', { si: 'Quitar' }))) return;
+        var l2 = plantillasPropias(); l2.splice(Number(b.getAttribute('data-q')), 1); await grabarPlantillas(l2, pref);
+      };
+    });
+  }
+  async function grabarPlantillas(lista, pref) {
     var valor = JSON.stringify(lista);
     await post('editarConfiguracion', { clave: 'plantillas_consentimiento', valor: valor, descripcion: 'Plantillas de consentimiento (IASYN)', modulo: 'centro_medico', tipo_dato: 'json' });
     try { var c = w.auroConfiguracionCentro || {}; if (c.datos) c.datos.plantillas_consentimiento = valor; else c.plantillas_consentimiento = valor; } catch (_e) {}
     notificar('Plantillas guardadas.', 'ok');
-    listarPlantillas();
+    listarPlantillas('ipc'); listarPlantillas('ica'); listarPlantillasBase('ica');
+    /* La lista de la pantalla de firma se actualiza al momento. */
+    var sel = d.getElementById('icPlantilla');
+    if (sel) { var actual = sel.value; sel.innerHTML = plantillas().map(function (p, i) { return '<option value="' + i + '">' + esc(p.nombre) + '</option>'; }).join(''); sel.value = actual; }
   }
-  async function guardarPlantilla() {
-    var n = val('ipcNombre'), t = val('ipcTexto');
+  async function guardarPlantilla(pref) {
+    pref = typeof pref === 'string' ? pref : 'ipc';
+    var n = val(pref + 'Nombre'), t = val(pref + 'Texto');
     if (!n || t.length < 20) { aviso('Escriba el nombre y un texto de al menos 20 letras.', 'aviso'); return; }
-    var l = plantillasPropias(); l.push({ id: 'p' + Date.now(), nombre: n, texto: t });
-    try { await grabarPlantillas(l); limpiar(['ipcNombre', 'ipcTexto']); } catch (e) { aviso(e.message, 'error'); }
+    /* Mismo nombre que una propia: se reemplaza (no se duplica). */
+    var l = plantillasPropias().filter(function (p) { return normaliza(p.nombre) !== normaliza(n); });
+    l.push({ id: 'p' + Date.now(), nombre: n, texto: t });
+    try { await grabarPlantillas(l, pref); limpiar([pref + 'Nombre', pref + 'Texto']); } catch (e) { aviso(e.message, 'error'); }
   }
 
   /* ======================= ESTÉTICA Y BIOIMPEDANCIA ======================= */

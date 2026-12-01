@@ -284,9 +284,26 @@
   /* IASYN 2.3.0 · Paleta desde el logo: «Usar estos colores» guarda en la hoja
      configuracion (color_principal, color_secundario, color_suave, color_fondo,
      color_texto, paleta_origen) y se aplica al momento en todas las pantallas. */
-  function mostrarPanelColoresLogo(fuente){
+  /* IASYN 2.5.0: un logo guardado en Google Drive no se puede leer desde el navegador
+     (Google lo impide). Se pide al servidor como imagen (la misma ruta que usa la
+     firma: obtenerLogoInstitucionalFirma) y así sí se detectan sus colores. */
+  async function fuenteLegibleLogo(fuente){
+    if(typeof fuente !== 'string') return fuente;
+    if(/^(data:|blob:)/i.test(fuente)) return fuente;
+    if(!/drive\.google\.com|docs\.google\.com|googleusercontent\.com/i.test(fuente)) return fuente;
+    try{
+      const r = await apiPost('obtenerLogoInstitucionalFirma', {});
+      if(r && r.success !== false && r.disponible && r.data_url) return r.data_url;
+    }catch(_e){}
+    return fuente;
+  }
+  async function mostrarPanelColoresLogo(fuente){
     const caja = document.getElementById('iasynPanelColores');
     if(!caja || typeof window.iasynPanelColores !== 'function') return;
+    if(typeof fuente === 'string' && !/^(data:|blob:)/i.test(fuente)){
+      caja.innerHTML = '<div class="iasyn-colores-panel"><span class="iasyn-giro"></span> Leyendo el logo guardado…</div>';
+      fuente = await fuenteLegibleLogo(fuente);
+    }
     window.iasynPanelColores(caja, fuente, async function(paleta){
       try{
         for(const clave of ['color_principal','color_secundario','color_suave','color_fondo','color_texto','paleta_origen']){

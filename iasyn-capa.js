@@ -600,17 +600,29 @@
   w.iasynPanelColores = function (contenedor, fuente, alGuardar) {
     if (!contenedor) return;
     contenedor.innerHTML = '<div class="iasyn-colores-panel"><span class="iasyn-giro"></span> Detectando colores del logo…</div>';
+    /* 2.5.0: si no se pueden leer los colores, se avisa claro y se parte de los colores
+       ACTUALES de la marca (no de una paleta morada que parecía venir del logo). */
+    function paletaActual() {
+      var cs = getComputedStyle(d.documentElement);
+      var c1 = txt(cs.getPropertyValue('--iasyn-c1')), c2 = txt(cs.getPropertyValue('--iasyn-c2'));
+      return armarPaleta(hexValido(c1) ? c1 : '#8b1e5a', hexValido(c2) ? c2 : '');
+    }
+    var aviso = '';
     w.iasynColoresDeImagen(fuente).then(function (cols) {
-      if (!cols.length) { contenedor.innerHTML = '<div class="iasyn-colores-panel">El logo no tiene colores claros para detectar. Puede elegirlos a mano.</div>'; cols = ['#8b1e5a']; }
-      var pal = armarPaleta(cols[0], cols[1]);
-      dibujar(pal, false);
+      if (!cols.length) {
+        aviso = 'El logo no tiene colores claros para detectar (es blanco, negro o gris). Elija los colores a mano.';
+        dibujar(paletaActual(), true);
+        return;
+      }
+      dibujar(armarPaleta(cols[0], cols[1]), false);
     }).catch(function () {
-      contenedor.innerHTML = '<div class="iasyn-colores-panel">No se pudieron leer los colores de esta imagen. Suba el logo desde su computadora o elija los colores a mano.</div>';
-      dibujar(armarPaleta('#8b1e5a', '#c23b83'), true);
+      aviso = 'No se pudieron leer los colores de esta imagen. Suba el logo desde su computadora o elija los colores a mano (abajo están sus colores actuales).';
+      dibujar(paletaActual(), true);
     });
     function dibujar(pal, soloMano) {
       var nombres = { color_principal: 'Principal', color_secundario: 'Secundario', color_suave: 'Suave', color_fondo: 'Fondo', color_texto: 'Texto' };
-      var html = '<div class="iasyn-colores-panel"><div class="iasyn-colores-titulo"><i class="bi bi-palette2"></i> Colores de su marca</div><div class="iasyn-colores-fila">';
+      var html = (aviso ? '<div class="iasyn-colores-panel iasyn-colores-aviso" role="status"><i class="bi bi-info-circle"></i> ' + esc(aviso) + '</div>' : '') +
+        '<div class="iasyn-colores-panel"><div class="iasyn-colores-titulo"><i class="bi bi-palette2"></i> ' + (soloMano ? 'Elija los colores de su marca' : 'Colores detectados en su logo') + '</div><div class="iasyn-colores-fila">';
       Object.keys(nombres).forEach(function (k) {
         html += '<label class="iasyn-color-muestra"><input type="color" data-k="' + k + '" value="' + pal[k] + '" ' + (soloMano ? '' : 'disabled') + '><span>' + nombres[k] + '</span></label>';
       });

@@ -624,7 +624,7 @@
     }
 
 </style>
-  <link rel="stylesheet" href="iasyn-marca.css?v=2.4.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
+  <link rel="stylesheet" href="iasyn-marca.css?v=2.5.1"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
 </head>
 <body style="visibility:hidden;">
 <div class="app">
@@ -683,9 +683,12 @@
       <button class="config-tab" data-config-target="finanzas" data-permiso="configuracion_finanzas" onclick="showConfig('finanzas',this)"><i class="bi bi-cash-coin me-1"></i> Finanzas</button>
       <button class="config-tab" data-config-target="seguridadAccesos" data-permiso-cualquiera="configuracion_seguridad,usuarios,bitacora" onclick="showConfig('seguridadAccesos',this)"><i class="bi bi-shield-lock me-1"></i> Seguridad</button>
       <button class="config-tab" data-config-target="auroNotificaciones" data-permiso="configuracion" onclick="showConfig('auroNotificaciones',this)"><i class="bi bi-bell me-1"></i> Notificaciones</button>
+      <button class="config-tab" id="iasynTabRespaldo" data-config-target="iasynRespaldo" style="display:none" onclick="showConfig('iasynRespaldo',this);if(window.iasynPanelRespaldo)window.iasynPanelRespaldo(document.getElementById('iasynRespaldoCfg'))"><i class="bi bi-cloud-arrow-down me-1"></i> Respaldo</button>
     </div>
 
     <section class="screen" id="auroNotificaciones" data-permiso="configuracion"><div class="cardx p-4" id="auroNvConfig"></div></section>
+    <!-- IASYN 2.5.0: Respaldo también aquí (el mismo panel del ERP), solo para el administrador. -->
+    <section class="screen" id="iasynRespaldo"><div id="iasynRespaldoCfg"></div></section>
     <section class="screen active" id="medicos" data-permiso="configuracion_medicos">
       <div class="cardx p-4">
         <div class="section-head"><div><h4>Gestión de médicos</h4><p>Profesionales que aparecerán en disponibilidad y formulario de citas.</p></div><button class="btn-auro" onclick="abrirModal('medico')"><i class="bi bi-plus-circle me-1"></i> Nuevo médico</button></div>
@@ -1334,7 +1337,7 @@
 <div class="modalx" id="modalConfig" onclick="cerrarModal(event)"><div class="modal-panel" onclick="event.stopPropagation()"><div class="modal-head"><h5 id="modalTitle">Nuevo registro</h5><button class="modal-close" onclick="cerrarModal()"><i class="bi bi-x-lg"></i></button></div><div class="modal-bodyx" id="modalBody"></div></div></div>
 
 <script src="iasyn-config.js?v=1.1.0"></script>
-<script src="iasyn-capa.js?v=2.5.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.5.1"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
   const API_URL = String(
     (window.IASYN_CONFIG && window.IASYN_CONFIG.apiUrl) || ''
@@ -2728,11 +2731,25 @@ function showSecurityPanel(id,btn){
 
   document.addEventListener('keydown',e=>{if(e.key==='Escape')cerrarModal()});
 </script>
-<script src="config-centro.js?v=2.1.0"></script>
+<script src="config-centro.js?v=2.5.1"></script>
 <script src="config-finanzas.js?v=2.4.0"></script>
 <script src="seguridad.js?v=2.4.0"></script>
 <script src="auditoria_clinica.js?v=2.4.0"></script>
 <script src="notificaciones_voz.js?v=2.1.3"></script>
+<script src="iasyn-modulos.js?v=2.5.1"></script> <!-- IASYN 2.5.0: panel de Respaldo (solo administrador). Para deshacer: quitar esta línea y la pestaña «Respaldo». -->
+<script>
+/* IASYN 2.5.0: la pestaña «Respaldo» solo se muestra al administrador (el rol está dentro de «usuario»). */
+(function(){
+  function rol(){
+    const leer = k => { try{ return JSON.parse(sessionStorage.getItem(k) || '{}') || {}; }catch(_e){ return {}; } };
+    const s = leer('iasyn_seguridad_sesion'), u = leer('iasyn_seguridad_usuario');
+    return String((s.usuario && s.usuario.rol) || s.rol || u.rol || '');
+  }
+  const tab = document.getElementById('iasynTabRespaldo');
+  if(tab && /ADMIN/i.test(rol())) tab.style.display = '';
+  if(location.hash === '#respaldo' && tab && tab.style.display !== 'none') tab.click();
+})();
+</script>
 
 </body>
 </html>
