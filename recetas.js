@@ -2830,8 +2830,20 @@ if(!lista.length) return `<b>${safe(r?.diagnostico || '—')}</b>`;
 
   function obtenerBotonesGuardarReceta(){
     const botones = [];
+    /* IASYN 2.1.2 FIX: el botón global «Guardar/Actualizar historia» (Anamnesis, etc.)
+       nunca es un botón de receta. Antes, si mostraba «Guardando anamnesis…», esta
+       búsqueda por texto lo tomaba como botón de receta y lo dejaba en «Solo lectura». */
+    let botonHistoria = null;
+    try{
+      botonHistoria = typeof window.auroHistoriaBotonGuardarPrincipal === 'function'
+        ? window.auroHistoriaBotonGuardarPrincipal() : null;
+    }catch(_e){ botonHistoria = null; }
 
     function agregar(btn){
+      if(btn && botonHistoria && btn === botonHistoria){
+        try{ btn.removeAttribute('data-auro-receta-save-btn'); }catch(_e){}
+        return;
+      }
       if(btn && !botones.includes(btn)){
         botones.push(btn);
       }
@@ -2848,7 +2860,7 @@ if(!lista.length) return `<b>${safe(r?.diagnostico || '—')}</b>`;
       if(
         txt.includes('guardar receta') ||
         txt.includes('actualizar receta') ||
-        txt.includes('guardando') ||
+        (txt.includes('guardando') && txt.includes('receta')) ||
         txt.includes('receta guardada') ||
         txt.includes('receta actualizada')
       ){
