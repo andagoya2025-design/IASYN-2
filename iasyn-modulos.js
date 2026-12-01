@@ -17,7 +17,7 @@
 (function (w, d) {
   'use strict';
   if (w.__iasynModulos) return;
-  w.__iasynModulos = '2.3.0';
+  w.__iasynModulos = '2.4.1';
 
   function txt(v) { return String(v == null ? '' : v).trim(); }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -51,7 +51,17 @@
   }
   function paciente() { try { return (typeof w.getPacienteActivo === 'function' ? w.getPacienteActivo() : null) || null; } catch (_e) { return null; } }
   function atencion() { try { return (typeof w.getAtencionActiva === 'function' ? w.getAtencionActiva() : null) || null; } catch (_e) { return null; } }
-  function sesion() { try { return JSON.parse(sessionStorage.getItem('iasyn_seguridad_sesion') || '{}') || {}; } catch (_e) { return {}; } }
+  /* 2.4.1: la sesión guarda el rol dentro de «usuario» (iasyn_seguridad_sesion.usuario
+     e iasyn_seguridad_usuario). Antes solo se leía arriba y el administrador no veía
+     el panel de Respaldo. Se juntan las tres fuentes; lo de arriba manda si existe. */
+  function sesion() {
+    var leer = function (k) { try { return JSON.parse(sessionStorage.getItem(k) || '{}') || {}; } catch (_e) { return {}; } };
+    var s = leer('iasyn_seguridad_sesion');
+    var u = leer('iasyn_seguridad_usuario');
+    if (!Object.keys(u).length) u = leer('aurosanax_seguridad_usuario');
+    var su = (s && typeof s.usuario === 'object' && s.usuario) ? s.usuario : {};
+    return Object.assign({}, u, su, s);
+  }
   function contexto() {
     var p = paciente() || {}, a = atencion() || {};
     return {
