@@ -21,7 +21,7 @@
   const extraModules=new Set(['diagnosticos','examen']);
   const recetaMessages=Object.freeze({alta:'Receta médica guardada correctamente.',edicion:'Receta médica actualizada correctamente.',plan_pendiente:'Receta guardada. Sincronización con el Plan no confirmada.',no_confirmada:'No se pudo confirmar el guardado de la receta.'});
   const legacyReady=new Set(['atenciones','anamnesis']);
-  const messages={recomendacion:'Recomendaciones guardadas correctamente.',firma:'Documento firmado correctamente.',inicio:'Atención iniciada y confirmada.',cierre:'Atención finalizada y confirmada.',anamnesis:'Anamnesis guardada y confirmada.',pendiente:'Atención: confirmación de guardado pendiente.',prueba:'Prueba de notificaciones de IASYN.',firma_receta:'Receta firmada correctamente.',firma_certificado:'Certificado firmado correctamente.',firma_recomendacion:'Recomendaciones firmadas correctamente.',firma_orden:'Orden médica firmada correctamente.',certificado:'Certificado guardado correctamente.',orden:'Orden médica emitida correctamente.',orden_corregida:'Orden médica corregida correctamente.',obstetricia_alta:'Obstetricia guardada correctamente.',obstetricia_edicion:'Obstetricia actualizada correctamente.',estetica_alta:'Estética guardada correctamente.',estetica_edicion:'Estética actualizada correctamente.',paciente_alta:'Paciente guardado correctamente.',paciente_edicion:'Paciente actualizado correctamente.',historia:'Historia clínica guardada correctamente.'};
+  const messages={recomendacion:'Recomendaciones guardadas correctamente.',firma:'Documento firmado correctamente.',inicio:'Atención iniciada y confirmada.',cierre:'Atención finalizada y confirmada.',anamnesis:'Anamnesis guardada y confirmada.',anamnesis_sin_cambios:'Anamnesis sin cambios. Ya estaba guardada.',pendiente:'Atención: confirmación de guardado pendiente.',prueba:'Prueba de notificaciones de IASYN.',firma_receta:'Receta firmada correctamente.',firma_certificado:'Certificado firmado correctamente.',firma_recomendacion:'Recomendaciones firmadas correctamente.',firma_orden:'Orden médica firmada correctamente.',certificado:'Certificado guardado correctamente.',orden:'Orden médica emitida correctamente.',orden_corregida:'Orden médica corregida correctamente.',obstetricia_alta:'Obstetricia guardada correctamente.',obstetricia_edicion:'Obstetricia actualizada correctamente.',estetica_alta:'Estética guardada correctamente.',estetica_edicion:'Estética actualizada correctamente.',paciente_alta:'Paciente guardado correctamente.',paciente_edicion:'Paciente actualizado correctamente.',historia:'Historia clínica guardada correctamente.'};
   const clean=x=>typeof x==='string'?x.trim():'';
   const now=()=>Date.now();
   const limit=(x,a,b,f)=>typeof x==='number'&&Number.isFinite(x)?Math.min(b,Math.max(a,x)):f;
@@ -373,7 +373,7 @@
   w.addEventListener(E+'anamnesis-boton-sin-cambios',safe(x=>{
     if(role!=='main'||!sync()||!context||clean(x.id_atencion)!==context)return;
     if(!iasynGuardarReciente(true))return;
-    publish('anamnesis','anamnesis','ana-btn:'+generation+':'+now(),true);
+    publish('anamnesis','anamnesis_sin_cambios','ana-btn:'+generation+':'+now(),true); /* IASYN 2.1.3: si no hubo cambios, lo dice así */
   }));
   w.addEventListener(E+'historia-guardada',safe(x=>{
     if(role!=='main'||!sync()||x.confirmado!==true||x.sin_cambios===true)return;
