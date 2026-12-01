@@ -1515,12 +1515,15 @@
       }else if(/^Información leída desde Google Sheets/i.test(t)){
         el.textContent = 'Información diagnóstica registrada para esta atención.';
       }else if(t === 'LISTADO CIE-10 ESTRUCTURADO' || t === 'Listado CIE-10 estructurado' || t === 'Registros CIE-10' || t === 'Detalle diagnóstico registrado'){
-        el.textContent = 'Detalle diagnóstico registrado';
+        /* 2.5.2: cambiar el texto SOLO si es distinto. Antes se reescribía siempre y el
+           vigilante de este panel volvía a llamar sin fin → «La página no responde». */
+        if(t !== 'Detalle diagnóstico registrado') el.textContent = 'Detalle diagnóstico registrado';
         /* IASYN 2.5.0 (decisión del usuario): esta nota es el texto viejo de la historia
            («Principal … || Secundario …»). Si la atención ya tiene diagnósticos, se oculta.
            No se borra ningún dato. */
         const linea = el.closest('.auro-previos-line');
-        if(linea) linea.style.display = (state.diagnosticos && state.diagnosticos.length) ? 'none' : '';
+        const verNota = (state.diagnosticos && state.diagnosticos.length) ? 'none' : '';
+        if(linea && linea.style.display !== verNota) linea.style.display = verNota;
       }else if(t === 'Ocultar'){
         el.textContent = 'Ocultar resumen';
         el.setAttribute('aria-label','Ocultar resumen diagnóstico');
