@@ -2869,6 +2869,28 @@ html,body{background:#dfe3e8}
     }
   }
 
+  /* IASYN 2.3.1 VELOCIDAD: al pulsar Firmar se piden por adelantado las lecturas
+     que el documento necesitará. Solo lectura; se descartan a los 60 s. */
+  let recomendacionFirmaPrecarga=null;
+  function auroRecFirmaPrecargar(idAtn){
+    const id=txt(idAtn);
+    if(!id) return;
+    const evitarRechazo=function(p){ p.catch(function(){}); return p; };
+    recomendacionFirmaPrecarga={
+      id_atencion:id,
+      creada:Date.now(),
+      diagnosticos:evitarRechazo(auroRecFirmaDiagnosticos(id)),
+      logo:evitarRechazo(auroRecFirmaLogoDataUrl()),
+      identidad:evitarRechazo(recIdentidadDocumento())
+    };
+  }
+  function auroRecFirmaTomarPrecarga(idAtn){
+    const p=recomendacionFirmaPrecarga;
+    recomendacionFirmaPrecarga=null;
+    if(!p || p.id_atencion!==txt(idAtn) || Date.now()-p.creada>60000) return null;
+    return p;
+  }
+
   async function auroRecFirmaHtmlCanonico(registro){
     const idAtn=txt(registro?.id_atencion);
     if(!txt(registro?.id_recomendacion) || !idAtn){
@@ -2883,9 +2905,15 @@ html,body{background:#dfe3e8}
     const detalle=parseDetalle(registro.detalle_json);
     // El motor mantiene su secuencia; la consulta de médico se inicia en paralelo.
     const medicoPendiente=recPrecargarMedicoImpresion(ctxActual);
-    const diagnosticos=await auroRecFirmaDiagnosticos(idAtn);
-    const logo=await auroRecFirmaLogoDataUrl();
-    const identidad=await recIdentidadDocumento();
+    /* IASYN 2.3.1 VELOCIDAD: diagnósticos, logo y configuración se leen A LA VEZ
+       (antes uno detrás de otro). Mismas lecturas y mismo resultado; si la firma
+       ya las había pedido por adelantado, se reutilizan (máx. 60 s, misma atención). */
+    const pre=auroRecFirmaTomarPrecarga(idAtn);
+    const [diagnosticos,logo,identidad]=await Promise.all([
+      pre ? pre.diagnosticos : auroRecFirmaDiagnosticos(idAtn),
+      pre ? pre.logo : auroRecFirmaLogoDataUrl(),
+      pre ? pre.identidad : recIdentidadDocumento()
+    ]);
     await medicoPendiente;
 
     const cuerpo=recDocumentoHTML({
@@ -3191,6 +3219,21 @@ html,body{background:#dfe3e8}
     });
     auroRecFirmaActualizarUI();
     setMsg('Preparando firma digital… Se está verificando el documento.','info');
+    /* IASYN 2.3.1 VELOCIDAD (igual que Receta): el vínculo con el motor de esta
+       computadora, las lecturas del documento y la consulta de versión ya firmada
+       arrancan a la vez. Mismos controles y mismo orden de decisión. */
+    try{
+      const v3=window.iasynFirmaLocalV3;
+      if(v3 && typeof v3.precalentar==='function') v3.precalentar();
+    }catch(_e){}
+    const idAtnPrevia=txt((state.contexto||contextoAtencion())?.id);
+    auroRecFirmaPrecargar(idAtnPrevia);
+    const promesaFirmados=idAtnPrevia ? auroRecFirmaPost('consultarDocumentosFirmados',{
+      tipo_documento:'RECOMENDACION',
+      id_documento_origen:rid,
+      id_recomendacion:rid,
+      id_atencion:idAtnPrevia
+    }).catch(function(e){ return {__errorConsulta:e}; }) : null;
     let doc;
     try{
       doc=await auroRecFirmaObtenerDocumentoActual();
@@ -3212,12 +3255,15 @@ html,body{background:#dfe3e8}
       Una versión ya firmada jamás crea otra solicitud por error.
     */
     try{
-      const q=await auroRecFirmaPost('consultarDocumentosFirmados',{
-        tipo_documento:'RECOMENDACION',
-        id_documento_origen:rid,
-        id_recomendacion:rid,
-        id_atencion:doc.id_atencion
-      });
+      const q=(promesaFirmados && idAtnPrevia===doc.id_atencion)
+        ? await promesaFirmados
+        : await auroRecFirmaPost('consultarDocumentosFirmados',{
+          tipo_documento:'RECOMENDACION',
+          id_documento_origen:rid,
+          id_recomendacion:rid,
+          id_atencion:doc.id_atencion
+        });
+      if(q && q.__errorConsulta) throw q.__errorConsulta;
       const docs=Array.isArray(q?.documentos)?q.documentos:[];
       const exacto=docs.find(x=>
         txt(x.estado_firma).toUpperCase()==='FIRMADO' &&
@@ -3296,7 +3342,7 @@ html,body{background:#dfe3e8}
         poll_token:Date.now()
       });
       auroRecFirmaActualizarUI();
-      setMsg('Solicitud enviada al motor de firma. En Adobe aplique 1 firma digital y guarde el PDF.','info');
+      setMsg('Solicitud enviada al motor de firma de esta computadora.','info');
 
       return await auroRecFirmaEsperar(rid,solicitud,doc.id_atencion);
     }catch(error){
@@ -3400,8 +3446,12 @@ html,body{background:#dfe3e8}
         return r;
       }
 
-      if(estado==='TOMADA' && auroRecFirmaEsContextoActual(id,idAtencion)){
-        setMsg('Adobe está abierto. Aplique 1 firma digital y guarde el PDF.','info');
+      /* IASYN 2.3.1: antes este aviso se repetía cada 2 s mientras el motor esperaba
+         (parpadeo). Ahora sale UNA sola vez por solicitud y con el texto correcto. */
+      if(estado==='TOMADA' && !actual.aviso_tomada && auroRecFirmaEsContextoActual(id,idAtencion)){
+        actual.aviso_tomada=true;
+        recomendacionFirmaProcesos.set(id,actual);
+        setMsg('El motor de firma abrió la recomendación. Elija Automática o Manual y siga los pasos en su ventana.','info');
       }
     }
 
