@@ -292,7 +292,10 @@
     if(/^(data:|blob:)/i.test(fuente)) return fuente;
     if(!/drive\.google\.com|docs\.google\.com|googleusercontent\.com/i.test(fuente)) return fuente;
     try{
-      const r = await apiPost('obtenerLogoInstitucionalFirma', {});
+      /* 2.5.3: esta ruta del servidor exige la sesión DENTRO de los datos (como en la firma). */
+      let token = '';
+      try{ token = String(sessionStorage.getItem('iasyn_seguridad_token') || sessionStorage.getItem('aurosanax_seguridad_token') || '').trim(); }catch(_e){}
+      const r = await apiPost('obtenerLogoInstitucionalFirma', token ? {token} : {});
       if(r && r.success !== false && r.disponible && r.data_url) return r.data_url;
     }catch(_e){}
     return fuente;

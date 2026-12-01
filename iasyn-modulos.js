@@ -867,8 +867,50 @@
       '.iasyn-firmados-barra summary::-webkit-details-marker{display:none}' +
       '.iasyn-firmados-lista{display:flex;flex-direction:column;gap:4px;margin-top:6px}' +
       '.iasyn-firmados-fila{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 0;border-top:1px solid #f1f5f9}.iasyn-firmados-fila span{flex:1 1 180px;min-width:0}' +
+      '.iasyn-visor-firmado{display:none;margin:6px 0 4px}.iasyn-con-firmado>.iasyn-visor-firmado{display:block}' +
+      '.iasyn-con-firmado>:not(.iasyn-sello):not(.iasyn-visor-firmado){display:none!important}' +
+      '.iasyn-visor-firmado iframe{width:100%;height:min(1100px,140vw);border:1px solid #e2e8f0;border-radius:8px;background:#fff}' +
+      '.iasyn-visor-cargando{padding:14px;color:#64748b;font-size:13px;border:1px dashed #cbd5e1;border-radius:8px;text-align:center}' +
       '@media print{.iasyn-sello button,.iasyn-firmados-barra{display:none!important}}';
     d.head.appendChild(st);
+  }
+  /* 2.5.3 · El documento FIRMADO se ve dentro de la vista integral (el PDF real con su
+     QR y la firma), en lugar del borrador con la firma vacía. Se carga solo cuando el
+     documento aparece en pantalla y se guarda mientras la página esté abierta.
+     Botón «Ver borrador» para volver al texto. No cambia ningún dato ni el PDF. */
+  var PDF_FIRMADOS = new Map();
+  function pdfFirmadoUrl(x, idAt) {
+    var id = txt(x.drive_file_id);
+    if (!PDF_FIRMADOS.has(id)) {
+      PDF_FIRMADOS.set(id, post('iasynDescargarFirmados', { ids: [id], id_atencion: idAt }).then(function (r) {
+        var bin = atob(r.base64), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+      }).catch(function (e) { PDF_FIRMADOS.delete(id); throw e; }));
+    }
+    return PDF_FIRMADOS.get(id);
+  }
+  function mostrarFirmadoEnVista(art, x, idAt) {
+    if (!txt(x.drive_file_id) || art.querySelector(':scope > .iasyn-visor-firmado')) return;
+    var visor = d.createElement('div'); visor.className = 'iasyn-visor-firmado';
+    visor.innerHTML = '<div class="iasyn-visor-cargando"><i class="bi bi-hourglass-split"></i> Cargando el documento firmado…</div>';
+    var sello = art.querySelector(':scope > .iasyn-sello');
+    art.insertBefore(visor, sello ? sello.nextSibling : art.firstChild);
+    art.classList.add('iasyn-con-firmado');
+    var cargado = false;
+    function cargar() {
+      if (cargado) return; cargado = true;
+      pdfFirmadoUrl(x, idAt).then(function (url) {
+        visor.innerHTML = '<iframe title="Documento firmado" src="' + url + '#toolbar=0&navpanes=0&view=FitH" loading="lazy"></iframe>';
+      }, function (e) {
+        art.classList.remove('iasyn-con-firmado');
+        visor.innerHTML = '<div class="iasyn-visor-cargando">No se pudo mostrar el PDF firmado (' + esc(e.message) + '). Se muestra el borrador.</div>';
+      });
+    }
+    if (typeof IntersectionObserver === 'function') {
+      var io = new IntersectionObserver(function (ents) { if (ents.some(function (e2) { return e2.isIntersecting; })) { io.disconnect(); cargar(); } }, { rootMargin: '300px' });
+      io.observe(visor);
+    } else cargar();
   }
   function sellarDocumentos(overlay, lista, idAt) {
     cssSellos();
@@ -883,12 +925,18 @@
           bv.onclick = function () { verFirmado(x, bv, idAt); };
           var bd = d.createElement('button'); bd.type = 'button'; bd.className = 'btn-soft btn-sm'; bd.innerHTML = '<i class="bi bi-download me-1"></i>Descargar';
           bd.onclick = function () { descargar([x.drive_file_id], bd, idAt); };
-          caja.appendChild(bv); caja.appendChild(bd);
+          var bb = d.createElement('button'); bb.type = 'button'; bb.className = 'btn-soft btn-sm'; bb.innerHTML = '<i class="bi bi-file-text me-1"></i>Ver borrador';
+          bb.onclick = function () {
+            var con = art.classList.toggle('iasyn-con-firmado');
+            bb.innerHTML = con ? '<i class="bi bi-file-text me-1"></i>Ver borrador' : '<i class="bi bi-patch-check me-1"></i>Ver firmado aquí';
+          };
+          caja.appendChild(bv); caja.appendChild(bd); caja.appendChild(bb);
         }
       } else {
         caja.innerHTML = '<span class="iasyn-sello-pend"><i class="bi bi-hourglass-split"></i> Pendiente de firma</span>';
       }
       art.insertBefore(caja, art.firstChild);
+      if (x) mostrarFirmadoEnVista(art, x, idAt);
     });
   }
   async function panelFirmados(overlay) {
@@ -1043,7 +1091,8 @@
     var c = datosCentroImpresion();
     var copia = cuerpo.cloneNode(true);
     copia.querySelectorAll('details').forEach(function (x) { x.open = true; x.setAttribute('open', ''); });
-    copia.querySelectorAll('button,.avi-orden-acciones,.no-print,script,.iasyn-firmados-barra').forEach(function (x) { x.remove(); });
+    copia.querySelectorAll('button,.avi-orden-acciones,.no-print,script,.iasyn-firmados-barra,.iasyn-visor-firmado').forEach(function (x) { x.remove(); });
+    copia.querySelectorAll('.iasyn-con-firmado').forEach(function (x) { x.classList.remove('iasyn-con-firmado'); });
     var cab = raiz.querySelector('.avi-head-copy');
     var titulo = cab ? txt((cab.querySelector('[data-avi-paciente]') || {}).textContent) : '';
     var sub = cab ? txt((cab.querySelector('[data-avi-subcontexto]') || {}).textContent) : '';

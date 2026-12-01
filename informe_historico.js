@@ -1672,7 +1672,9 @@
         valorClinico(d.reposo_desde) ? `Desde ${fechaVista(d.reposo_desde)}${valorClinico(d.reposo_hasta)?` hasta ${fechaVista(d.reposo_hasta)}`:''}` : '',
         valorClinico(d.observaciones || r.observaciones) ? txt(d.observaciones || r.observaciones) : ''
       ].filter(valorClinico).join(' · ');
-      return `<li><b>${esc(titulo)} ${selloFirma('CERTIFICADO',r.id_certificado)}</b>${meta?`<small>${esc(meta)}</small>`:''}${resumen?`<small>${esc(resumen)}</small>`:''}</li>`;
+      /* 2.5.3: resumen corto; el texto completo está en el certificado. */
+      const resumenCorto = resumen.length > 240 ? resumen.slice(0, 237).replace(/\s+\S*$/,'') + '…' : resumen;
+      return `<li><b>${esc(titulo)} ${selloFirma('CERTIFICADO',r.id_certificado)}</b>${meta?`<small>${esc(meta)}</small>`:''}${resumenCorto?`<small>${esc(resumenCorto)}</small>`:''}</li>`;
     }).filter(Boolean).join('');
 
     return items ? `<section class="aih-module"><h3 class="aih-module-title">Certificados emitidos</h3><ul class="aih-list aih-doc-list">${items}</ul></section>` : '';
@@ -2220,7 +2222,9 @@
       .aih-preview-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 13px;background:#fff;border-bottom:1px solid #e5e7eb;min-height:58px}.aih-preview-head h3{margin:0;font-size:16px;color:#111827}.aih-preview-head small{display:block;color:#64748b;margin-top:2px}.aih-preview-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}.aih-preview-actions button{border-radius:9px;padding:8px 11px;font-weight:800;border:1px solid #d8dee6;background:#fff;color:#344054;cursor:pointer;white-space:nowrap}.aih-preview-actions .primary{background:#8b1e5a;color:#fff;border-color:#8b1e5a}.aih-preview-actions button:disabled{opacity:.45;cursor:not-allowed}.aih-preview-actions button.active{background:#fff7fb;color:#8b1e5a;border-color:#d9a5c2}
       .aih-zoom-group{display:inline-flex;align-items:center;gap:0;border:1px solid #d8dee6;border-radius:10px;overflow:hidden;background:#fff;height:36px}.aih-zoom-group button{height:34px;min-width:36px;padding:0 10px;border:0;border-radius:0;border-right:1px solid #e5e7eb;font-size:16px;line-height:1}.aih-zoom-group button:last-child{border-right:0}.aih-zoom-label{min-width:58px;text-align:center;font-size:11px;font-weight:900;color:#475569;padding:0 8px;user-select:none}
       .aih-validation{padding:7px 13px;background:#fff;border-bottom:1px solid #e5e7eb;display:flex;gap:6px;flex-wrap:wrap}.aih-validation span{font-size:10px;border:1px solid #e5e7eb;background:#f8fafc;border-radius:999px;padding:5px 8px;font-weight:750;color:#475569}.aih-validation .ok{background:#f0fdf4;border-color:#bbf7d0;color:#166534}.aih-validation .warn{background:#fff7ed;border-color:#fed7aa;color:#9a3412}.aih-validation .bad{background:#fff1f2;border-color:#fecdd3;color:#9f1239}
-      .aih-preview-body{overflow:scroll;padding:0;background:#dde3ea;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:auto;scrollbar-color:#526174 #e7ebf0}
+      .aih-preview-body{overflow:auto;padding:0;background:#dde3ea;overscroll-behavior:contain;scrollbar-gutter:stable}
+      /* 2.5.3: en Chrome, «scrollbar-width/scrollbar-color» anulaban la barra gruesa de 24 px (salía delgadita). Solo Firefox las usa ahora. */
+      @supports (-moz-appearance:none){.aih-preview-body{scrollbar-width:auto;scrollbar-color:#526174 #e7ebf0}}
       /* V2.5.3: scrollbar SOLO del visor. Más visible/manipulable en escritorio; no toca la barra del navegador. */
       #aihPreviewBody::-webkit-scrollbar,.aih-preview-body::-webkit-scrollbar{width:24px;height:24px}
       #aihPreviewBody::-webkit-scrollbar-track,.aih-preview-body::-webkit-scrollbar-track{background:#e7ebf0;border-radius:14px}
@@ -2280,6 +2284,7 @@
   function mostrarCargando(texto='Construyendo informe clínico histórico...'){
     const overlay = asegurarModal();
     overlay.style.display = 'flex';
+    bloquearFondoInforme(true);
     const body = document.getElementById('aihPreviewBody');
     const val = document.getElementById('aihValidation');
     const btn = document.getElementById('aihBtnImprimir');
@@ -2332,6 +2337,7 @@
   function mostrarError(error){
     const overlay = asegurarModal();
     overlay.style.display = 'flex';
+    bloquearFondoInforme(true);
     const body = document.getElementById('aihPreviewBody');
     const val = document.getElementById('aihValidation');
     const btn = document.getElementById('aihBtnImprimir');
@@ -2340,7 +2346,23 @@
     if(body) body.innerHTML = `<div class="aih-loading"><div class="aih-loading-card"><b style="color:#9f1239">${esc(error?.message || error || 'Error desconocido')}</b><div style="margin-top:8px;font-size:12px;color:#64748b">No se realizó ninguna escritura en la historia clínica.</div></div></div>`;
   }
 
+  /* 2.5.3: una sola barra de desplazamiento (la del informe, gruesa). La página de
+     atrás no se desplaza mientras el informe está abierto. */
+  let fondoAnterior = null;
+  function bloquearFondoInforme(si){
+    try{
+      const raiz = document.documentElement;
+      if(si){
+        if(fondoAnterior === null) fondoAnterior = {html:raiz.style.overflow, body:document.body.style.overflow};
+        raiz.style.overflow = 'hidden'; document.body.style.overflow = 'hidden';
+      }else if(fondoAnterior){
+        raiz.style.overflow = fondoAnterior.html; document.body.style.overflow = fondoAnterior.body;
+        fondoAnterior = null;
+      }
+    }catch(_e){}
+  }
   function cerrar(){
+    bloquearFondoInforme(false);
     const overlay = document.getElementById('auroInformeHistoricoOverlay');
     if(overlay) overlay.style.display = 'none';
   }

@@ -147,6 +147,20 @@
     return s;
   }
 
+  /* 2.5.3: no repetir datos que la dirección ya trae (p. ej. «…, Guayaquil, Ecuador · Guayaquil»). */
+  function sinRepetirEnDireccion(direccion, extras){
+    const base=norm(direccion);
+    return [texto(direccion)].concat((extras||[]).map(texto).filter(x=>x && !base.includes(norm(x)))).filter(Boolean);
+  }
+
+  /* 2.5.3: datos del centro al pie de cada documento, igual que en el PDF firmado:
+     un dato por renglón con su ícono (dirección, correo, teléfono, web). */
+  function datosCentroIconosHTML(direccion, correo, telefono, web){
+    return [['bi-geo-alt',direccion],['bi-envelope',correo],['bi-telephone',telefono],['bi-globe',web]]
+      .filter(x=>texto(x[1]))
+      .map(x=>'<div class="avi-orden-dato"><i class="bi '+x[0]+'"></i><span>'+esc(x[1])+'</span></div>').join('');
+  }
+
   /* 2.5.0: CIE-10 con punto (N760 → N76.0). Solo cambia cómo se ve. */
   function cieConPunto(v){
     const s=texto(v);
@@ -1754,7 +1768,7 @@
       const nombreCentro=primero(centro,['nombre','nombre_clinica','nombre_centro','nombre_comercial','razon_social'])||'IASYN ERP';
       const especialidad=primero(medico,['especialidad'])||texto(reg.especialidad||atencion?.especialidad_atencion||atencion?.especialidad);
       const nombreMedico=primero(medico,['nombre'])||texto(reg.nombre_medico||atencion?.nombre_medico);
-      const direccion=[primero(centro,['direccion','direccion_clinica']),primero(centro,['ciudad','ciudad_clinica']),primero(centro,['provincia','provincia_clinica']),primero(centro,['pais','pais_clinica'])].filter(Boolean).join(' · ');
+      const direccion=sinRepetirEnDireccion(primero(centro,['direccion','direccion_clinica']),[primero(centro,['ciudad','ciudad_clinica']),primero(centro,['provincia','provincia_clinica']),primero(centro,['pais','pais_clinica'])]).join(' · ');
       const contacto=[primero(centro,['telefono','telefono_clinica']),primero(centro,['email','correo']),primero(centro,['web','sitio_web'])].filter(Boolean).join(' · ');
       const datos=[
         ['Paciente',texto(reg.nombre_paciente||paciente.nombre)],
@@ -1774,7 +1788,9 @@
         items.map(function(x,i){return '<tr><td>'+esc(i+1)+'</td><td><b>'+esc(x.orden)+'</b>'+(x.cie?'<div>CIE-10: '+esc(x.cie)+(x.diagnostico?' · '+esc(x.diagnostico):'')+'</div>':'')+'</td><td>'+esc(x.cat)+'</td><td>'+esc(x.obs)+'</td></tr>';}).join('')+'</tbody></table></div>'+
         (texto(d.observaciones_generales)?'<p class="avi-orden-observaciones"><b>Observaciones:</b> '+esc(d.observaciones_generales)+'</p>':'')+
         '<footer class="avi-orden-pie"><div class="avi-orden-centro">'+
-        (direccion?'<div>'+esc(direccion)+'</div>':'')+(contacto?'<div>'+esc(contacto)+'</div>':'')+
+        /* 2.5.3: igual que la orden firmada: un dato por renglón con su ícono (dirección, correo, teléfono). */
+        datosCentroIconosHTML(direccion,primero(centro,['email','correo','email_clinica','correo_clinica']),
+          primero(centro,['telefono','telefono_clinica','whatsapp_clinica']),primero(centro,['web','sitio_web']))+
         (centro.razon_social?'<div>'+esc(centro.razon_social)+(centro.ruc?' · RUC '+esc(centro.ruc):'')+'</div>':'')+
         '<div>Estado documental: '+esc(reg.estado||'Emitida')+' · Versión '+esc(reg.version||1)+'</div></div>'+
         '<div class="avi-orden-firma"><div class="avi-orden-firma-line"></div><b>'+esc(nombreMedico||'Profesional tratante')+'</b>'+
@@ -2252,7 +2268,7 @@
       const cfg=window.auroConfiguracionCentro||window.configuracionCentro||window.configCentro||window.CONFIG_CENTRO||{};
       const centro=cfg.datos&&typeof cfg.datos==='object'?cfg.datos:cfg;
       const nombreCentro=texto(centro.nombre_clinica||centro.nombre_comercial||centro.nombre||'IASYN ERP');
-      const contacto=[centro.direccion_clinica||centro.direccion,centro.ciudad_clinica||centro.ciudad,centro.telefono_clinica||centro.telefono,centro.email_clinica||centro.email].map(texto).filter(Boolean);
+      const contacto=sinRepetirEnDireccion(centro.direccion_clinica||centro.direccion,[centro.ciudad_clinica||centro.ciudad]).concat([centro.telefono_clinica||centro.telefono,centro.email_clinica||centro.email].map(texto).filter(Boolean));
       return '<article class="avi-rx-card avi-rx-documento" data-iasyn-doc="'+esc('RECETA|'+texto(r.id_receta||r.id||''))+'">'+
         '<div class="avi-rx-institucional"><strong>'+esc(nombreCentro)+'</strong><span>'+esc(fechaRx)+'</span></div>'+
         '<h3 class="avi-rx-doc-titulo">RECETA MÉDICA</h3>'+
@@ -2279,10 +2295,13 @@
         tablaMedicamentosRecetaHTML(r.medicamento || r.medicamentos)+
         diagnosticosRecetaHTML(r,idAtencion)+
         indicaciones+
-        '<footer class="avi-rx-documento-pie"><div class="avi-rx-doc-centro">'+contacto.map(function(v){return '<div>'+esc(v)+'</div>';}).join('')+'</div>'+
+        '<footer class="avi-rx-documento-pie"><div class="avi-rx-doc-centro">'+
+          datosCentroIconosHTML(sinRepetirEnDireccion(centro.direccion_clinica||centro.direccion,[centro.ciudad_clinica||centro.ciudad]).join(' · '),
+            centro.email_clinica||centro.email,centro.telefono_clinica||centro.telefono)+'</div>'+
           '<div class="avi-rx-doc-firma"><div class="avi-rx-doc-firma-line"></div>'+
             (nombreMedico?'<strong>'+esc(nombreMedico)+'</strong>':'')+
             (texto(medicoRx.especialidad||r.especialidad)?'<span>'+esc(medicoRx.especialidad||r.especialidad)+'</span>':'')+
+            (texto(medicoRx.registro_msp||medicoRx.msp)?'<span>Registro MSP/ACESS: '+esc(medicoRx.registro_msp||medicoRx.msp)+'</span>':'')+
             '<small>Firma y sello</small></div></footer>'+
       '</article>';
     }).join('')+'</div>';
@@ -2492,13 +2511,17 @@
       bloques.filter(Boolean).join('')+
       '<footer class="avi-rec-footer">'+
         '<div class="avi-rec-centro">'+
-          contacto.map(function(v){return '<div>'+esc(v)+'</div>';}).join('')+
+          datosCentroIconosHTML(
+            sinRepetirEnDireccion(campoConfig('direccion_clinica','direccion'),[campoConfig('ciudad_clinica','ciudad'),campoConfig('provincia_clinica','provincia'),campoConfig('pais_clinica','pais')]).join(' · '),
+            campoConfig('email_clinica','correo_clinica','email','correo'),
+            campoConfig('telefono_clinica','whatsapp_clinica','telefono','whatsapp'),
+            campoConfig('sitio_web_clinica','web_clinica','web'))+
           (cfg.razon_social?'<div>'+esc(cfg.razon_social)+(cfg.ruc?' · RUC '+esc(cfg.ruc):'')+'</div>':'')+
         '</div>'+
         '<div class="avi-rec-firma"><div class="avi-rec-firma-line"></div>'+
           (nombreMedico?'<b>'+esc(nombreMedico)+'</b>':'')+
           (especialidad?'<span>'+esc(especialidad)+'</span>':'')+
-          (registroMsp?'<span>MSP: '+esc(registroMsp)+'</span>':'')+
+          (registroMsp?'<span>Registro MSP/ACESS: '+esc(registroMsp)+'</span>':'')+
           (registroSenescyt?'<span>SENESCYT: '+esc(registroSenescyt)+'</span>':'')+
           '<small>Firma y sello</small>'+
         '</div>'+
@@ -2665,8 +2688,11 @@
       '</div>'+
       '<div class="avi-cert-footer">'+
         '<div class="avi-cert-center">'+
-          (ubicacion ? '<div>'+esc(ubicacion)+'</div>' : '')+
-          (contactoCentro ? '<div>'+esc(contactoCentro)+'</div>' : '')+
+          datosCentroIconosHTML(
+            sinRepetirEnDireccion(primerDatoCertificado(centro.direccion,centro.direccion_clinica),[primerDatoCertificado(centro.ciudad,centro.ciudad_clinica),primerDatoCertificado(centro.provincia,centro.provincia_clinica),primerDatoCertificado(centro.pais,centro.pais_clinica)]).join(' · '),
+            primerDatoCertificado(centro.email,centro.correo,centro.email_clinica,centro.correo_clinica),
+            primerDatoCertificado(centro.telefono,centro.whatsapp,centro.telefono_clinica,centro.whatsapp_clinica),
+            primerDatoCertificado(centro.web,centro.sitio_web))+
         '</div>'+
         '<div class="avi-cert-sign">'+
           '<div class="avi-cert-sign-line"></div>'+
@@ -2888,8 +2914,14 @@
       .avi-body{
         overflow:auto;padding:18px;
         -webkit-overflow-scrolling:touch;
-        scrollbar-width:thin;
       }
+      /* 2.5.3: barra de desplazamiento más gruesa y fácil de tomar (antes «thin», delgadita). */
+      .avi-body::-webkit-scrollbar{width:16px;height:16px}
+      .avi-body::-webkit-scrollbar-track{background:#eef1f5;border-radius:10px}
+      .avi-body::-webkit-scrollbar-thumb{background:#8a94a6;border:3px solid #eef1f5;border-radius:10px;min-height:60px}
+      .avi-body::-webkit-scrollbar-thumb:hover{background:#526174}
+      @supports (-moz-appearance:none){.avi-body{scrollbar-width:auto}}
+      @media(max-width:760px){.avi-body::-webkit-scrollbar{width:10px}}
 
       .avi-overview-block{
         border:1px solid #e5e7eb;border-radius:19px;
@@ -3413,6 +3445,7 @@
       .avi-orden-pie{display:grid;grid-template-columns:1fr 1fr;align-items:end;gap:22mm;
         margin-top:auto;padding-top:24mm;break-inside:avoid;page-break-inside:avoid}
       .avi-orden-centro{font-size:10px;line-height:1.5;color:#475569;overflow-wrap:anywhere}
+      .avi-orden-dato{display:flex;align-items:center;gap:6px;margin:2px 0}.avi-orden-dato i{color:var(--iasyn-c1,#8b1e5a);font-size:11px;flex:0 0 auto}
       .avi-orden-firma{display:flex;flex-direction:column;text-align:center;justify-content:flex-end;font-size:11px}
       .avi-orden-firma-line{border-top:1px solid #111;margin-bottom:7px}
       .avi-orden-firma span,.avi-orden-firma small{margin-top:3px}
