@@ -1,0 +1,650 @@
+/* ============================================================
+ * IASYN 2 · iasyn-modulos.js · versión 2.3.0 (01/12/2026)
+ * MÓDULOS QUE ANTES ABRÍAN VACÍOS (lista 31, 34–38). Solo index.html.
+ * Regla para vender: ningún botón del menú abre una pantalla vacía.
+ *  - Procedimientos: registro, historial y «Generar consentimiento».
+ *  - Consentimientos: plantillas, firma del paciente en pantalla, guardado y PDF.
+ *  - Seguimiento: controles pendientes con WhatsApp listo y «enviado».
+ *  - Médicos: resumen del equipo + botones a configuracion.html#medicos.
+ *  - Configuración: accesos directos + Respaldo (solo administrador).
+ *  - Estética y Bioimpedancia: guardan de verdad y muestran su historial.
+ * Usa las rutas que ya existen en el servidor. No toca firma_electronica.js,
+ * QR, paginación ni el certificado PDF. Para desactivar: quitar su <script>.
+ * ============================================================ */
+(function (w, d) {
+  'use strict';
+  if (w.__iasynModulos) return;
+  w.__iasynModulos = '2.3.0';
+
+  function txt(v) { return String(v == null ? '' : v).trim(); }
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function api() { return txt(w.API_URL || (w.IASYN_CONFIG && w.IASYN_CONFIG.apiUrl) || ''); }
+  function aviso(m, t) { return w.iasynAviso ? w.iasynAviso(m, t) : Promise.resolve(alert(m)); }
+  function notificar(m, t) { if (w.iasynNotificar) w.iasynNotificar(m, t); }
+  async function get(accion, params) {
+    var q = Object.keys(params || {}).map(function (k) { return '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('');
+    var r = await fetch(api() + '?accion=' + encodeURIComponent(accion) + q + '&t=' + Date.now());
+    var j = await r.json();
+    if (j && j.success === false) throw new Error(j.message || 'No se pudo leer la información.');
+    return j;
+  }
+  async function post(accion, data) {
+    var r = await fetch(api(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: accion, data: data || {} }) });
+    var j = await r.json();
+    if (!j || j.success === false) throw new Error((j && j.message) || 'No se pudo guardar.');
+    return j;
+  }
+  function filas(j) {
+    if (Array.isArray(j)) return j;
+    if (j && Array.isArray(j.data)) return j.data;
+    if (j && Array.isArray(j.registros)) return j.registros;
+    if (j && Array.isArray(j.resultado)) return j.resultado;
+    return [];
+  }
+  function hoy() { var n = new Date(); return n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2); }
+  function fechaCorta(v) {
+    var t = txt(v); var m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : t;
+  }
+  function paciente() { try { return (typeof w.getPacienteActivo === 'function' ? w.getPacienteActivo() : null) || null; } catch (_e) { return null; } }
+  function atencion() { try { return (typeof w.getAtencionActiva === 'function' ? w.getAtencionActiva() : null) || null; } catch (_e) { return null; } }
+  function sesion() { try { return JSON.parse(sessionStorage.getItem('iasyn_seguridad_sesion') || '{}') || {}; } catch (_e) { return {}; } }
+  function contexto() {
+    var p = paciente() || {}, a = atencion() || {};
+    return {
+      id_paciente: txt(p.id_paciente || p.id || a.id_paciente),
+      id_historia: txt(a.id_historia || p.id_historia),
+      id_atencion: txt(a.id_atencion || a.id),
+      id_medico: txt(a.id_medico || sesion().id_medico),
+      nombre: txt(p.nombre || ((p.nombres || '') + ' ' + (p.apellidos || ''))),
+      documento: txt(p.numero_documento || p.cedula),
+      telefono: txt(p.whatsapp || p.telefono)
+    };
+  }
+  function exigirPaciente() {
+    var c = contexto();
+    if (!c.id_paciente) { aviso('Primero seleccione un paciente en «Pacientes» o abra una atención.', 'aviso'); return null; }
+    return c;
+  }
+  function centro() { var c = w.auroConfiguracionCentro || {}; return c.datos && typeof c.datos === 'object' ? c.datos : c; }
+  function telefonoWa(t) {
+    var dg = txt(t).replace(/\D/g, '');
+    if (/^09\d{8}$/.test(dg)) return '593' + dg.slice(1);
+    if (/^9\d{8}$/.test(dg)) return '593' + dg;
+    return dg;
+  }
+  function seccion(id) { return d.getElementById(id); }
+  function montaje(id, clase) {
+    var s = seccion(id); if (!s) return null;
+    var m = s.querySelector('.' + clase);
+    if (!m) { m = d.createElement('div'); m.className = clase + ' mt-3'; (s.querySelector('.cardx') || s).appendChild(m); }
+    return m;
+  }
+  function campo(id, etiqueta, tipo, extra, col) {
+    return '<div class="' + (col || 'col-md-4') + '"><label class="form-label fw-bold" for="' + id + '">' + etiqueta + '</label>' +
+      (tipo === 'area' ? '<textarea id="' + id + '" class="form-control" rows="3" ' + (extra || '') + '></textarea>'
+        : '<input id="' + id + '" type="' + (tipo || 'text') + '" class="form-control" ' + (extra || '') + '>') + '</div>';
+  }
+  function val(id) { var el = d.getElementById(id); return el ? txt(el.value) : ''; }
+  function limpiar(ids) { ids.forEach(function (id) { var el = d.getElementById(id); if (el) el.value = ''; }); }
+  function deshabilitar(btn, si, texto) {
+    if (!btn) return;
+    if (si) { btn.dataset.txt = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + (texto || 'Guardando…'); }
+    else { btn.disabled = false; if (btn.dataset.txt) btn.innerHTML = btn.dataset.txt; }
+  }
+
+  /* ======================= PROCEDIMIENTOS ======================= */
+  function pintarProcedimientos() {
+    var m = montaje('procedimientos', 'iasyn-proc'); if (!m || m.dataset.listo) { cargarProcedimientos(); return; }
+    m.dataset.listo = '1';
+    m.innerHTML =
+      '<div class="row g-3">' +
+        campo('ipTipo', 'Tipo de procedimiento', 'text', 'list="ipTipos" placeholder="Ej. Toxina botulínica"') +
+        campo('ipZona', 'Zona', 'text', 'placeholder="Ej. Tercio superior"') +
+        campo('ipFecha', 'Fecha', 'date') +
+        campo('ipProducto', 'Producto / insumo', 'text', 'placeholder="Marca o insumo"') +
+        campo('ipLote', 'Lote', 'text') +
+        campo('ipDosis', 'Dosis / cantidad', 'text', 'placeholder="Ej. 20 U · 1 ml"') +
+        campo('ipCuidados', 'Cuidados posteriores', 'area', '', 'col-md-6') +
+        campo('ipObs', 'Observaciones', 'area', '', 'col-md-6') +
+      '</div>' +
+      '<datalist id="ipTipos"><option>Toxina botulínica</option><option>Ácido hialurónico</option><option>PRP (plasma rico en plaquetas)</option><option>Láser CO₂</option><option>HIFU</option><option>Escleroterapia</option><option>Bioestimulador</option><option>Mesoterapia</option><option>Peeling químico</option><option>Colocación de DIU</option><option>Colposcopía</option><option>Biopsia</option></datalist>' +
+      '<div class="d-flex gap-2 flex-wrap mt-3"><button type="button" class="btn-auro" id="ipGuardar"><i class="bi bi-save me-1"></i> Guardar procedimiento</button>' +
+      '<button type="button" class="btn-soft" id="ipConsent"><i class="bi bi-pen me-1"></i> Generar consentimiento</button></div>' +
+      '<h6 class="fw-bold mt-4 mb-2">Historial de procedimientos del paciente</h6><div id="ipLista" class="iasyn-lista"></div>';
+    d.getElementById('ipFecha').value = hoy();
+    d.getElementById('ipGuardar').onclick = guardarProcedimiento;
+    d.getElementById('ipConsent').onclick = function () {
+      w.__iasynConsentPara = { tipo: val('ipTipo'), zona: val('ipZona') };
+      if (typeof w.showScreen === 'function') w.showScreen('consentimientos');
+    };
+    cargarProcedimientos();
+  }
+  async function guardarProcedimiento(ev) {
+    var c = exigirPaciente(); if (!c) return;
+    if (!val('ipTipo')) { aviso('Escriba el tipo de procedimiento.', 'aviso'); return; }
+    var btn = ev && ev.currentTarget; deshabilitar(btn, true);
+    try {
+      await post('guardarProcedimiento', {
+        id_paciente: c.id_paciente, id_historia: c.id_historia, id_medico: c.id_medico, id_atencion: c.id_atencion,
+        fecha_procedimiento: val('ipFecha') || hoy(), tipo_procedimiento: val('ipTipo'), nombre_procedimiento: val('ipTipo'),
+        zona_anatomica: val('ipZona'), insumos_utilizados: val('ipProducto'), lote_insumo: val('ipLote'),
+        dosis_cantidad: val('ipDosis'), cuidados_post: val('ipCuidados'), observaciones: val('ipObs'), estado: 'Realizado'
+      });
+      notificar('Procedimiento guardado.', 'ok');
+      limpiar(['ipZona', 'ipProducto', 'ipLote', 'ipDosis', 'ipCuidados', 'ipObs']);
+      cargarProcedimientos();
+    } catch (e) { aviso(e.message, 'error'); }
+    finally { deshabilitar(btn, false); }
+  }
+  async function cargarProcedimientos() {
+    var caja = d.getElementById('ipLista'); if (!caja) return;
+    var c = contexto();
+    if (!c.id_paciente) { caja.innerHTML = '<div class="iasyn-vacio">Seleccione un paciente para ver su historial.</div>'; return; }
+    caja.innerHTML = '<div class="iasyn-vacio">Cargando…</div>';
+    try {
+      var lista = filas(await get('listarProcedimientos')).filter(function (p) { return txt(p.id_paciente) === c.id_paciente; })
+        .sort(function (a, b) { return txt(b.fecha_procedimiento || b.creado_en).localeCompare(txt(a.fecha_procedimiento || a.creado_en)); });
+      caja.innerHTML = lista.length ? lista.map(function (p) {
+        return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(p.nombre_procedimiento || p.tipo_procedimiento) + '</b>' +
+          '<small>' + esc(fechaCorta(p.fecha_procedimiento)) + (p.zona_anatomica ? ' · ' + esc(p.zona_anatomica) : '') + (p.dosis_cantidad ? ' · ' + esc(p.dosis_cantidad) : '') + (p.lote_insumo ? ' · Lote ' + esc(p.lote_insumo) : '') + '</small></div>' +
+          '<span class="iasyn-etiqueta ' + (p.id_consentimiento ? 'ok' : 'pend') + '">' + (p.id_consentimiento ? 'Con consentimiento' : 'Sin consentimiento') + '</span></div>';
+      }).join('') : '<div class="iasyn-vacio">Este paciente aún no tiene procedimientos registrados.</div>';
+    } catch (e) { caja.innerHTML = '<div class="iasyn-vacio">No se pudo cargar el historial. Revise su conexión.</div>'; }
+  }
+
+  /* ======================= CONSENTIMIENTOS ======================= */
+  var PLANTILLAS_BASE = [
+    { id: 'general', nombre: 'Consulta y examen médico', texto: 'Yo, {paciente}, con documento {documento}, autorizo a {medico} de {centro} a realizar la consulta, el examen físico y los exámenes necesarios para mi atención. Se me explicó en palabras claras el propósito, los beneficios, los riesgos y las alternativas. Pude hacer preguntas y fueron respondidas. Sé que puedo retirar este consentimiento en cualquier momento.' },
+    { id: 'procedimiento', nombre: 'Procedimiento médico o estético', texto: 'Yo, {paciente}, con documento {documento}, autorizo la realización de: {procedimiento} en {zona}. Se me explicaron los beneficios esperados, los riesgos frecuentes y poco frecuentes, las alternativas y los cuidados posteriores. Entiendo que los resultados pueden variar entre personas. Declaro haber informado mis alergias, medicamentos y enfermedades. Pude hacer preguntas y fueron respondidas.' }
+  ];
+  function plantillas() {
+    var extra = [];
+    try { var raw = centro().plantillas_consentimiento; if (raw) extra = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_e) {}
+    return PLANTILLAS_BASE.concat(Array.isArray(extra) ? extra.filter(function (p) { return p && p.nombre && p.texto; }) : []);
+  }
+  function rellenar(texto, extra) {
+    var c = contexto(), cfg = centro(), a = atencion() || {};
+    var datos = {
+      paciente: c.nombre || '__________', documento: c.documento || '__________',
+      medico: txt(a.nombre_medico || sesion().nombre_completo || 'el médico tratante'),
+      centro: txt(cfg.nombre_clinica || w.auroNombreCentro || 'el centro médico'),
+      procedimiento: txt(extra.procedimiento || '__________'), zona: txt(extra.zona || 'la zona indicada'), fecha: fechaCorta(hoy())
+    };
+    return String(texto).replace(/\{(\w+)\}/g, function (_, k) { return datos[k] !== undefined ? datos[k] : '{' + k + '}'; });
+  }
+  var lienzo = null, hayTrazo = false;
+  function pintarConsentimientos() {
+    var m = montaje('consentimientos', 'iasyn-cons');
+    if (!m) return;
+    if (!m.dataset.listo) {
+      m.dataset.listo = '1';
+      m.innerHTML =
+        '<div class="cardx p-4 mt-3"><h5 class="fw-bold mb-3"><i class="bi bi-pen me-1"></i> Firmar y guardar consentimiento</h5>' +
+        '<div class="row g-3">' +
+          '<div class="col-md-4"><label class="form-label fw-bold" for="icPlantilla">Plantilla</label><select id="icPlantilla" class="form-select"></select></div>' +
+          campo('icProc', 'Procedimiento', 'text', 'placeholder="Si aplica"') +
+          campo('icZona', 'Zona', 'text', 'placeholder="Si aplica"') +
+          '<div class="col-12"><label class="form-label fw-bold" for="icTexto">Texto (puede ajustarlo)</label><textarea id="icTexto" class="form-control" rows="7"></textarea></div>' +
+          '<div class="col-12"><label class="form-label fw-bold">Firma del paciente (con el dedo o el mouse)</label><canvas id="icFirma" class="iasyn-firma-lienzo"></canvas>' +
+          '<div class="d-flex justify-content-between mt-1"><small class="text-muted">Firme dentro del recuadro.</small><button type="button" class="btn btn-sm btn-link" id="icBorrar">Borrar firma</button></div></div>' +
+          '<div class="col-12"><label class="iasyn-lopdp"><input type="checkbox" id="icAcepta"> <span>El paciente leyó (o se le leyó) este consentimiento, entendió y acepta.</span></label></div>' +
+        '</div>' +
+        '<div class="d-flex gap-2 flex-wrap mt-3"><button type="button" class="btn-auro" id="icGuardar"><i class="bi bi-check2-circle me-1"></i> Generar y guardar</button></div>' +
+        '<h6 class="fw-bold mt-4 mb-2">Consentimientos del paciente</h6><div id="icLista" class="iasyn-lista"></div></div>';
+      var sel = d.getElementById('icPlantilla');
+      sel.onchange = actualizarTexto;
+      ['icProc', 'icZona'].forEach(function (id) { d.getElementById(id).addEventListener('input', actualizarTexto); });
+      d.getElementById('icBorrar').onclick = borrarFirma;
+      d.getElementById('icGuardar').onclick = guardarConsentimiento;
+      prepararLienzo();
+    }
+    var sel2 = d.getElementById('icPlantilla');
+    sel2.innerHTML = plantillas().map(function (p, i) { return '<option value="' + i + '">' + esc(p.nombre) + '</option>'; }).join('');
+    if (w.__iasynConsentPara) {
+      d.getElementById('icProc').value = w.__iasynConsentPara.tipo || '';
+      d.getElementById('icZona').value = w.__iasynConsentPara.zona || '';
+      sel2.value = '1';
+      w.__iasynConsentPara = null;
+    }
+    actualizarTexto();
+    setTimeout(ajustarLienzo, 60);
+    cargarConsentimientos();
+  }
+  function actualizarTexto() {
+    var p = plantillas()[Number(val('icPlantilla')) || 0] || PLANTILLAS_BASE[0];
+    var t = d.getElementById('icTexto');
+    if (t) t.value = rellenar(p.texto, { procedimiento: val('icProc'), zona: val('icZona') });
+  }
+  function prepararLienzo() {
+    lienzo = d.getElementById('icFirma'); if (!lienzo) return;
+    var ctx = lienzo.getContext('2d'), dibujando = false;
+    function punto(e) { var r = lienzo.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    lienzo.addEventListener('pointerdown', function (e) { dibujando = true; hayTrazo = true; var p = punto(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); lienzo.setPointerCapture(e.pointerId); });
+    lienzo.addEventListener('pointermove', function (e) { if (!dibujando) return; var p = punto(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { lienzo.addEventListener(ev, function () { dibujando = false; }); });
+    w.addEventListener('resize', ajustarLienzo);
+  }
+  function ajustarLienzo() {
+    if (!lienzo || !lienzo.offsetWidth) return;
+    var escala = w.devicePixelRatio || 1;
+    lienzo.width = lienzo.offsetWidth * escala; lienzo.height = lienzo.offsetHeight * escala;
+    var ctx = lienzo.getContext('2d'); ctx.setTransform(escala, 0, 0, escala, 0, 0);
+    ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
+    hayTrazo = false;
+  }
+  function borrarFirma() { ajustarLienzo(); }
+  async function guardarConsentimiento(ev) {
+    var c = exigirPaciente(); if (!c) return;
+    if (!d.getElementById('icAcepta').checked) { aviso('Marque que el paciente leyó y acepta el consentimiento.', 'aviso'); return; }
+    if (!hayTrazo) { aviso('Falta la firma del paciente en el recuadro.', 'aviso'); return; }
+    var p = plantillas()[Number(val('icPlantilla')) || 0] || PLANTILLAS_BASE[0];
+    var firma = lienzo.toDataURL('image/png');
+    var btn = ev && ev.currentTarget; deshabilitar(btn, true);
+    try {
+      var r = await post('guardarConsentimiento', {
+        id_paciente: c.id_paciente, id_historia: c.id_historia, id_medico: c.id_medico, id_atencion: c.id_atencion,
+        tipo_consentimiento: p.nombre, nombre_documento: 'Consentimiento · ' + p.nombre, id_plantilla: p.id || p.nombre,
+        texto_consentimiento: val('icTexto'), version: '1', aceptado: 'SI', nombre_firmante: c.nombre,
+        firma_paciente_base64: firma, estado: 'Firmado'
+      });
+      notificar('Consentimiento firmado y guardado.', 'ok');
+      imprimirConsentimiento(val('icTexto'), p.nombre, firma, c);
+      ajustarLienzo(); d.getElementById('icAcepta').checked = false;
+      cargarConsentimientos();
+      return r;
+    } catch (e) { aviso(e.message, 'error'); }
+    finally { deshabilitar(btn, false); }
+  }
+  function imprimirConsentimiento(texto, titulo, firma, c) {
+    var cfg = centro();
+    var v = w.open('', '_blank');
+    if (!v) { notificar('Permita las ventanas emergentes para ver el PDF.', 'aviso'); return; }
+    var c1 = getComputedStyle(d.documentElement).getPropertyValue('--iasyn-c1') || '#8b1e5a';
+    var c2 = getComputedStyle(d.documentElement).getPropertyValue('--iasyn-c2') || '#c23b83';
+    v.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>' + esc(titulo) + '</title>' +
+      '<style>body{font-family:Inter,Arial,sans-serif;color:#1f2937;margin:0;padding:34px 42px;}' +
+      '.cab{display:flex;align-items:center;gap:14px;border-bottom:3px solid ' + c1 + ';padding-bottom:12px;margin-bottom:22px;}' +
+      '.cab img{max-height:58px;max-width:160px;object-fit:contain}.cab b{font-size:18px;display:block}.cab small{color:#64748b}' +
+      'h1{font-size:19px;text-align:center;color:' + c1 + ';margin:0 0 18px}p{line-height:1.65;text-align:justify;font-size:14px}' +
+      '.firmas{display:flex;gap:40px;margin-top:40px}.firmas div{flex:1;text-align:center;font-size:13px}.firmas img{height:90px;display:block;margin:0 auto}' +
+      '.linea{border-top:1px solid #334155;margin-top:6px;padding-top:4px}.pie{margin-top:30px;font-size:11px;color:#94a3b8;text-align:center;border-top:1px solid #e2e8f0;padding-top:8px}' +
+      '.barra{height:6px;background:linear-gradient(90deg,' + c1 + ',' + c2 + ');position:fixed;top:0;left:0;right:0}@media print{.noimp{display:none}}</style></head><body><div class="barra"></div>' +
+      '<div class="cab">' + (cfg.logo_url ? '<img src="' + esc(cfg.logo_url) + '" alt="">' : '') + '<div><b>' + esc(cfg.nombre_clinica || w.auroNombreCentro || '') + '</b><small>' + esc([cfg.direccion_clinica, cfg.ciudad_clinica, cfg.telefono_clinica].filter(Boolean).join(' · ')) + '</small></div></div>' +
+      '<h1>CONSENTIMIENTO INFORMADO · ' + esc(String(titulo).toUpperCase()) + '</h1>' +
+      String(texto).split(/\n+/).map(function (pp) { return '<p>' + esc(pp) + '</p>'; }).join('') +
+      '<p><b>Fecha:</b> ' + esc(fechaCorta(hoy())) + '</p>' +
+      '<div class="firmas"><div><img src="' + firma + '" alt="Firma"><div class="linea">' + esc(c.nombre) + '<br>' + esc(c.documento) + '<br>Paciente</div></div>' +
+      '<div><div style="height:90px"></div><div class="linea">Médico tratante</div></div></div>' +
+      '<div class="pie">Documento generado con IASYN ERP</div><p class="noimp" style="text-align:center"><button onclick="print()">Imprimir / Guardar PDF</button></p></body></html>');
+    v.document.close();
+  }
+  async function cargarConsentimientos() {
+    var caja = d.getElementById('icLista'); if (!caja) return;
+    var c = contexto();
+    if (!c.id_paciente) { caja.innerHTML = '<div class="iasyn-vacio">Seleccione un paciente para ver sus consentimientos.</div>'; return; }
+    caja.innerHTML = '<div class="iasyn-vacio">Cargando…</div>';
+    try {
+      var lista = filas(await get('listarConsentimientos')).filter(function (x) { return txt(x.id_paciente) === c.id_paciente; })
+        .sort(function (a, b) { return txt(b.fecha_consentimiento || b.creado_en).localeCompare(txt(a.fecha_consentimiento || a.creado_en)); });
+      caja.innerHTML = lista.length ? lista.map(function (x) {
+        var firmado = /firm/i.test(txt(x.estado)) || txt(x.firma_paciente_url);
+        return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(x.tipo_consentimiento || x.nombre_documento || 'Consentimiento') + '</b><small>' + esc(fechaCorta(x.fecha_consentimiento || x.creado_en)) + '</small></div>' +
+          '<span class="iasyn-etiqueta ' + (firmado ? 'ok' : 'pend') + '">' + (firmado ? 'Firmado' : esc(x.estado || 'Pendiente')) + '</span>' +
+          (x.firma_paciente_url ? '<a class="btn-soft btn-sm" target="_blank" rel="noopener" href="' + esc(x.firma_paciente_url) + '">Ver firma</a>' : '') + '</div>';
+      }).join('') : '<div class="iasyn-vacio">Sin consentimientos registrados.</div>';
+    } catch (e) { caja.innerHTML = '<div class="iasyn-vacio">No se pudo cargar la lista. Revise su conexión.</div>'; }
+  }
+
+  /* ======================= SEGUIMIENTO ======================= */
+  function pintarSeguimiento() {
+    var m = montaje('seguimiento', 'iasyn-seg'); if (!m) return;
+    if (!m.dataset.listo) {
+      m.dataset.listo = '1';
+      m.innerHTML = '<div class="iasyn-tabs"><button type="button" data-f="todos" class="activo">Todos</button><button type="button" data-f="cita">Citas próximas</button><button type="button" data-f="control">Controles</button><button type="button" data-f="post">Post-procedimiento</button></div><div id="isLista" class="iasyn-lista"></div>';
+      m.querySelectorAll('.iasyn-tabs button').forEach(function (b) {
+        b.onclick = function () { m.querySelectorAll('.iasyn-tabs button').forEach(function (x) { x.classList.remove('activo'); }); b.classList.add('activo'); filtrarSeg(b.getAttribute('data-f')); };
+      });
+    }
+    cargarSeguimiento();
+  }
+  var pendientesSeg = [];
+  function filtrarSeg(f) {
+    var caja = d.getElementById('isLista'); if (!caja) return;
+    var lista = pendientesSeg.filter(function (x) { return f === 'todos' || !f || x.tipo === f; });
+    caja.innerHTML = lista.length ? lista.map(function (x, i) {
+      return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(x.nombre) + '</b><small>' + esc(x.detalle) + '</small></div>' +
+        '<span class="iasyn-etiqueta ' + (x.enviado ? 'ok' : 'pend') + '">' + (x.enviado ? 'Enviado' : esc(x.etiqueta)) + '</span>' +
+        '<button type="button" class="btn-auro btn-sm" data-i="' + pendientesSeg.indexOf(x) + '"' + (x.telefono ? '' : ' disabled title="Sin teléfono"') + '><i class="bi bi-whatsapp me-1"></i> Enviar</button></div>';
+    }).join('') : '<div class="iasyn-vacio">No hay seguimientos pendientes. ¡Todo al día!</div>';
+    caja.querySelectorAll('button[data-i]').forEach(function (b) { b.onclick = function () { enviarSeg(pendientesSeg[Number(b.getAttribute('data-i'))], b); }; });
+  }
+  async function cargarSeguimiento() {
+    var caja = d.getElementById('isLista'); if (!caja) return;
+    caja.innerHTML = '<div class="iasyn-vacio">Buscando pendientes…</div>';
+    try {
+      var res = await Promise.all([get('listarCitas').catch(function () { return []; }), get('listarSeguimientos').catch(function () { return []; }), get('listarProcedimientos').catch(function () { return []; })]);
+      var pacientes = []; try { pacientes = (typeof patients !== 'undefined' && Array.isArray(patients)) ? patients : []; } catch (_e) {} // eslint-disable-line no-undef
+      var porId = {}; pacientes.forEach(function (p) { porId[txt(p.id_paciente || p.id)] = p; });
+      var h = hoy(), limite = new Date(); limite.setDate(limite.getDate() + 3);
+      var lim = limite.getFullYear() + '-' + ('0' + (limite.getMonth() + 1)).slice(-2) + '-' + ('0' + limite.getDate()).slice(-2);
+      var enviados = {};
+      filas(res[1]).forEach(function (s) { if (/enviad/i.test(txt(s.estado)) && txt(s.id_cita)) enviados['c' + txt(s.id_cita)] = 1; if (/enviad/i.test(txt(s.estado)) && txt(s.id_procedimiento)) enviados['p' + txt(s.id_procedimiento)] = 1; });
+      var lista = [];
+      filas(res[0]).forEach(function (c) {
+        var f = txt(c.fecha_cita).slice(0, 10);
+        if (!f || f < h || f > lim || /cancel|anulad|atendid|cerrad/i.test(txt(c.estado_cita))) return;
+        var p = porId[txt(c.id_paciente)] || {};
+        lista.push({ tipo: 'cita', etiqueta: 'Por confirmar', id_cita: c.id_cita, id_paciente: c.id_paciente, id_medico: c.id_medico, nombre: txt(c.nombre_paciente || ((p.nombres || '') + ' ' + (p.apellidos || ''))),
+          telefono: txt(c.whatsapp || c.telefono || p.whatsapp || p.telefono), enviado: !!enviados['c' + txt(c.id_cita)],
+          detalle: 'Cita ' + fechaCorta(f) + ' ' + txt(c.hora_inicio).slice(-8, -3).replace(/^\s+/, '') + ' · ' + txt(c.nombre_medico),
+          mensaje: 'Hola {n}, le recordamos su cita el ' + fechaCorta(f) + ' en ' + (centro().nombre_clinica || 'nuestro consultorio') + '. ¿Nos confirma su asistencia? Gracias.' });
+      });
+      filas(res[1]).forEach(function (s) {
+        var f = txt(s.fecha_proximo_contacto).slice(0, 10);
+        if (!f || f > lim || /enviad|cerrad|complet/i.test(txt(s.estado))) return;
+        var p = porId[txt(s.id_paciente)] || {};
+        lista.push({ tipo: 'control', etiqueta: f < h ? 'Atrasado' : 'Próximo', id_seguimiento: s.id_seguimiento, id_paciente: s.id_paciente, id_medico: s.id_medico,
+          nombre: txt((p.nombres || '') + ' ' + (p.apellidos || '')) || 'Paciente', telefono: txt(p.whatsapp || p.telefono),
+          detalle: 'Control ' + fechaCorta(f) + (s.tipo_seguimiento ? ' · ' + txt(s.tipo_seguimiento) : ''),
+          mensaje: 'Hola {n}, le escribimos de ' + (centro().nombre_clinica || 'su consultorio') + ' para su control. ¿Cómo se ha sentido? Podemos agendar su cita.' });
+      });
+      filas(res[2]).forEach(function (pr) {
+        var f = txt(pr.fecha_procedimiento).slice(0, 10); if (!f) return;
+        var dia = new Date(f + 'T12:00:00'); dia.setDate(dia.getDate() + 7);
+        var c7 = dia.getFullYear() + '-' + ('0' + (dia.getMonth() + 1)).slice(-2) + '-' + ('0' + dia.getDate()).slice(-2);
+        if (c7 < h || c7 > lim || enviados['p' + txt(pr.id_procedimiento)]) return;
+        var p = porId[txt(pr.id_paciente)] || {};
+        lista.push({ tipo: 'post', etiqueta: 'Control 7 días', id_procedimiento: pr.id_procedimiento, id_paciente: pr.id_paciente, id_medico: pr.id_medico,
+          nombre: txt((p.nombres || '') + ' ' + (p.apellidos || '')) || 'Paciente', telefono: txt(p.whatsapp || p.telefono),
+          detalle: txt(pr.nombre_procedimiento || pr.tipo_procedimiento) + ' del ' + fechaCorta(f),
+          mensaje: 'Hola {n}, ya pasó una semana de su ' + txt(pr.nombre_procedimiento || 'procedimiento') + '. ¿Cómo va su recuperación? Si tiene alguna molestia, escríbanos.' });
+      });
+      pendientesSeg = lista;
+      filtrarSeg((d.querySelector('#seguimiento .iasyn-tabs button.activo') || {}).getAttribute ? d.querySelector('#seguimiento .iasyn-tabs button.activo').getAttribute('data-f') : 'todos');
+    } catch (e) { caja.innerHTML = '<div class="iasyn-vacio">No se pudo cargar. Revise su conexión.</div>'; }
+  }
+  async function enviarSeg(x, btn) {
+    if (!x || !x.telefono) return;
+    var nombre = txt(x.nombre).split(' ')[0] || '';
+    var texto = x.mensaje.replace('{n}', nombre);
+    w.open('https://wa.me/' + telefonoWa(x.telefono) + '?text=' + encodeURIComponent(texto), '_blank', 'noopener');
+    var ok = await (w.iasynConfirmar ? w.iasynConfirmar('¿Se envió el mensaje por WhatsApp?', { si: 'Sí, marcar enviado', no: 'Todavía no' }) : Promise.resolve(confirm('¿Se envió el mensaje?')));
+    if (!ok) return;
+    deshabilitar(btn, true, 'Marcando…');
+    try {
+      var ahora = new Date();
+      var datos = { id_paciente: x.id_paciente, id_medico: x.id_medico || '', id_cita: x.id_cita || '', id_procedimiento: x.id_procedimiento || '',
+        fecha_seguimiento: hoy(), tipo_seguimiento: x.tipo === 'cita' ? 'Recordatorio de cita' : (x.tipo === 'post' ? 'Post-procedimiento' : 'Control'),
+        canal_contacto: 'WhatsApp', estado: 'Enviado', enviado_en: hoy() + ' ' + ('0' + ahora.getHours()).slice(-2) + ':' + ('0' + ahora.getMinutes()).slice(-2), observaciones: texto };
+      if (x.id_seguimiento) await post('editarSeguimiento', Object.assign({ id_seguimiento: x.id_seguimiento }, datos));
+      else await post('guardarSeguimiento', datos);
+      x.enviado = true; notificar('Marcado como enviado.', 'ok');
+      filtrarSeg(d.querySelector('#seguimiento .iasyn-tabs button.activo').getAttribute('data-f'));
+    } catch (e) { aviso(e.message, 'error'); deshabilitar(btn, false); }
+  }
+
+  /* ======================= MÉDICOS ======================= */
+  async function pintarMedicos() {
+    var m = montaje('medicos', 'iasyn-med'); if (!m) return;
+    m.innerHTML = '<div class="d-flex gap-2 flex-wrap mb-3"><a class="btn-auro" href="configuracion.html#medicos"><i class="bi bi-person-plus me-1"></i> Agregar o editar médicos</a>' +
+      '<a class="btn-soft" href="configuracion.html#horarios"><i class="bi bi-calendar-week me-1"></i> Horarios</a><a class="btn-soft" href="configuracion.html#servicios"><i class="bi bi-list-check me-1"></i> Servicios</a></div><div id="imLista" class="iasyn-modulo-grid"><div class="iasyn-vacio">Cargando equipo…</div></div>';
+    try {
+      var lista = filas(await get('listarMedicos'));
+      var caja = d.getElementById('imLista');
+      caja.innerHTML = lista.length ? lista.map(function (x) {
+        var activo = !/inact|baja/i.test(txt(x.estado));
+        return '<div class="iasyn-tarjeta-acceso"><i class="bi bi-person-badge"></i><div><b>' + esc(((x.nombres || '') + ' ' + (x.apellidos || '')).trim() || x.nombre || 'Médico') + '</b>' +
+          '<small>' + esc(x.especialidad_principal || x.especialidad || '') + '</small><br><span class="iasyn-etiqueta ' + (activo ? 'ok' : 'pend') + '">' + (activo ? 'Activo' : 'Inactivo') + '</span></div></div>';
+      }).join('') : '<div class="iasyn-vacio">Aún no hay médicos registrados. Use «Agregar o editar médicos».</div>';
+    } catch (e) { d.getElementById('imLista').innerHTML = '<div class="iasyn-vacio">No se pudo cargar el equipo. Revise su conexión.</div>'; }
+  }
+
+  /* ======================= CONFIGURACIÓN + RESPALDO ======================= */
+  function esAdmin() { return /ADMIN/i.test(txt(sesion().rol)); }
+  function pintarConfiguracion() {
+    var m = montaje('configuracion', 'iasyn-cfg'); if (!m || m.dataset.listo) return;
+    m.dataset.listo = '1';
+    var accesos = [
+      ['centro', 'bi-hospital', 'Centro médico', 'Nombre, logo, colores y datos'], ['medicos', 'bi-person-badge', 'Médicos', 'Equipo y firmas'],
+      ['servicios', 'bi-list-check', 'Servicios', 'Consultas y precios'], ['horarios', 'bi-calendar-week', 'Horarios', 'Disponibilidad de agenda'],
+      ['finanzas', 'bi-cash-coin', 'Finanzas', 'Caja y reportes'], ['usuarios', 'bi-people', 'Usuarios', 'Accesos y permisos'],
+      ['bitacora', 'bi-journal-text', 'Bitácora', 'Quién hizo qué'], ['auditoria', 'bi-shield-check', 'Auditoría clínica', 'Correcciones registradas']
+    ];
+    m.innerHTML = '<div class="iasyn-modulo-grid">' + accesos.map(function (a) {
+      return '<a class="iasyn-tarjeta-acceso" href="configuracion.html#' + a[0] + '"><i class="bi ' + a[1] + '"></i><div><b>' + a[2] + '</b><small>' + a[3] + '</small></div></a>';
+    }).join('') + '</div>' +
+    '<div class="cardx p-4 mt-3"><h5 class="fw-bold"><i class="bi bi-cloud-arrow-down me-1"></i> Respaldo</h5>' +
+    (esAdmin()
+      ? '<p class="text-muted mb-2">Cada día se guarda una copia automática en la carpeta «Respaldos IASYN» de su Google Drive (se conservan las últimas 30).</p>' +
+        '<div class="d-flex gap-2 flex-wrap"><button type="button" class="btn-auro" id="irExcel"><i class="bi bi-file-earmark-excel me-1"></i> Descargar respaldo en Excel</button>' +
+        '<button type="button" class="btn-soft" id="irAhora"><i class="bi bi-arrow-repeat me-1"></i> Hacer respaldo ahora</button>' +
+        '<button type="button" class="btn-soft" id="irVer"><i class="bi bi-list-ul me-1"></i> Ver respaldos</button></div><div id="irLista" class="iasyn-lista mt-3"></div>'
+      : '<div class="iasyn-vacio">El respaldo solo lo maneja el administrador del centro.</div>') +
+    '</div>' +
+    (esAdmin() ? '<div class="cardx p-4 mt-3"><h5 class="fw-bold"><i class="bi bi-file-earmark-text me-1"></i> Plantillas de consentimiento</h5>' +
+      '<p class="text-muted mb-2">Agregue sus propios textos. Puede usar {paciente}, {documento}, {medico}, {centro}, {procedimiento}, {zona} y {fecha}.</p>' +
+      '<div class="row g-2">' + campo('ipcNombre', 'Nombre de la plantilla', 'text', 'placeholder="Ej. Toxina botulínica"', 'col-md-4') + campo('ipcTexto', 'Texto', 'area', 'rows="5"', 'col-md-8') + '</div>' +
+      '<div class="d-flex gap-2 mt-2"><button type="button" class="btn-auro" id="ipcGuardar">Guardar plantilla</button></div><div id="ipcLista" class="iasyn-lista mt-3"></div></div>' : '');
+    if (!esAdmin()) return;
+    d.getElementById('irExcel').onclick = async function (e) {
+      var b = e.currentTarget; deshabilitar(b, true, 'Preparando…');
+      try { var r = await post('iasynRespaldoExcel', {}); notificar('Respaldo listo.', 'ok'); w.open(r.descarga || r.url, '_blank', 'noopener'); }
+      catch (err) { aviso(err.message, 'error'); } finally { deshabilitar(b, false); }
+    };
+    d.getElementById('irAhora').onclick = async function (e) {
+      var b = e.currentTarget; deshabilitar(b, true, 'Copiando…');
+      try { await post('iasynRespaldoAhora', {}); notificar('Respaldo creado.', 'ok'); verRespaldos(); }
+      catch (err) { aviso(err.message, 'error'); } finally { deshabilitar(b, false); }
+    };
+    d.getElementById('irVer').onclick = verRespaldos;
+    d.getElementById('ipcGuardar').onclick = guardarPlantilla;
+    listarPlantillas();
+  }
+  async function verRespaldos() {
+    var caja = d.getElementById('irLista'); if (!caja) return;
+    caja.innerHTML = '<div class="iasyn-vacio">Cargando…</div>';
+    try {
+      var r = await post('iasynListarRespaldos', {});
+      var l = r.respaldos || [];
+      caja.innerHTML = l.length ? l.map(function (x) { return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(x.nombre) + '</b><small>' + esc(x.fecha) + ' · ' + esc(x.tipo) + '</small></div><a class="btn-soft btn-sm" target="_blank" rel="noopener" href="' + esc(x.url) + '">Abrir</a></div>'; }).join('')
+        : '<div class="iasyn-vacio">Todavía no hay respaldos. El primero se hará esta noche.</div>';
+    } catch (e) { caja.innerHTML = '<div class="iasyn-vacio">' + esc(e.message) + '</div>'; }
+  }
+  function plantillasPropias() {
+    try { var raw = centro().plantillas_consentimiento; var l = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : []; return Array.isArray(l) ? l : []; } catch (_e) { return []; }
+  }
+  function listarPlantillas() {
+    var caja = d.getElementById('ipcLista'); if (!caja) return;
+    var l = plantillasPropias();
+    caja.innerHTML = l.length ? l.map(function (p, i) { return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(p.nombre) + '</b><small>' + esc(String(p.texto).slice(0, 90)) + '…</small></div><button type="button" class="btn-soft btn-sm" data-q="' + i + '">Quitar</button></div>'; }).join('')
+      : '<div class="iasyn-vacio">Aún no tiene plantillas propias (se usan las dos básicas).</div>';
+    caja.querySelectorAll('button[data-q]').forEach(function (b) {
+      b.onclick = async function () {
+        if (!(await w.iasynConfirmar('¿Quitar esta plantilla?', { si: 'Quitar' }))) return;
+        var l2 = plantillasPropias(); l2.splice(Number(b.getAttribute('data-q')), 1); await grabarPlantillas(l2);
+      };
+    });
+  }
+  async function grabarPlantillas(lista) {
+    var valor = JSON.stringify(lista);
+    await post('editarConfiguracion', { clave: 'plantillas_consentimiento', valor: valor, descripcion: 'Plantillas de consentimiento (IASYN)', modulo: 'centro_medico', tipo_dato: 'json' });
+    try { var c = w.auroConfiguracionCentro || {}; if (c.datos) c.datos.plantillas_consentimiento = valor; else c.plantillas_consentimiento = valor; } catch (_e) {}
+    notificar('Plantillas guardadas.', 'ok');
+    listarPlantillas();
+  }
+  async function guardarPlantilla() {
+    var n = val('ipcNombre'), t = val('ipcTexto');
+    if (!n || t.length < 20) { aviso('Escriba el nombre y un texto de al menos 20 letras.', 'aviso'); return; }
+    var l = plantillasPropias(); l.push({ id: 'p' + Date.now(), nombre: n, texto: t });
+    try { await grabarPlantillas(l); limpiar(['ipcNombre', 'ipcTexto']); } catch (e) { aviso(e.message, 'error'); }
+  }
+
+  /* ======================= ESTÉTICA Y BIOIMPEDANCIA ======================= */
+  function reemplazarFormulario(idSec, html) {
+    var s = seccion(idSec); if (!s) return null;
+    var card = s.querySelector('.cardx'); if (!card) return null;
+    if (card.dataset.iasynListo) return card;
+    card.dataset.iasynListo = '1';
+    var viejo = card.querySelector('.row.g-3');
+    var cont = d.createElement('div'); cont.innerHTML = html;
+    if (viejo) { viejo.style.display = 'none'; viejo.setAttribute('aria-hidden', 'true'); viejo.parentNode.insertBefore(cont, viejo.nextSibling); }
+    else card.appendChild(cont);
+    var btn = card.querySelector('.section-head .btn-auro');
+    if (btn) btn.style.display = 'none';
+    return card;
+  }
+  function pintarEstetica() {
+    var card = reemplazarFormulario('estetica',
+      '<div class="row g-3">' +
+        '<div class="col-md-4"><label class="form-label fw-bold" for="ieTipo">Tipo de evaluación</label><select id="ieTipo" class="form-select"><option>Facial</option><option>Corporal</option><option>Íntima</option><option>Capilar</option></select></div>' +
+        campo('ieZona', 'Zona de tratamiento') + campo('ieFototipo', 'Fototipo de piel', 'text', 'placeholder="I a VI"') +
+        campo('ieMotivo', 'Motivo estético', 'area', '', 'col-md-6') + campo('ieEval', 'Evaluación clínica', 'area', '', 'col-md-6') +
+        campo('ieContra', 'Contraindicaciones', 'area', '', 'col-md-6') + campo('ieProc', 'Procedimiento sugerido', 'area', '', 'col-md-6') +
+        campo('ieSesiones', 'Plan de sesiones', 'text', 'placeholder="Ej. 3 sesiones cada 4 semanas"') + campo('ieControl', 'Próximo control', 'date') +
+        campo('ieRec', 'Recomendaciones', 'area', '', 'col-md-12') +
+      '</div><div class="d-flex gap-2 mt-3"><button type="button" class="btn-auro" id="ieGuardar"><i class="bi bi-save me-1"></i> Guardar evaluación</button></div>' +
+      '<h6 class="fw-bold mt-4 mb-2">Evaluaciones anteriores</h6><div id="ieLista" class="iasyn-lista"></div>');
+    if (!card) return;
+    var b = d.getElementById('ieGuardar');
+    if (b && !b.onclick) b.onclick = async function (e) {
+      var c = exigirPaciente(); if (!c) return;
+      var bt = e.currentTarget; deshabilitar(bt, true);
+      try {
+        await post('guardarEstetica', { id_paciente: c.id_paciente, id_historia: c.id_historia, id_medico: c.id_medico, fecha_atencion: hoy(),
+          motivo_estetico: val('ieTipo') + (val('ieMotivo') ? ' · ' + val('ieMotivo') : ''), zona_tratamiento: val('ieZona'), fototipo_piel: val('ieFototipo'),
+          evaluacion_clinica: val('ieEval'), contraindicaciones: val('ieContra'), procedimiento_sugerido: val('ieProc'), plan_sesiones: val('ieSesiones'),
+          recomendaciones: val('ieRec'), proximo_control: val('ieControl'), estado: 'Activo' });
+        notificar('Evaluación guardada.', 'ok');
+        limpiar(['ieMotivo', 'ieEval', 'ieContra', 'ieProc', 'ieSesiones', 'ieRec', 'ieControl']);
+        listarModulo('listarEstetica', 'ieLista', function (x) { return [fechaCorta(x.fecha_atencion), x.zona_tratamiento, x.procedimiento_sugerido].filter(Boolean).join(' · '); }, 'motivo_estetico', 'fecha_atencion');
+      } catch (err) { aviso(err.message, 'error'); } finally { deshabilitar(bt, false); }
+    };
+    listarModulo('listarEstetica', 'ieLista', function (x) { return [fechaCorta(x.fecha_atencion), x.zona_tratamiento, x.procedimiento_sugerido].filter(Boolean).join(' · '); }, 'motivo_estetico', 'fecha_atencion');
+  }
+  function pintarBio() {
+    var card = reemplazarFormulario('bioimpedancia',
+      '<div class="row g-3">' +
+        campo('ibPeso', 'Peso (kg)', 'number', 'step="0.1" inputmode="decimal"', 'col-md-2') + campo('ibTalla', 'Talla (cm)', 'number', 'step="0.1" inputmode="decimal"', 'col-md-2') +
+        campo('ibImc', 'IMC', 'text', 'readonly', 'col-md-2') + campo('ibGrasa', '% grasa', 'number', 'step="0.1"', 'col-md-2') +
+        campo('ibMusculo', 'Masa muscular (kg)', 'number', 'step="0.1"', 'col-md-2') + campo('ibAgua', '% agua', 'number', 'step="0.1"', 'col-md-2') +
+        campo('ibVisceral', 'Grasa visceral', 'number', 'step="1"', 'col-md-2') + campo('ibCintura', 'Cintura (cm)', 'number', 'step="0.1"', 'col-md-2') +
+        campo('ibCadera', 'Cadera (cm)', 'number', 'step="0.1"', 'col-md-2') + campo('ibIcc', 'Cintura/cadera', 'text', 'readonly', 'col-md-2') +
+        campo('ibMetab', 'Metabolismo basal', 'number', 'step="1"', 'col-md-2') + campo('ibEquipo', 'Equipo', 'text', '', 'col-md-2') +
+        campo('ibObj', 'Objetivo', 'area', 'rows="2"', 'col-md-6') + campo('ibObs', 'Interpretación / observaciones', 'area', 'rows="2"', 'col-md-6') +
+      '</div><div class="d-flex gap-2 mt-3"><button type="button" class="btn-auro" id="ibGuardar"><i class="bi bi-save me-1"></i> Guardar medición</button></div>' +
+      '<h6 class="fw-bold mt-4 mb-2">Evolución</h6><div id="ibLista" class="iasyn-lista"></div>');
+    if (!card) return;
+    var calc = function () {
+      var p = parseFloat(val('ibPeso')), t = parseFloat(val('ibTalla')) / 100, ci = parseFloat(val('ibCintura')), ca = parseFloat(val('ibCadera'));
+      d.getElementById('ibImc').value = (p > 0 && t > 0) ? (p / (t * t)).toFixed(1) : '';
+      d.getElementById('ibIcc').value = (ci > 0 && ca > 0) ? (ci / ca).toFixed(2) : '';
+    };
+    ['ibPeso', 'ibTalla', 'ibCintura', 'ibCadera'].forEach(function (id) { d.getElementById(id).addEventListener('input', calc); });
+    var b = d.getElementById('ibGuardar');
+    if (b && !b.onclick) b.onclick = async function (e) {
+      var c = exigirPaciente(); if (!c) return;
+      if (!val('ibPeso')) { aviso('Escriba al menos el peso.', 'aviso'); return; }
+      var bt = e.currentTarget; deshabilitar(bt, true);
+      try {
+        await post('guardarBioimpedancia', { id_paciente: c.id_paciente, id_historia: c.id_historia, id_medico: c.id_medico, fecha_medicion: hoy(),
+          peso_kg: val('ibPeso'), talla_cm: val('ibTalla'), imc: val('ibImc'), porcentaje_grasa: val('ibGrasa'), masa_muscular_kg: val('ibMusculo'),
+          agua_corporal_porcentaje: val('ibAgua'), grasa_visceral: val('ibVisceral'), metabolismo_basal: val('ibMetab'),
+          circunferencia_abdominal_cm: val('ibCintura'), circunferencia_cadera_cm: val('ibCadera'), indice_cintura_cadera: val('ibIcc'),
+          equipo_utilizado: val('ibEquipo'), objetivo: val('ibObj'), interpretacion: val('ibObs') });
+        notificar('Medición guardada.', 'ok');
+        listarBio();
+      } catch (err) { aviso(err.message, 'error'); } finally { deshabilitar(bt, false); }
+    };
+    listarBio();
+  }
+  function listarBio() {
+    listarModulo('listarBioimpedancia', 'ibLista', function (x, ant) {
+      var dif = ant && txt(ant.peso_kg) && txt(x.peso_kg) ? (parseFloat(x.peso_kg) - parseFloat(ant.peso_kg)) : null;
+      return [fechaCorta(x.fecha_medicion), x.peso_kg ? x.peso_kg + ' kg' + (dif !== null && !isNaN(dif) ? ' (' + (dif > 0 ? '+' : '') + dif.toFixed(1) + ')' : '') : '', x.imc ? 'IMC ' + x.imc : '', x.porcentaje_grasa ? x.porcentaje_grasa + '% grasa' : '', x.circunferencia_abdominal_cm ? 'Cintura ' + x.circunferencia_abdominal_cm + ' cm' : ''].filter(Boolean).join(' · ');
+    }, null, 'fecha_medicion');
+  }
+  async function listarModulo(accion, idCaja, linea, campoTitulo, campoFecha) {
+    var caja = d.getElementById(idCaja); if (!caja) return;
+    var c = contexto();
+    if (!c.id_paciente) { caja.innerHTML = '<div class="iasyn-vacio">Seleccione un paciente para ver su historial.</div>'; return; }
+    caja.innerHTML = '<div class="iasyn-vacio">Cargando…</div>';
+    try {
+      var l = filas(await get(accion)).filter(function (x) { return txt(x.id_paciente) === c.id_paciente; })
+        .sort(function (a, b) { return txt(b[campoFecha] || b.creado_en).localeCompare(txt(a[campoFecha] || a.creado_en)); });
+      caja.innerHTML = l.length ? l.map(function (x, i) {
+        return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(campoTitulo ? (x[campoTitulo] || 'Registro') : fechaCorta(x[campoFecha])) + '</b><small>' + esc(linea(x, l[i + 1])) + '</small></div></div>';
+      }).join('') : '<div class="iasyn-vacio">Sin registros anteriores para este paciente.</div>';
+    } catch (e) { caja.innerHTML = '<div class="iasyn-vacio">No se pudo cargar. Revise su conexión.</div>'; }
+  }
+
+  /* ======================= VISTA INTEGRAL: DESCARGAR FIRMADOS (lista 24) ======================= */
+  function idAtencionActiva() {
+    try { if (typeof w.getIdAtencionActiva === 'function') return txt(w.getIdAtencionActiva()); } catch (_e) {}
+    return contexto().id_atencion;
+  }
+  function bajarBase64(r) {
+    var bin = atob(r.base64), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    var url = URL.createObjectURL(new Blob([arr], { type: r.mime || 'application/octet-stream' }));
+    var a = d.createElement('a'); a.href = url; a.download = r.nombre || 'documento.pdf';
+    d.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  async function descargar(ids, btn, idAt) {
+    deshabilitar(btn, true, 'Descargando…');
+    try { bajarBase64(await post('iasynDescargarFirmados', { ids: ids, id_atencion: idAt })); notificar('Descarga lista.', 'ok'); }
+    catch (e) { aviso(e.message, 'error'); } finally { deshabilitar(btn, false); }
+  }
+  async function panelFirmados(overlay) {
+    if (!overlay || overlay.querySelector('.iasyn-firmados-barra')) return;
+    var idAt = idAtencionActiva(); if (!idAt) return;
+    var barra = d.createElement('div');
+    barra.className = 'iasyn-firmados-barra no-print';
+    barra.style.cssText = 'position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eef2f7;padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px';
+    barra.innerHTML = '<i class="bi bi-patch-check-fill" style="color:var(--iasyn-c1)"></i> <b>Documentos firmados</b> <span class="text-muted" data-r>buscando…</span>';
+    overlay.insertBefore(barra, overlay.firstChild);
+    try {
+      var r = await post('iasynDetalleAtencion', { id_atencion: idAt });
+      var lista = (r.firmados || []).filter(function (x) { return txt(x.drive_file_id); });
+      var info = barra.querySelector('[data-r]');
+      if (!lista.length) { info.textContent = 'ninguno en esta atención'; return; }
+      info.textContent = lista.length + ' en esta atención';
+      lista.forEach(function (x) {
+        var b = d.createElement('button'); b.type = 'button'; b.className = 'btn-soft btn-sm';
+        b.innerHTML = '<i class="bi bi-download me-1"></i>' + esc(txt(x.tipo_documento || 'Documento').replace(/_/g, ' ').toLowerCase());
+        b.onclick = function () { descargar([x.drive_file_id], b, idAt); };
+        barra.appendChild(b);
+      });
+      if (lista.length > 1) {
+        var t = d.createElement('button'); t.type = 'button'; t.className = 'btn-auro btn-sm';
+        t.innerHTML = '<i class="bi bi-file-zip me-1"></i> Descargar todos';
+        t.onclick = function () { descargar(lista.map(function (x) { return x.drive_file_id; }), t, idAt); };
+        barra.appendChild(t);
+      }
+    } catch (e) { barra.querySelector('[data-r]').textContent = 'no se pudo consultar (' + e.message + ')'; }
+  }
+  try {
+    new MutationObserver(function () {
+      var o = d.getElementById('auroVistaIntegralOverlay');
+      if (o && !o.__iasynFirmados) { o.__iasynFirmados = true; panelFirmados(o.querySelector('.avi-shell,.avi-modal,.avi-contenido') || o); }
+    }).observe(d.documentElement, { childList: true, subtree: true });
+  } catch (_eMo) {}
+
+  /* ======================= ENGANCHE CON EL MENÚ ======================= */
+  var PINTORES = { procedimientos: pintarProcedimientos, consentimientos: pintarConsentimientos, seguimiento: pintarSeguimiento, medicos: pintarMedicos, configuracion: pintarConfiguracion, estetica: pintarEstetica, bioimpedancia: pintarBio };
+  function pintar(id) { try { if (PINTORES[id]) PINTORES[id](); } catch (e) { console.warn('IASYN módulos:', id, e); } }
+  function enganchar() {
+    if (typeof w.showScreen !== 'function' || w.showScreen.__iasynModulos) return;
+    var base = w.showScreen;
+    var nueva = function (id) { var r = base.apply(this, arguments); pintar(id); return r; };
+    nueva.__iasynModulos = true;
+    w.showScreen = nueva;
+    try { showScreen = nueva; } catch (_e) {} // eslint-disable-line no-global-assign
+    var activa = d.querySelector('.screen.active'); if (activa) pintar(activa.id);
+  }
+  w.iasynModulosPintar = pintar;
+  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', function () { setTimeout(enganchar, 0); });
+  else setTimeout(enganchar, 0);
+  w.addEventListener('load', enganchar);
+})(window, document);

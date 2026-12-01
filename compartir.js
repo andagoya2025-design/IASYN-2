@@ -95,7 +95,7 @@
   async function compartirArchivo(opciones){
     const cfg = opciones || {};
     const blob = cfg.file || cfg.blob || null;
-    const titulo = textoSeguro(cfg.title || cfg.titulo || 'Documento AUROSANAX');
+    const titulo = textoSeguro(cfg.title || cfg.titulo || 'Documento médico');
     const texto = textoSeguro(cfg.text || cfg.texto || '');
     const nombreArchivo = normalizarNombreArchivo(
       cfg.fileName || cfg.nombreArchivo || 'documento-aurosanax.pdf',
@@ -116,7 +116,7 @@
 
   async function compartirTexto(opciones){
     const cfg = opciones || {};
-    const titulo = textoSeguro(cfg.title || cfg.titulo || 'AUROSANAX');
+    const titulo = textoSeguro(cfg.title || cfg.titulo || 'IASYN ERP');
     const texto = textoSeguro(cfg.text || cfg.texto || '');
     const url = textoSeguro(cfg.url || '');
 
@@ -160,7 +160,7 @@
       throw new Error('El paciente no tiene un correo válido.');
     }
 
-    const asunto = textoSeguro(cfg.subject || cfg.asunto || 'Documento médico AUROSANAX');
+    const asunto = textoSeguro(cfg.subject || cfg.asunto || 'Documento médico');
     const cuerpo = textoSeguro(cfg.body || cfg.cuerpo || 'Hola, le compartimos su documento emitido por AUROSANAX.');
     window.location.href = 'mailto:' + encodeURIComponent(correo) +
       '?subject=' + encodeURIComponent(asunto) +
@@ -174,7 +174,7 @@
     const cfg = opciones || {};
     const ventanaVista = cfg.ventana || cfg.window || null;
     const blob = cfg.blob || cfg.file || null;
-    const titulo = textoSeguro(cfg.titulo || cfg.title || 'Receta médica AUROSANAX');
+    const titulo = textoSeguro(cfg.titulo || cfg.title || 'Receta médica');
     const texto = textoSeguro(
       cfg.texto ||
       cfg.text ||

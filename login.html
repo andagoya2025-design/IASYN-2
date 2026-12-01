@@ -2,6 +2,13 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <!-- IASYN 2.3.0: privacidad, carga rápida y letras del diseño élite -->
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#7a174f">
   <title>IASYN Clinical ERP - Inicio de sesión</title>
@@ -527,6 +534,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="iasyn-marca.css?v=2.3.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
 </head>
 
 <body>
@@ -663,6 +671,7 @@
 
   <!-- Configuración central de conexión IASYN. -->
   <script src="iasyn-config.js?v=1.1.0"></script>
+  <script src="iasyn-capa.js?v=2.3.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <!-- Toda la lógica de autenticación se mantiene modularizada aquí. -->
   <script src="seguridad.js?v=20260907-ENDPOINT-CENTRAL-V1"></script>
 </body>

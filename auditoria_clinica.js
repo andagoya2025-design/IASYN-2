@@ -1,5 +1,5 @@
 /***********************************************************************
- IASYN ERP DEMO
+ IASYN ERP
  Archivo: auditoria_clinica.js
  Módulo: Auditoría clínica independiente
  Versión: 4.0.2

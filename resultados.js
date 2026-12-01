@@ -443,7 +443,7 @@
     const token = url.searchParams.get('token') || '';
     if (!/^[A-Za-z0-9_-]{40,64}$/.test(token))
       throw new Error('El servidor no entregó un token válido.');
-    const pagina = new URL('https://andagoya2025-design.github.io/IASYN-2/resultados.html');
+    const pagina = new URL('resultados.html', window.location.href); // IASYN 2: el sitio de cada cliente
     pagina.searchParams.set('token', token);
     return pagina.toString();
   }

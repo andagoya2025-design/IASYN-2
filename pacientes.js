@@ -406,7 +406,8 @@ function auroFechaISOClinicaPaciente(valor){
 
   const d = new Date(s);
   if(isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0,10);
+  /* IASYN 2.3.0: fecha local (antes UTC: después de las 19:00 salía el día siguiente). */
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
 
 function auroTimestampAtencionPaciente(a){
@@ -763,7 +764,7 @@ function limpiarFormularioPaciente(){
     if(el) el.value='';
   });
   const ciudad=document.getElementById('pCiudad');
-  if(ciudad) ciudad.value='Guayaquil';
+  if(ciudad) ciudad.value=(function(){try{const c=window.auroConfiguracionCentro||window.auroConfiguracionCentroSecretaria||{};return String(c.ciudad_clinica||c.ciudad||'').trim();}catch(_){return '';}})();
   const servicio=document.getElementById('pServicio');
   if(servicio) servicio.value='Ginecología';
 }
@@ -888,7 +889,7 @@ function editarPacienteModal(idPaciente){
   setValueIfExists('pTelefono', p.telefono || '');
   setValueIfExists('pEmail', p.email || '');
   setValueIfExists('pDireccion', p.direccion || '');
-  setValueIfExists('pCiudad', p.ciudad || 'Guayaquil');
+  setValueIfExists('pCiudad', p.ciudad || '');
   setValueIfExists('pSeguro', p.aseguradora || p.seguro_medico || '');
   setValueIfExists('pContactoEmergencia', p.contacto_emergencia || '');
   setValueIfExists('pTelefonoEmergencia', p.telefono_emergencia || '');
@@ -964,7 +965,13 @@ async function cargarPacientesDesdeSheets(){
         );
       });
   }catch(error){
-    console.warn('No se pudo cargar desde Google Sheets. Se mantiene demo local.', error);
+    console.warn('IASYN PACIENTES: sin conexión con la base del centro.', error);
+    /* IASYN 2.3.0: aviso claro en vez de mostrar datos viejos en silencio (lista 30). */
+    try{
+      if(typeof window.iasynNotificar === 'function'){
+        window.iasynNotificar('Sin conexión con la base del centro. La lista de pacientes puede no estar al día. Revise su internet y vuelva a abrir Pacientes.', 'error', 8000);
+      }
+    }catch(_e){}
     renderPatients();
     actualizarSelectorPacientesHistoria();
     actualizarDashboard();
@@ -1620,6 +1627,9 @@ function actualizarSelectorPacientesHistoria(){
 
 function normalizarFechaInput(valor){
   if(!valor) return '';
+  /* IASYN 2.3.0: «yyyy-MM-dd» o «yyyy-MM-dd HH:mm:ss» ya traen el día correcto. */
+  const texto = String(valor).trim();
+  if(/^\d{4}-\d{2}-\d{2}/.test(texto) && !/Z$/i.test(texto)) return texto.slice(0,10);
   const d = new Date(valor);
   if(isNaN(d.getTime())) return String(valor).slice(0,10);
   return d.toISOString().slice(0,10);

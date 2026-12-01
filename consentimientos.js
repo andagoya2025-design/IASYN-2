@@ -301,5 +301,5 @@ window.auroConsentimientos = {
 window.IASYN_CONSENTIMIENTOS = window.auroConsentimientos;
 
 /* PRUEBA EN CONSOLA
-auroConsentimientos.generar('consultaGinecologica',{PACIENTE:'PACIENTE DEMO',CEDULA:'1234567890',FECHA:'26/06/2026'});
+auroConsentimientos.generar('consultaGinecologica',{PACIENTE:'PACIENTE DE PRUEBA',CEDULA:'1234567890',FECHA:'26/06/2026'});
 */

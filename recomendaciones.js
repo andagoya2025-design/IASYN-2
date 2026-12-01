@@ -2240,7 +2240,7 @@
     })).filter(x=>x.codigo||x.nombre);
 
     const fecha=recFechaDocumento(
-      a.fecha_atencion||a.fecha_consulta||a.creado_en||new Date().toISOString().slice(0,10)
+      a.fecha_atencion||a.fecha_consulta||a.creado_en||(function(x){return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');})(new Date()) /* IASYN 2.3.0: fecha local */
     );
 
     const ubicacion=[cfg.direccion,[cfg.ciudad,cfg.provincia,cfg.pais].filter(Boolean).join(', ')]

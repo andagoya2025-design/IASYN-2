@@ -555,7 +555,7 @@ function generarPDFReceta(){
     }
 
     if(document.getElementById('recFecha') && !document.getElementById('recFecha').value){
-      document.getElementById('recFecha').value = (typeof fechaHoyISO === 'function') ? fechaHoyISO() : new Date().toISOString().slice(0,10);
+      document.getElementById('recFecha').value = (typeof fechaHoyISO === 'function') ? fechaHoyISO() : (function(x){return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');})(new Date()); /* IASYN 2.3.0: fecha local */
     }
 
     const paciente = (typeof getPacienteActivo === 'function') ? getPacienteActivo() : null;

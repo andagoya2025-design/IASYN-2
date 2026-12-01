@@ -409,7 +409,7 @@
       whatsapp: txt(c.whatsapp || c.telefono || ''),
       email: txt(c.email || c.correo || ''),
       servicio: txt(c.tipo_cita || c.motivo || c.servicio || ''),
-      ciudad: txt(c.ciudad || 'Guayaquil'),
+      ciudad: txt(c.ciudad || (function(){try{const c=window.auroConfiguracionCentro||window.auroConfiguracionCentroSecretaria||{};return String(c.ciudad_clinica||c.ciudad||'').trim();}catch(_){return '';}})()),
       origen: 'preatencion'
     };
   }

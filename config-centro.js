@@ -1,5 +1,5 @@
 /* ==========================================================
-   IASYN ERP DEMO - CONFIG CENTRO JS
+   IASYN ERP - CONFIG CENTRO JS
    Versión: 2026-07-06
    Objetivo:
    - Mantener carga y guardado actual de datos del centro.
@@ -266,6 +266,45 @@
       const kb = Math.round((file.size || 0) / 1024);
       setEstadoArchivoLogoCentro('<i class="bi bi-image me-1"></i> Archivo listo: <b>' + textoSeguroCentro(file.name || 'logo') + '</b> (' + kb + ' KB). Se subirá al guardar.');
       previsualizarArchivoLogoCentro(file);
+      /* IASYN 2.3.0: colores automáticos desde el logo (lista 3). */
+      mostrarPanelColoresLogo(file);
+    });
+    const btnDetectar = document.getElementById('iasynDetectarColores');
+    if(btnDetectar && !btnDetectar.dataset.iasynInit){
+      btnDetectar.dataset.iasynInit = '1';
+      btnDetectar.addEventListener('click', function(){
+        const img = document.getElementById('cfgLogoPreview');
+        const fuente = logoCentroArchivoSeleccionado || (img && img.src) || document.getElementById('cfgLogoUrl').value.trim();
+        if(!fuente){ alert('Primero suba o pegue el logo del centro.'); return; }
+        mostrarPanelColoresLogo(fuente);
+      });
+    }
+  }
+
+  /* IASYN 2.3.0 · Paleta desde el logo: «Usar estos colores» guarda en la hoja
+     configuracion (color_principal, color_secundario, color_suave, color_fondo,
+     color_texto, paleta_origen) y se aplica al momento en todas las pantallas. */
+  function mostrarPanelColoresLogo(fuente){
+    const caja = document.getElementById('iasynPanelColores');
+    if(!caja || typeof window.iasynPanelColores !== 'function') return;
+    window.iasynPanelColores(caja, fuente, async function(paleta){
+      try{
+        for(const clave of ['color_principal','color_secundario','color_suave','color_fondo','color_texto','paleta_origen']){
+          if(paleta[clave] === undefined) continue;
+          const r = await apiPost('editarConfiguracion', {clave: clave, valor: paleta[clave]});
+          if(!r || !r.success) throw new Error((r && r.message) || ('No se pudo guardar ' + clave));
+        }
+        const p1 = document.getElementById('cfgColorPrincipal');
+        const p2 = document.getElementById('cfgColorSecundario');
+        if(p1) p1.value = paleta.color_principal;
+        if(p2) p2.value = paleta.color_secundario;
+        if(typeof window.iasynAplicarMarca === 'function'){
+          window.iasynAplicarMarca(Object.assign({nombre_clinica: document.getElementById('cfgNombreClinica').value.trim()}, paleta));
+        }
+        alert('Colores guardados. Se verán en todas las pantallas e informes.');
+      }catch(e){
+        alert('No se pudieron guardar los colores: ' + (e.message || e));
+      }
     });
   }
 
@@ -296,7 +335,7 @@
       banner.innerHTML =
         '<div><b>CONFIGURACIÓN INSTITUCIONAL</b> — Administración segura del centro médico.</div>' +
         '<small>Centro: ' + textoSeguroCentro(nombre) +
-        (modo ? ' · Modo ' + textoSeguroCentro(modo) : '') +
+        (modo && !/^demo$/i.test(modo) ? ' · Modo ' + textoSeguroCentro(modo) : '') +
         '</small>';
     }
 
@@ -342,6 +381,8 @@
 
     try{
       configuracionCentro = await apiGet('obtenerConfiguracion');
+      /* IASYN 2.3.0: marca blanca también en Configuración. */
+      try{ if(typeof window.iasynAplicarMarca === 'function') window.iasynAplicarMarca(configuracionCentro || {}); }catch(_e){}
       if(!configuracionCentro || typeof configuracionCentro !== 'object' || Array.isArray(configuracionCentro)) configuracionCentro = {};
 
       document.getElementById('cfgNombreClinica').value = valorConfigCentro('nombre_clinica', '');
@@ -356,7 +397,7 @@
       document.getElementById('cfgLogoUrl').value = logoUrlGuardado || (logoFileIdGuardado ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(logoFileIdGuardado) + '&sz=w400' : '');
       document.getElementById('cfgColorPrincipal').value = valorConfigCentro('color_principal', '#8b1e5a');
       document.getElementById('cfgColorSecundario').value = valorConfigCentro('color_secundario', '#c23b83');
-      document.getElementById('cfgModoSistema').value = valorConfigCentro('modo_sistema', 'DEMO');
+      document.getElementById('cfgModoSistema').value = valorConfigCentro('modo_sistema', 'PRODUCCION');
       actualizarPreviewLogoCentro();
       inicializarLogoUploaderCentro();
       aplicarIdentidadVisualConfiguracionCentro();

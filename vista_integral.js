@@ -1701,7 +1701,7 @@
       const medico=d.medico||{};
       const paciente=d.paciente||{};
       const historia=d.historia||{};
-      const nombreCentro=primero(centro,['nombre','nombre_clinica','nombre_centro','nombre_comercial','razon_social'])||'AUROSANAX';
+      const nombreCentro=primero(centro,['nombre','nombre_clinica','nombre_centro','nombre_comercial','razon_social'])||'IASYN ERP';
       const especialidad=primero(medico,['especialidad'])||texto(reg.especialidad||atencion?.especialidad_atencion||atencion?.especialidad);
       const nombreMedico=primero(medico,['nombre'])||texto(reg.nombre_medico||atencion?.nombre_medico);
       const direccion=[primero(centro,['direccion','direccion_clinica']),primero(centro,['ciudad','ciudad_clinica']),primero(centro,['provincia','provincia_clinica']),primero(centro,['pais','pais_clinica'])].filter(Boolean).join(' · ');
@@ -2198,7 +2198,7 @@
       const fechaRx=fechaVisual(r.fecha_receta||r.fecha);
       const cfg=window.auroConfiguracionCentro||window.configuracionCentro||window.configCentro||window.CONFIG_CENTRO||{};
       const centro=cfg.datos&&typeof cfg.datos==='object'?cfg.datos:cfg;
-      const nombreCentro=texto(centro.nombre_clinica||centro.nombre_comercial||centro.nombre||'AUROSANAX');
+      const nombreCentro=texto(centro.nombre_clinica||centro.nombre_comercial||centro.nombre||'IASYN ERP');
       const contacto=[centro.direccion_clinica||centro.direccion,centro.ciudad_clinica||centro.ciudad,centro.telefono_clinica||centro.telefono,centro.email_clinica||centro.email].map(texto).filter(Boolean);
       return '<article class="avi-rx-card avi-rx-documento">'+
         '<div class="avi-rx-institucional"><strong>'+esc(nombreCentro)+'</strong><span>'+esc(fechaRx)+'</span></div>'+
@@ -2371,7 +2371,7 @@
     const centroGuardado=d.centro&&typeof d.centro==='object' ? d.centro : {};
     cfg=Object.assign({},cfg,centroGuardado);
     const campoConfig=function(){ return primerDatoCertificado.apply(null,Array.from(arguments).map(function(k){return cfg[k];})); };
-    const institucion=campoConfig('nombre_clinica','nombre_centro','nombre_comercial','razon_social')||'AUROSANAX';
+    const institucion=campoConfig('nombre_clinica','nombre_centro','nombre_comercial','razon_social')||'IASYN ERP';
     const ubicacion=[
       campoConfig('direccion_clinica','direccion'),
       [campoConfig('ciudad_clinica','ciudad'),campoConfig('provincia_clinica','provincia'),campoConfig('pais_clinica','pais')].filter(Boolean).join(', ')
@@ -2533,10 +2533,10 @@
 
     const nombreCentro = primerDatoCertificado(
       centro.nombre, centro.nombre_clinica, centro.nombre_centro,
-      centro.nombre_comercial, centro.razon_social, 'AUROSANAX'
+      centro.nombre_comercial, centro.razon_social, 'IASYN ERP'
     );
     const ciudad = primerDatoCertificado(
-      centro.ciudad, centro.ciudad_clinica, 'Guayaquil'
+      centro.ciudad, centro.ciudad_clinica, ''
     );
     const ubicacion = [
       primerDatoCertificado(centro.direccion,centro.direccion_clinica),
@@ -2585,7 +2585,7 @@
           '<strong>'+esc(nombreCentro)+'</strong>'+
           (especialidad ? '<small>'+esc(especialidad)+'</small>' : '')+
         '</div>'+
-        '<div>'+esc(ciudad)+(fecha ? ' · '+esc(fecha) : '')+'</div>'+
+        '<div>'+(ciudad?esc(ciudad)+(fecha?' · ':''):'')+(fecha ? esc(fecha) : '')+'</div>'+
       '</div>'+
       '<h4 class="avi-cert-official-title">'+esc(tipo.toUpperCase())+'</h4>'+
       '<div class="avi-cert-official-body">'+

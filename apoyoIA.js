@@ -518,8 +518,38 @@
     mostrarToast("Prompt clínico generado correctamente.", "success");
   }
 
+  /* IASYN 2.3.0 · LOPDP: lo que se copia para ChatGPT/Gemini/Copilot sale SIN nombre,
+     cédula, teléfono ni correo del paciente (lista 17). En pantalla todo se ve igual. */
+  function iasynAnonimizarTexto(texto) {
+    let t = String(texto == null ? "" : texto);
+    try {
+      const datos = contextoEntradaActual || {};
+      const paciente = datos.paciente || datos.patient || {};
+      const nombres = [
+        paciente.nombreCompleto, paciente.nombre, paciente.nombres, paciente.apellidos,
+        datos.nombrePaciente, datos.pacienteNombre,
+        refs.pacienteNombre ? refs.pacienteNombre.textContent : ""
+      ].map(normalizarTexto).filter((v) => v && v !== "No disponible");
+      const partes = new Set();
+      nombres.forEach((n) => {
+        partes.add(n);
+        n.split(/\s+/).forEach((p) => { if (p.length >= 3) partes.add(p); });
+      });
+      Array.from(partes).sort((a, b) => b.length - a.length).forEach((p) => {
+        const seguro = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        t = t.replace(new RegExp("(?<![\\p{L}\\p{N}])" + seguro + "(?![\\p{L}\\p{N}])", "giu"), "[PACIENTE]");
+      });
+      t = t.replace(/\[PACIENTE\](\s+\[PACIENTE\])+/g, "[PACIENTE]");
+    } catch (_e) {}
+    t = t.replace(/\b\d{13}\b/g, "[RUC]").replace(/\b\d{10}\b/g, "[ID]")
+         .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[CORREO]")
+         .replace(/\+?\b593[\s-]?\d[\d\s-]{7,}\b/g, "[TELÉFONO]")
+         .replace(/\b09\d{8}\b/g, "[TELÉFONO]");
+    return t;
+  }
+
   async function copiarAlPortapapeles(texto, mensajeExito) {
-    const contenido = normalizarTexto(texto);
+    const contenido = iasynAnonimizarTexto(normalizarTexto(texto));
 
     if (!contenido) {
       mostrarToast("No hay contenido para copiar.", "warning");

@@ -984,7 +984,7 @@
       razon_social:pick('razon_social'),
       ruc:pick('ruc'),
       direccion:pick('direccion_clinica','direccion_centro','direccion'),
-      ciudad:pick('ciudad_clinica','ciudad') || 'Guayaquil',
+      ciudad:pick('ciudad_clinica','ciudad') || '',
       provincia:pick('provincia_clinica','provincia'),
       pais:pick('pais_clinica','pais') || 'Ecuador',
       telefono:pick('telefono_clinica','whatsapp_clinica','telefono','whatsapp'),

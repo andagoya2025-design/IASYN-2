@@ -1,0 +1,164 @@
+/* ============================================================
+ * IASYN 2 · iasyn-marca.css · versión 2.3.0 (01/12/2026)
+ * DISEÑO ÉLITE UNIFICADO + MARCA BLANCA (lista 1, 2 y 9).
+ * SOLO ESTILO. Usa los colores de cada clínica (variables --iasyn-*),
+ * que iasyn-capa.js toma del logo / Configuración.
+ * Reglas de protección: no oculta botones, no cambia ids ni textos,
+ * no reduce anchos por debajo del texto. Para deshacer: quitar su <link>.
+ * ============================================================ */
+:root{
+  --iasyn-c1:var(--primary,#8b1e5a);
+  --iasyn-c2:var(--primary-2,var(--primary2,#c23b83));
+  --iasyn-suave:var(--soft,#fdf2f8);
+  --iasyn-fondo:#f8fafc;
+  --iasyn-texto:#1f2937;
+  --iasyn-c1-rgb:139,30,90;
+  --iasyn-radio:18px;
+  --iasyn-sombra:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(var(--iasyn-c1-rgb),.08);
+  --iasyn-sombra-alta:0 2px 4px rgba(15,23,42,.05),0 16px 36px rgba(var(--iasyn-c1-rgb),.14);
+  --iasyn-degradado:linear-gradient(135deg,var(--iasyn-c1),var(--iasyn-c2));
+  --iasyn-letra:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --iasyn-letra-titulo:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+
+/* ---------- Letras ---------- */
+body{font-family:var(--iasyn-letra);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;}
+h1,h2,h3,h4,h5,.section-head h4,.screen-title,#screenTitle,.brand-name{font-family:var(--iasyn-letra-titulo);letter-spacing:-.01em;}
+
+/* ---------- Tarjetas con relieve y movimiento suave ---------- */
+.cardx,.card,.clinical-panel,.kpi,.stat-card,.module-card{
+  border-radius:var(--iasyn-radio);
+  box-shadow:var(--iasyn-sombra);
+  transition:box-shadow .22s ease,transform .22s ease;
+}
+.kpi:hover,.stat-card:hover,.module-card:hover,.iasyn-tarjeta-acceso:hover{box-shadow:var(--iasyn-sombra-alta);transform:translateY(-2px);}
+
+/* ---------- Botones de marca ---------- */
+.btn-auro,.btn-primary:not(.btn-link){
+  background:var(--iasyn-degradado) !important;border:0 !important;color:#fff !important;
+  box-shadow:0 6px 16px rgba(var(--iasyn-c1-rgb),.22);transition:filter .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+.btn-auro:hover,.btn-primary:not(.btn-link):hover{filter:brightness(1.06);transform:translateY(-1px);box-shadow:0 10px 22px rgba(var(--iasyn-c1-rgb),.26);}
+.btn-auro:active,.btn-primary:not(.btn-link):active{transform:translateY(0);}
+.btn-soft{transition:background-color .18s ease,transform .18s ease;}
+.btn-soft:hover{transform:translateY(-1px);}
+.btn:focus-visible,.btn-auro:focus-visible,.btn-soft:focus-visible,.form-control:focus,.form-select:focus{
+  outline:0;box-shadow:0 0 0 .22rem rgba(var(--iasyn-c1-rgb),.18) !important;border-color:var(--iasyn-c1) !important;}
+
+/* ---------- Menú lateral y encabezados con el degradado del logo ---------- */
+.sidebar .menu button.active,.sidebar .menu button:hover{background:rgba(var(--iasyn-c1-rgb),.08);}
+.sidebar .menu button.active{box-shadow:inset 3px 0 0 var(--iasyn-c1);}
+.brand-logo{background:var(--iasyn-degradado);}
+.table thead th{background:var(--iasyn-suave);color:var(--iasyn-texto);border-bottom-color:rgba(var(--iasyn-c1-rgb),.15);}
+.badge.bg-primary{background:var(--iasyn-c1) !important;}
+
+/* Con la marca de la clínica cargada: menú lateral y portada con SUS colores. */
+html.iasyn-con-marca .sidebar{background:linear-gradient(180deg,var(--iasyn-texto),var(--iasyn-c1)) !important;}
+html.iasyn-con-marca .hero{background:var(--iasyn-degradado) !important;}
+html.iasyn-con-marca .brand-logo{color:#fff;}
+
+/* ---------- Celular y tableta ---------- */
+@media (max-width: 992px){
+  .cardx,.card,.clinical-panel{border-radius:16px;}
+  .section-head{gap:10px;flex-wrap:wrap;}
+}
+@media (max-width: 576px){
+  .cardx.p-4{padding:1rem !important;}
+  .section-head .btn-auro,.section-head .btn-soft{flex:1 1 auto;}
+  .iasyn-msg-caja{width:calc(100vw - 28px) !important;}
+}
+@media (prefers-reduced-motion: reduce){
+  *{transition:none !important;animation:none !important;}
+}
+
+/* ---------- Mensajes elegantes (reemplazan la ventanita gris) ---------- */
+#iasynMsgRaiz{position:relative;z-index:2147483000;}
+.iasyn-msg-fondo{position:fixed;inset:0;background:rgba(15,23,42,.38);backdrop-filter:blur(3px);
+  display:flex;align-items:center;justify-content:center;z-index:2147483001;animation:iasynEntrar .16s ease-out;}
+.iasyn-msg-fondo.saliendo{opacity:0;transition:opacity .15s ease;}
+.iasyn-msg-caja{background:#fff;width:min(440px,calc(100vw - 32px));border-radius:22px;padding:24px 22px 18px;
+  box-shadow:0 30px 70px rgba(15,23,42,.28);text-align:center;font-family:var(--iasyn-letra);color:#1f2937;}
+.iasyn-msg-icono{width:54px;height:54px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:26px;
+  background:var(--iasyn-suave);color:var(--iasyn-c1);}
+.iasyn-msg-caja.tipo-ok .iasyn-msg-icono{background:#ecfdf5;color:#059669;}
+.iasyn-msg-caja.tipo-error .iasyn-msg-icono{background:#fef2f2;color:#dc2626;}
+.iasyn-msg-caja.tipo-aviso .iasyn-msg-icono{background:#fffbeb;color:#d97706;}
+.iasyn-msg-titulo{font-family:var(--iasyn-letra-titulo);font-weight:700;font-size:18px;margin-bottom:4px;}
+.iasyn-msg-texto{font-size:15px;line-height:1.5;color:#334155;white-space:normal;word-break:break-word;max-height:55vh;overflow:auto;}
+.iasyn-msg-campo{width:100%;margin-top:12px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:15px;}
+.iasyn-msg-botones{display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap;}
+.iasyn-msg-btn{min-width:120px;border:1px solid #e2e8f0;background:#fff;color:#334155;border-radius:12px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer;}
+.iasyn-msg-btn:hover{background:#f8fafc;}
+.iasyn-msg-btn.es-principal{background:var(--iasyn-degradado);color:#fff;border:0;box-shadow:0 6px 16px rgba(var(--iasyn-c1-rgb),.25);}
+.iasyn-msg-btn.es-principal:hover{filter:brightness(1.06);}
+@keyframes iasynEntrar{from{opacity:0;transform:scale(.97);}to{opacity:1;transform:none;}}
+
+/* ---------- Pastillas («Guardando…», «Guardado») ---------- */
+.iasyn-pastilla{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483002;display:flex;align-items:center;gap:8px;
+  background:#0f172a;color:#fff;border-radius:999px;padding:10px 16px;font:600 14px var(--iasyn-letra);box-shadow:0 12px 30px rgba(15,23,42,.3);
+  max-width:calc(100vw - 24px);animation:iasynSubir .2s ease-out;}
+.iasyn-pastilla.tipo-ok{background:#065f46;}
+.iasyn-pastilla.tipo-error{background:#991b1b;}
+.iasyn-pastilla.tipo-aviso{background:#92400e;}
+.iasyn-pastilla.saliendo{opacity:0;transition:opacity .3s ease;}
+.iasyn-giro{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:iasynGirar .7s linear infinite;display:inline-block;}
+.iasyn-colores-panel .iasyn-giro{border-color:rgba(var(--iasyn-c1-rgb),.25);border-top-color:var(--iasyn-c1);}
+@keyframes iasynGirar{to{transform:rotate(360deg);}}
+@keyframes iasynSubir{from{opacity:0;transform:translate(-50%,8px);}to{opacity:1;transform:translate(-50%,0);}}
+
+/* ---------- Bloqueo suave por inactividad ---------- */
+#iasynVeloInactividad{position:fixed;inset:0;z-index:2147482990;background:rgba(248,250,252,.72);backdrop-filter:blur(14px);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.iasyn-velo-caja{display:flex;flex-direction:column;align-items:center;gap:8px;background:#fff;border-radius:22px;padding:26px 30px;
+  box-shadow:var(--iasyn-sombra-alta);text-align:center;font-family:var(--iasyn-letra);max-width:340px;}
+.iasyn-velo-caja i{font-size:34px;color:var(--iasyn-c1);}
+.iasyn-velo-caja b{font-family:var(--iasyn-letra-titulo);font-size:19px;}
+.iasyn-velo-caja span{color:#475569;font-size:14px;}
+
+/* ---------- Pie «Con tecnología IASYN ERP» ---------- */
+#iasynPieTecnologia{position:fixed;right:12px;bottom:8px;z-index:20;font:500 11px var(--iasyn-letra);color:#94a3b8;
+  background:rgba(255,255,255,.82);border-radius:999px;padding:3px 10px;pointer-events:none;}
+#iasynPieTecnologia b{color:#64748b;font-weight:700;}
+@media print{#iasynPieTecnologia,#iasynMsgRaiz,#iasynVeloInactividad{display:none !important;}}
+@media (max-width:576px){#iasynPieTecnologia{bottom:70px;}}
+
+/* ---------- Pistas de campos (teléfono, cédula, duplicado, edad) ---------- */
+.iasyn-pista{font-size:12.5px;margin-top:4px;border-radius:8px;padding:4px 8px;}
+.iasyn-pista.tipo-aviso{background:#fffbeb;color:#92400e;}
+.iasyn-pista.tipo-ok{background:#ecfdf5;color:#065f46;}
+.iasyn-campo-aviso{border-color:#f59e0b !important;}
+.iasyn-lopdp{display:flex;gap:10px;align-items:flex-start;background:var(--iasyn-suave);border:1px solid rgba(var(--iasyn-c1-rgb),.18);
+  border-radius:14px;padding:10px 12px;font-size:13.5px;color:#334155;cursor:pointer;}
+.iasyn-lopdp input{margin-top:3px;width:18px;height:18px;accent-color:var(--iasyn-c1);flex:0 0 auto;}
+.iasyn-lopdp small{display:block;color:#64748b;}
+
+/* ---------- Panel de colores del logo ---------- */
+.iasyn-colores-panel{border:1px solid #e2e8f0;border-radius:16px;padding:14px;margin-top:10px;background:#fff;}
+.iasyn-colores-titulo{font-weight:700;margin-bottom:10px;}
+.iasyn-colores-fila{display:flex;gap:12px;flex-wrap:wrap;}
+.iasyn-color-muestra{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:#475569;}
+.iasyn-color-muestra input{width:48px;height:48px;border:0;border-radius:12px;padding:0;background:none;cursor:pointer;}
+.iasyn-color-muestra input:disabled{cursor:default;}
+.iasyn-colores-vista{margin:12px 0;border-radius:12px;color:#fff;padding:12px;font-weight:700;text-align:center;}
+.iasyn-colores-botones{display:flex;gap:10px;flex-wrap:wrap;}
+
+/* ---------- Módulos nuevos (Procedimientos, Seguimiento, Médicos, Configuración) ---------- */
+.iasyn-modulo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;}
+.iasyn-tarjeta-acceso{display:flex;gap:12px;align-items:flex-start;border:1px solid #eef2f7;border-radius:16px;padding:14px;background:#fff;
+  text-decoration:none;color:inherit;box-shadow:var(--iasyn-sombra);transition:box-shadow .22s ease,transform .22s ease;cursor:pointer;text-align:left;width:100%;}
+.iasyn-tarjeta-acceso i{font-size:22px;color:var(--iasyn-c1);background:var(--iasyn-suave);border-radius:12px;width:42px;height:42px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+.iasyn-tarjeta-acceso b{display:block;font-family:var(--iasyn-letra-titulo);}
+.iasyn-tarjeta-acceso small{color:#64748b;}
+.iasyn-lista{display:flex;flex-direction:column;gap:10px;}
+.iasyn-fila{display:flex;gap:12px;align-items:center;justify-content:space-between;border:1px solid #eef2f7;border-radius:14px;padding:12px 14px;background:#fff;flex-wrap:wrap;}
+.iasyn-fila .iasyn-fila-texto{min-width:0;flex:1 1 240px;}
+.iasyn-fila .iasyn-fila-texto b{display:block;}
+.iasyn-fila .iasyn-fila-texto small{color:#64748b;}
+.iasyn-etiqueta{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;background:var(--iasyn-suave);color:var(--iasyn-c1);}
+.iasyn-etiqueta.ok{background:#ecfdf5;color:#047857;}
+.iasyn-etiqueta.pend{background:#fffbeb;color:#b45309;}
+.iasyn-vacio{border:1px dashed #cbd5e1;border-radius:16px;padding:22px;text-align:center;color:#64748b;background:#fafcff;}
+.iasyn-firma-lienzo{width:100%;height:180px;border:1px dashed #94a3b8;border-radius:14px;background:#fff;touch-action:none;display:block;}
+.iasyn-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+.iasyn-tabs button{border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:7px 14px;font-weight:700;font-size:13px;color:#475569;}
+.iasyn-tabs button.activo{background:var(--iasyn-degradado);color:#fff;border-color:transparent;}

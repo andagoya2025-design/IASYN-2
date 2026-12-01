@@ -2,6 +2,13 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <!-- IASYN 2.3.0: privacidad, carga rápida y letras del diseño élite -->
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#8b1e5a">
   <meta name="description" content="Asistente Comercial de respuestas rápidas mediante plantillas reutilizables.">
@@ -10,7 +17,7 @@
   <link rel="icon" type="image/png" href="asistente.png">
   <link rel="apple-touch-icon" href="asistente.png">
 
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
   <link rel="stylesheet" href="asistente_comercial.css?v=1.7.6">
 
   <!-- =========================================================
@@ -1549,6 +1556,7 @@ article[aria-labelledby="acOperacionTitulo"] .ac-card-help{
 }
 
 </style>
+  <link rel="stylesheet" href="iasyn-marca.css?v=2.3.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
 </head>
 
 <body>
@@ -1622,6 +1630,7 @@ article[aria-labelledby="acOperacionTitulo"] .ac-card-help{
   </main>
 
   <script src="iasyn-config.js?v=1.1.0"></script>
+  <script src="iasyn-capa.js?v=2.3.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <script>window.AC_API_URL=window.AC_API_URL||String((window.IASYN_CONFIG&&(window.IASYN_CONFIG.publicApiUrl||window.IASYN_CONFIG.apiUrl))||"").trim();</script>
   <script src="asistente_comercial_config.js?v=2.1.0"></script>
   <script src="asistente_comercial.js?v=2.1.0"></script>

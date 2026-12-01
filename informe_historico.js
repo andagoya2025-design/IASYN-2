@@ -891,7 +891,7 @@
       razon_social:txt(c.razon_social),
       ruc:txt(c.ruc),
       direccion:txt(c.direccion_clinica || c.direccion),
-      ciudad:txt(c.ciudad_clinica || c.ciudad) || 'Guayaquil',
+      ciudad:txt(c.ciudad_clinica || c.ciudad) || '',
       pais:txt(c.pais_clinica || c.pais) || 'Ecuador',
       telefono:txt(c.telefono_clinica || c.whatsapp_clinica || c.telefono || c.whatsapp),
       email:txt(c.email_clinica || c.correo_clinica || c.email || c.correo),
