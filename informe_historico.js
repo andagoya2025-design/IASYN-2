@@ -541,8 +541,12 @@
   let loteInforme = null;
   const ACCIONES_POR_ATENCION_LOTE = [
     'buscarAnamnesisPorAtencion','buscarExamenFisicoPorAtencion','listarDiagnosticosPorAtencion',
-    'buscarPlanPorAtencion','buscarRecomendacionPorAtencion','listarCertificadosPorAtencion','listarDocumentosPorAtencion'
+    'buscarPlanPorAtencion','buscarRecomendacionPorAtencion','listarCertificadosPorAtencion','listarDocumentosPorAtencion',
+    /* 2.6.0: para dibujar los documentos igual que la vista integral (todas las recomendaciones y las órdenes). */
+    'listarRecomendacionesPorAtencion','listarOrdenesMedicasPorAtencion'
   ];
+  /* 2.6.0: configuración del centro de esta generación (para el formato de las recomendaciones). */
+  let configuracionInforme = null;
   /* 2.5.0: documentos firmados del paciente (SCRIB 25). null = no se sabe (no se marca nada). */
   let firmadosInforme = null;
   function selloFirma(tipo, id, version){
@@ -799,6 +803,8 @@
         recomendaciones:null,
         certificados:[],
         documentos:[],
+        recomendacionesLista:[],
+        ordenes:[],
         _sinIdAtencion:true
       };
     }
@@ -812,6 +818,11 @@
       get('listarCertificadosPorAtencion',{id_atencion:id},{clave:`certificados:${id}`,critica:true,defecto:[]}),
       get('listarDocumentosPorAtencion',{id_atencion:id},{clave:`documentos:${id}`,critica:true,defecto:[]})
     ]);
+    /* 2.6.0: lecturas extra, NO críticas: si fallan, el informe se dibuja como antes. */
+    const [recomendacionesListaR, ordenesR] = await Promise.all([
+      get('listarRecomendacionesPorAtencion',{id_atencion:id},{clave:`recomendaciones_lista:${id}`,critica:false,defecto:[]}),
+      get('listarOrdenesMedicasPorAtencion',{id_atencion:id},{clave:`ordenes:${id}`,critica:false,defecto:[]})
+    ]);
 
     return {
       atencion:a,
@@ -821,7 +832,9 @@
       plan:obj(planR),
       recomendaciones:obj(recomendacionesR),
       certificados:arr(certificadosR),
-      documentos:arr(documentosR)
+      documentos:arr(documentosR),
+      recomendacionesLista:arr(recomendacionesListaR),
+      ordenes:arr(ordenesR)
     };
   }
 
@@ -1700,6 +1713,53 @@
     return items ? `<section class="aih-module"><h3 class="aih-module-title">Documentos clínicos asociados</h3><ul class="aih-list aih-doc-list">${items}</ul></section>` : '';
   }
 
+  /* 2.6.0 · RECETA, ÓRDENES, RECOMENDACIONES Y CERTIFICADOS IGUAL QUE EN LA VISTA
+     INTEGRAL (mismo dibujo, vista_integral.js). Los firmados se ven firmados después
+     de dibujar (marcarFirmadosEnInforme). Si la vista no está cargada o falla,
+     devuelve '' y el informe usa su dibujo de antes. */
+  function documentosComoVista(d){
+    const api = window.AurosanaxVistaIntegral;
+    const a = d?.atencion || {};
+    const id = txt(a.id_atencion);
+    if(!id || !api || typeof api.documentosAtencionHTML !== 'function') return '';
+    try{
+      const recetas = (d.recetas || []).filter(r=>{
+        if(/(anulad|cancelad|eliminad)/.test(norm(r?.estado || r?.estado_receta))) return false;
+        return parseMedicamentos(r?.medicamento || r?.medicamentos || r?.receta_medica).length > 0;
+      });
+      let recomendaciones = arr(d.recomendacionesLista);
+      if(!recomendaciones.length && d.recomendaciones && txt(d.recomendaciones.id_recomendacion)) recomendaciones = [d.recomendaciones];
+      const html = api.documentosAtencionHTML({
+        atencion:a, recetas, recomendaciones, ordenes:arr(d.ordenes),
+        certificados:(d.certificados || []).filter(r=>!/(anulad|cancelad|eliminad)/.test(norm(r?.estado))),
+        configuracion:configuracionInforme || {}
+      });
+      return html ? `<section class="aih-module aih-vista-docs" data-iasyn-atencion="${esc(id)}">${html}</section>` : '';
+    }catch(e){
+      console.warn(MODULO,'Documentos en formato de la vista no disponibles; se usa el formato anterior.',e);
+      return '';
+    }
+  }
+  /* Después de dibujar: órdenes con su documento oficial y sellos «Firmado ✓ / Pendiente»
+     con el PDF firmado visible (mismo visor que la vista integral). Solo pantalla. */
+  function marcarFirmadosEnInforme(){
+    const raiz = document.getElementById('aihPreviewDocument');
+    if(!raiz) return;
+    try{
+      const api = window.AurosanaxVistaIntegral;
+      if(api && typeof api.embeberOrdenesOficiales === 'function'){
+        const ordenes = [];
+        (state.datos?.atenciones || []).forEach(d=>arr(d.ordenes).forEach(o=>ordenes.push(o)));
+        api.embeberOrdenesOficiales(raiz, ordenes);
+      }
+    }catch(e){ console.warn(MODULO,'Órdenes oficiales en el informe:',e); }
+    try{
+      if(Array.isArray(firmadosInforme) && typeof window.iasynSellarDocumentos === 'function'){
+        window.iasynSellarDocumentos(raiz, firmadosInforme);
+      }
+    }catch(e){ console.warn(MODULO,'Sellos de firma en el informe:',e); }
+  }
+
   /* ========================================================================
      ATENCIÓN - no se inventa texto cuando no existe contenido clínico
   ======================================================================== */
@@ -1717,9 +1777,11 @@
       renderEstetica(d.estetica),
       renderDiagnosticos(d.diagnosticos),
       renderPlan(d.plan),
-      renderRecetas(d.recetas),
-      renderRecomendaciones(d.recomendaciones),
-      renderCertificados(d.certificados),
+      documentosComoVista(d) || [
+        renderRecetas(d.recetas),
+        renderRecomendaciones(d.recomendaciones),
+        renderCertificados(d.certificados)
+      ].filter(Boolean).join(''),
       renderDocumentos(d.documentos)
     ].filter(Boolean).join('');
 
@@ -2104,6 +2166,22 @@
         .aih-mini{flex-basis:135px}
         .aih-ant-item{flex-basis:165px}
       }
+
+      /* 2.6.0 · Documentos con el mismo formato de la vista integral dentro del informe. */
+      .aih-vista-docs{margin-top:8px}
+      .aih-vista-docs .avi-section{margin:0 0 9px;border-radius:10px;overflow:visible}
+      .aih-vista-docs .avi-section>summary{pointer-events:none;list-style:none}
+      .aih-vista-docs .avi-section>summary::-webkit-details-marker{display:none}
+      .aih-vista-docs .avi-chevron,.aih-vista-docs [data-avi-rx],.aih-vista-docs .avi-orden-acciones{display:none!important}
+      .aih-vista-docs .avi-rx-documento,.aih-vista-docs .avi-rec-page,.aih-vista-docs .avi-cert-page,.aih-vista-docs .aom-paper{
+        width:auto!important;max-width:100%!important;min-height:0!important;height:auto!important;max-height:none!important;box-sizing:border-box;overflow:visible!important}
+      .aih-vista-docs .avi-section-body{max-height:none!important;overflow:visible!important}
+      @media print{
+        .aih-vista-docs .avi-section{box-shadow:none!important}
+        .aih-vista-docs .avi-section>summary{break-after:avoid;page-break-after:avoid}
+        .aih-vista-docs article[data-iasyn-doc]{break-inside:avoid-page;box-shadow:none!important}
+        .aih-vista-docs .iasyn-sello button,.aih-vista-docs .iasyn-visor-firmado{display:none!important}
+      }
     `;
   }
 
@@ -2323,6 +2401,7 @@
     if(!body) return;
     renderValidacion(validacion);
     body.innerHTML = `<style>${cssDocumento()}</style><div class="aih-preview-stage"><div id="aihPreviewDocument">${state.htmlDocumento}</div></div>`;
+    marcarFirmadosEnInforme();   /* 2.6.0 */
 
     requestAnimationFrame(()=>{
       /* En teléfono el ancho manda; en escritorio se conserva 125% inicial. */
@@ -2392,7 +2471,9 @@
         window.iasynPlantillaImpresion({
           ventana:w, cabecera:false, pie:false,
           tituloVentana:'Informe Clínico Histórico',
-          cuerpo:state.htmlDocumento,
+          cuerpo:cuerpoParaImprimir(),
+          /* 2.6.0: mismos estilos de la vista integral, de las órdenes y de los sellos, e íconos. */
+          estilosIds:['auroVistaIntegralCSS','iasynOrdenMedicaCSS','iasynSellosCSS'], iconos:true,
           css:cssDocumento() + '.ip-hoja{width:auto!important;max-width:none!important;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}body{font-size:inherit}'
         });
         return;
@@ -2401,6 +2482,22 @@
     w.document.open();
     w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Informe Clínico Histórico</title><style>${cssDocumento()}</style></head><body>${state.htmlDocumento}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));<\/script></body></html>`);
     w.document.close();
+  }
+
+  /* 2.6.0 · Lo que se imprime es lo que se ve (documentos con su sello «Firmado ✓» o
+     «Pendiente de firma»), sin botones ni visores de pantalla. */
+  function cuerpoParaImprimir(){
+    try{
+      const vivo = document.getElementById('aihPreviewDocument');
+      if(!vivo || !vivo.querySelector('.aih-doc')) return state.htmlDocumento;
+      const copia = vivo.cloneNode(true);
+      copia.querySelectorAll('button,script,.iasyn-visor-firmado,.no-print').forEach(x=>x.remove());
+      copia.querySelectorAll('.iasyn-con-firmado').forEach(x=>x.classList.remove('iasyn-con-firmado'));
+      copia.querySelectorAll('details').forEach(x=>x.setAttribute('open',''));
+      const doc = copia.querySelector('.aih-doc');
+      if(doc){ doc.style.transform=''; doc.style.zoom=''; doc.style.margin=''; }
+      return copia.innerHTML;
+    }catch(_e){ return state.htmlDocumento; }
   }
 
   /* ========================================================================
@@ -2454,6 +2551,7 @@
     }
 
     loteInforme = null;   /* IASYN 2.4.0: el pedido único solo sirve para esta generación */
+    configuracionInforme = configuracion || null;   /* 2.6.0 */
     const historia = historiaConAntecedentes(historias || []);
     const relacion = construirRelacion(idPaciente,historias,atenciones);
     const globales = asociarColecciones(detalleAtenciones,globalesBase,relacion);
@@ -2492,12 +2590,30 @@
 
     const token = ++state.token;
     state.cargando = true;
+    /* 2.6.0 · Memoria corta: si el informe de ESTE paciente se armó hace menos de
+       90 s, se muestra al instante. «Actualizar información» siempre lee de nuevo. */
+    const forzar = state.forzarFresco === true;
+    state.forzarFresco = false;
+    const memo = state.memoInforme;
+    const usarMemo = !forzar && memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 90000;
     reiniciarEstadoGeneracion(idPaciente);
-    mostrarCargando();
+    mostrarCargando(usarMemo ? 'Abriendo el informe…' : undefined);
 
     try{
-      const modelo = await construirModelo(idPaciente,token);
+      let modelo;
+      if(usarMemo){
+        modelo = memo.modelo;
+        firmadosInforme = memo.firmados;
+        configuracionInforme = memo.configuracion;
+        state.fuentes = Object.assign({},memo.fuentes || {});
+        state.advertencias = (memo.advertencias || []).slice();
+      }else{
+        modelo = await construirModelo(idPaciente,token);
+      }
       if(token !== state.token) return;
+      if(!usarMemo){
+        state.memoInforme = {idPaciente, t:Date.now(), modelo, firmados:firmadosInforme, configuracion:configuracionInforme, fuentes:Object.assign({},state.fuentes || {}), advertencias:(state.advertencias || []).slice()};
+      }
 
       state.datos = modelo;
       state.htmlDocumento = construirDocumento(modelo);
@@ -2541,6 +2657,7 @@
 
   async function actualizar(){
     if(state.cargando) return;
+    state.forzarFresco = true;   /* 2.6.0: nunca usa la memoria corta */
     return abrir();
   }
 

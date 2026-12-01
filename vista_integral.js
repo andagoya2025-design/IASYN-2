@@ -2233,8 +2233,11 @@
 
   function recetasHTML(idAtencion,opciones){
     opciones = opciones || {};
-    const recetas = recetasPorAtencion(idAtencion);
+    /* 2.6.0: el informe histórico pasa sus propias recetas (opciones.recetas) y no
+       usa el panel abierto (opciones.sinPanel). Sin opciones, todo igual que antes. */
+    const recetas = Array.isArray(opciones.recetas) ? opciones.recetas : recetasPorAtencion(idAtencion);
     if(!recetas.length) return '';
+    const atencionRx = opciones.atencion || atencionPorId(idAtencion);
 
     /*
       La receta dentro de Vista Integral representa el documento farmacológico.
@@ -2245,7 +2248,7 @@
       No se borra ni modifica ningún dato.
     */
     const indicacionesPlan = new Set(
-      capturarPanel('hc_plan')
+      (opciones.sinPanel ? [] : capturarPanel('hc_plan'))
         .filter(p=>norm(p.etiqueta).includes('indicacion'))
         .map(p=>norm(limpiarTextoClinico(p.valor)))
         .filter(Boolean)
@@ -2261,7 +2264,7 @@
 
       const pacienteRx=r.paciente&&typeof r.paciente==='object'?r.paciente:{};
       const medicoRx=r.medico&&typeof r.medico==='object'?r.medico:{};
-      const nombrePaciente=texto(r.nombre_paciente||pacienteRx.nombre||atencionPorId(idAtencion)?.nombre_paciente);
+      const nombrePaciente=texto(r.nombre_paciente||pacienteRx.nombre||atencionRx?.nombre_paciente);
       const nombreMedico=texto(r.nombre_medico||medicoRx.nombre);
       const cedula=texto(r.numero_documento||pacienteRx.numero_documento||r.cedula);
       const fechaRx=fechaVisual(r.fecha_receta||r.fecha);
@@ -2275,7 +2278,7 @@
         '<div class="avi-rx-identificacion">'+
           (nombrePaciente?'<div><b>Paciente:</b> '+esc(nombrePaciente)+'</div>':'')+
           (cedula?'<div><b>Identificación:</b> '+esc(cedula)+'</div>':'')+
-          '<div><b>Consulta:</b> '+esc(atencionPorId(idAtencion)?.numero_consulta||r.numero_consulta||'—')+'</div>'+
+          '<div><b>Consulta:</b> '+esc(atencionRx?.numero_consulta||r.numero_consulta||'—')+'</div>'+
           '<div><b>ID receta:</b> '+esc(r.id_receta||r.id||'—')+'</div>'+
         '</div>'+
         '<div class="avi-rx-head">'+
@@ -2797,7 +2800,7 @@
   }
 
   function instalarEstilos(){
-    const CSS_VERSION = '1.24.7';
+    const CSS_VERSION = '1.24.8';   /* 2.6.0: botón Cerrar élite y robot oculto con la vista abierta */
     const existente = document.getElementById('auroVistaIntegralCSS');
 
     /*
@@ -4075,6 +4078,37 @@
           padding-top:80px;
         }
       }
+
+      /* ===== 2.6.0 · BOTÓN «CERRAR» ÉLITE (solo presentación) ===== */
+      .avi-overlay .avi-close{
+        display:inline-flex;align-items:center;gap:9px;position:relative;z-index:5;
+        min-height:44px;padding:5px 17px 5px 5px;border-radius:999px;
+        border:1.5px solid var(--iasyn-c1,#7a174f);background:#fff;color:var(--iasyn-c1,#7a174f);
+        font-size:13.5px;font-weight:800;letter-spacing:.01em;line-height:1;
+        box-shadow:0 6px 18px rgba(15,23,42,.13);
+      }
+      .avi-overlay .avi-close i{
+        display:inline-grid;place-items:center;width:33px;height:33px;border-radius:50%;
+        background:var(--iasyn-c1,#7a174f);color:#fff;font-size:14px;transition:transform .2s ease;
+      }
+      .avi-overlay .avi-close:hover{background:var(--iasyn-c1,#7a174f);color:#fff;transform:translateY(-1px);box-shadow:0 10px 24px rgba(15,23,42,.2)}
+      .avi-overlay .avi-close:hover i{background:#fff;color:var(--iasyn-c1,#7a174f);transform:rotate(90deg)}
+      .avi-overlay .avi-close:focus-visible{outline:3px solid rgba(122,23,79,.35);outline-offset:2px}
+      .avi-overlay .avi-toolbar .avi-btn{
+        border-radius:999px;border:1.5px solid #e4d6df;background:#fff;color:var(--iasyn-c1,#6c1d52);
+        min-height:38px;padding:7px 15px;font-weight:800;box-shadow:0 2px 8px rgba(15,23,42,.05);
+      }
+      .avi-overlay .avi-toolbar .avi-btn:hover{border-color:var(--iasyn-c1,#7a174f);background:#fdf6fa}
+      @media(max-width:760px){
+        .avi-overlay .avi-close{min-height:46px;min-width:46px;padding:5px;justify-content:center}
+        .avi-overlay .avi-close i{width:36px;height:36px;font-size:15px}
+        .avi-overlay .avi-toolbar .avi-btn{min-height:40px;padding:7px 12px}
+      }
+      /* El robot asistente (guía) no tapa la vista integral ni el informe mientras están abiertos. */
+      body:has(#auroVistaIntegralOverlay) .iasyn-guia-launcher,
+      body:has(#auroVistaIntegralOverlay) .iasyn-guia-card,
+      body:has(#auroInformeHistoricoOverlay[style*="flex"]) .iasyn-guia-launcher,
+      body:has(#auroInformeHistoricoOverlay[style*="flex"]) .iasyn-guia-card{display:none!important}
     `;
     document.head.appendChild(s);
   }
@@ -4262,6 +4296,12 @@
     const pacienteBox = overlay.querySelector('[data-avi-paciente]');
     if(pacienteBox) pacienteBox.textContent = nombreCabecera;
 
+    /* 2.6.0: médico y especialidad para la firma del resumen oficial impreso. */
+    try{
+      if(overlay.getAttribute('data-avi-medico') !== medicoCabecera) overlay.setAttribute('data-avi-medico',medicoCabecera);
+      if(overlay.getAttribute('data-avi-especialidad') !== especialidadCabecera) overlay.setAttribute('data-avi-especialidad',especialidadCabecera);
+    }catch(_e){}
+
     const subcontextoBox = overlay.querySelector('[data-avi-subcontexto]');
     if(subcontextoBox){
       subcontextoBox.textContent = [
@@ -4321,7 +4361,9 @@
     }
 
     cerrar();
-    iniciarLoteVista(id);   /* IASYN 2.4.0: todas las lecturas en 1 pedido, en paralelo con la apertura */
+    /* 2.6.0: si el pedido ya empezó al pasar el mouse por «Vista integral» (hace menos
+       de 20 s), se aprovecha; si no, se pide como siempre. */
+    if(!(loteVista && loteVista.id === id && Date.now()-loteVista.creado < 20000)) iniciarLoteVista(id);   /* IASYN 2.4.0: todas las lecturas en 1 pedido, en paralelo con la apertura */
 
     const o = document.createElement('div');
     o.id = 'auroVistaIntegralOverlay';
@@ -4434,12 +4476,106 @@
     }
   }
 
+  /* 2.6.0 · DOCUMENTOS DE UNA ATENCIÓN SIN ABRIR LA VISTA (para el informe histórico).
+     Usa los MISMOS dibujos de la vista integral (receta, orden, recomendación,
+     certificado) con los datos que se le pasan. Solo lectura: no cambia la atención
+     activa, no lee el panel abierto y no guarda nada. */
+  function documentosAtencionHTML(datos){
+    datos = datos || {};
+    const atencion = datos.atencion || {};
+    const id = texto(atencion.id_atencion);
+    if(!id) return '';
+    try{ instalarEstilos(); }catch(_e){}
+    const partes = [];
+    try{
+      const rx = recetasHTML(id,{recetas:Array.isArray(datos.recetas)?datos.recetas:[],sinPanel:true,atencion});
+      if(rx) partes.push(seccion('Receta médica','bi-prescription2',rx,true));
+    }catch(e){ console.warn(MODULO,'Informe: receta en formato de la vista no disponible.',e); }
+    try{
+      const ord = ordenesFormalesHTML(Array.isArray(datos.ordenes)?datos.ordenes:[],atencion,id);
+      if(ord) partes.push(seccion('Órdenes médicas','bi-clipboard2-pulse',ord,true));
+    }catch(e){ console.warn(MODULO,'Informe: órdenes en formato de la vista no disponibles.',e); }
+    try{
+      const vistos = new Set();
+      const recs = (Array.isArray(datos.recomendaciones)?datos.recomendaciones:[]).filter(function(r){
+        const clave = texto(r?.id_recomendacion);
+        if(!clave || texto(r?.id_atencion) !== id || vistos.has(clave)) return false;
+        if(['anulado','anulada','eliminado','eliminada','inactivo','inactiva'].includes(norm(r.estado || 'Activo'))) return false;
+        vistos.add(clave); return true;
+      }).sort(function(a,b){
+        return texto(a.creado_en || a.fecha_atencion || '').localeCompare(texto(b.creado_en || b.fecha_atencion || ''));
+      });
+      const html = recs.map(function(r){ return recomendacionRegistroHTML(r,atencion,datos.configuracion); }).filter(Boolean).join('');
+      if(html) partes.push(seccion('Recomendaciones','bi-heart-pulse',html,true));
+    }catch(e){ console.warn(MODULO,'Informe: recomendaciones en formato de la vista no disponibles.',e); }
+    try{
+      const certs = (Array.isArray(datos.certificados)?datos.certificados:[]).filter(function(r){
+        return texto(r?.id_atencion) === id && texto(r?.id_certificado);
+      });
+      const html = certificadosRegistrosHTML(certs);
+      if(html) partes.push(seccion('Certificados emitidos','bi-file-earmark-medical',html,true));
+    }catch(e){ console.warn(MODULO,'Informe: certificados en formato de la vista no disponibles.',e); }
+    return partes.join('');
+  }
+  /* Cambia la tarjeta de cada orden por el documento oficial del módulo de Órdenes
+     (igual que en la vista integral). Si no se puede, queda la tarjeta. */
+  function embeberOrdenesOficiales(raiz, registros){
+    const api = window.IASYN_ORDENES_MEDICAS;
+    if(!raiz || !api || typeof api.construirDocumento !== 'function') return;
+    (Array.isArray(registros)?registros:[]).forEach(function(reg){
+      const destino = Array.from(raiz.querySelectorAll('[data-avi-orden-documento]')).find(function(e){
+        return e.getAttribute('data-avi-orden-documento') === texto(reg.id_orden) &&
+          (!e.closest('[data-iasyn-atencion]') || e.closest('[data-iasyn-atencion]').getAttribute('data-iasyn-atencion') === texto(reg.id_atencion));
+      });
+      if(!destino || destino.classList.contains('avi-orden-oficial-embebida')) return;
+      try{
+        const detalle = parseJSON(reg.detalle_json,{}) || {};
+        const documento = api.construirDocumento(Object.assign({},reg,{detalle_json:detalle}));
+        if(typeof documento === 'string' && documento.includes('aom-paper')){
+          destino.innerHTML = documento;
+          destino.classList.add('avi-orden-oficial-embebida');
+        }
+      }catch(error){ console.warn(MODULO,'Informe: se conserva la tarjeta de la orden.',error); }
+    });
+  }
+
+  /* 2.6.0 · PRECARGA: al apoyar el mouse (o el dedo) sobre «Vista integral», la
+     lectura de esa atención empieza ya; al hacer clic, los datos llegan antes.
+     Solo lectura; espera 250 ms para no pedir nada si el mouse solo pasa. */
+  (function instalarPrecargaVista(){
+    let temporizador = null;
+    function boton(e){
+      const t = e && e.target;
+      return t && t.closest ? t.closest('[data-atencion-integral-id]') : null;
+    }
+    function precargar(id){
+      id = texto(id);
+      if(!id || (loteVista && loteVista.id === id && Date.now()-loteVista.creado < 20000)) return;
+      if(document.getElementById('auroVistaIntegralOverlay')) return;
+      try{ iniciarLoteVista(id); }catch(_e){}
+    }
+    document.addEventListener('mouseover',function(e){
+      const b = boton(e);
+      if(!b) return;
+      clearTimeout(temporizador);
+      temporizador = setTimeout(function(){ precargar(b.getAttribute('data-atencion-integral-id')); },250);
+    },{passive:true});
+    document.addEventListener('mouseout',function(e){ if(boton(e)) clearTimeout(temporizador); },{passive:true});
+    document.addEventListener('touchstart',function(e){
+      const b = boton(e);
+      if(b) precargar(b.getAttribute('data-atencion-integral-id'));
+    },{passive:true});
+  })();
+
   window.AurosanaxVistaIntegral = {
     version:'IASYN-2-EIC-1.0-adaptacion',
     abrir,
     cerrar,
     abrirReceta,
-    cerrarReceta
+    cerrarReceta,
+    documentosAtencionHTML,
+    embeberOrdenesOficiales,
+    instalarEstilos
   };
 
   console.info(MODULO+' cargado.');
