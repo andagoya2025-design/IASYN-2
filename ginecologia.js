@@ -424,8 +424,8 @@
     $('ginBtnGuardar')?.addEventListener('click',guardar);
     $('ginBtnGuardarInferior')?.addEventListener('click',guardar);
 
-    const recargarRegistro = () => {
-      if (confirm('¿Desea restablecer la información guardada de esta consulta? Se perderán los cambios no guardados en Ginecología.')) {
+    const recargarRegistro = async () => {
+      if (await (window.iasynSiNo||window.confirm)('¿Desea restablecer la información guardada de esta consulta? Se perderán los cambios no guardados en Ginecología.')) {
         cargar(true);
       }
     };

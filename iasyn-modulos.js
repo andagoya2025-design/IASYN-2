@@ -8,6 +8,9 @@
  *  - Médicos: resumen del equipo + botones a configuracion.html#medicos.
  *  - Configuración: accesos directos + Respaldo (solo administrador).
  *  - Estética y Bioimpedancia: guardan de verdad y muestran su historial.
+ * 2.4.0 (segunda tanda): Respaldo con «Activar / Apagar» y estado; Excel con
+ * descarga directa; fotos antes/después opcionales en Procedimientos; vista
+ * integral con «Imprimir con membrete» y documentos firmados en 1 solo pedido.
  * Usa las rutas que ya existen en el servidor. No toca firma_electronica.js,
  * QR, paginación ni el certificado PDF. Para desactivar: quitar su <script>.
  * ============================================================ */
@@ -107,12 +110,14 @@
         campo('ipDosis', 'Dosis / cantidad', 'text', 'placeholder="Ej. 20 U · 1 ml"') +
         campo('ipCuidados', 'Cuidados posteriores', 'area', '', 'col-md-6') +
         campo('ipObs', 'Observaciones', 'area', '', 'col-md-6') +
+        fotoCampo('ipFotoAntes', 'Foto antes (opcional)') + fotoCampo('ipFotoDespues', 'Foto después (opcional)') +
       '</div>' +
       '<datalist id="ipTipos"><option>Toxina botulínica</option><option>Ácido hialurónico</option><option>PRP (plasma rico en plaquetas)</option><option>Láser CO₂</option><option>HIFU</option><option>Escleroterapia</option><option>Bioestimulador</option><option>Mesoterapia</option><option>Peeling químico</option><option>Colocación de DIU</option><option>Colposcopía</option><option>Biopsia</option></datalist>' +
       '<div class="d-flex gap-2 flex-wrap mt-3"><button type="button" class="btn-auro" id="ipGuardar"><i class="bi bi-save me-1"></i> Guardar procedimiento</button>' +
       '<button type="button" class="btn-soft" id="ipConsent"><i class="bi bi-pen me-1"></i> Generar consentimiento</button></div>' +
       '<h6 class="fw-bold mt-4 mb-2">Historial de procedimientos del paciente</h6><div id="ipLista" class="iasyn-lista"></div>';
     d.getElementById('ipFecha').value = hoy();
+    prepararFoto('ipFotoAntes'); prepararFoto('ipFotoDespues');
     d.getElementById('ipGuardar').onclick = guardarProcedimiento;
     d.getElementById('ipConsent').onclick = function () {
       w.__iasynConsentPara = { tipo: val('ipTipo'), zona: val('ipZona') };
@@ -120,19 +125,66 @@
     };
     cargarProcedimientos();
   }
+  /* 2.4.0 · Fotos antes/después: opcionales. Se achican en el navegador (máx. 1600 px,
+     JPEG) y el servidor (SCRIB 24) las guarda en Drive; en la hoja queda el enlace. */
+  var fotos = {};
+  function fotoCampo(id, etiqueta) {
+    return '<div class="col-md-6"><label class="form-label fw-bold" for="' + id + '">' + etiqueta + '</label>' +
+      '<input id="' + id + '" type="file" accept="image/*" capture="environment" class="form-control">' +
+      '<div class="d-flex align-items-center gap-2 mt-2"><img id="' + id + 'Vista" alt="" style="display:none;max-height:90px;max-width:140px;border-radius:10px;object-fit:cover;border:1px solid #e2e8f0">' +
+      '<button type="button" class="btn btn-sm btn-link" id="' + id + 'Quitar" style="display:none">Quitar foto</button></div></div>';
+  }
+  function achicarFoto(archivo) {
+    return new Promise(function (resolver, rechazar) {
+      if (!archivo || !/^image\//.test(archivo.type || '')) { rechazar(new Error('El archivo elegido no es una imagen.')); return; }
+      var lector = new FileReader();
+      lector.onerror = function () { rechazar(new Error('No se pudo leer la foto.')); };
+      lector.onload = function () {
+        var img = new Image();
+        img.onerror = function () { rechazar(new Error('No se pudo abrir la foto.')); };
+        img.onload = function () {
+          var max = 1600, w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+          var esc2 = Math.min(1, max / Math.max(w0, h0));
+          var lz = d.createElement('canvas'); lz.width = Math.round(w0 * esc2); lz.height = Math.round(h0 * esc2);
+          lz.getContext('2d').drawImage(img, 0, 0, lz.width, lz.height);
+          resolver(lz.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = lector.result;
+      };
+      lector.readAsDataURL(archivo);
+    });
+  }
+  function prepararFoto(id) {
+    var inp = d.getElementById(id), vista = d.getElementById(id + 'Vista'), quitar = d.getElementById(id + 'Quitar');
+    if (!inp) return;
+    function limpiarFoto() { delete fotos[id]; inp.value = ''; vista.style.display = 'none'; vista.removeAttribute('src'); quitar.style.display = 'none'; }
+    inp.addEventListener('change', async function () {
+      var f = inp.files && inp.files[0];
+      if (!f) { limpiarFoto(); return; }
+      try { fotos[id] = await achicarFoto(f); vista.src = fotos[id]; vista.style.display = ''; quitar.style.display = ''; }
+      catch (e) { limpiarFoto(); aviso(e.message, 'aviso'); }
+    });
+    quitar.onclick = limpiarFoto;
+    inp.__iasynLimpiarFoto = limpiarFoto;
+  }
+  function limpiarFotos() { ['ipFotoAntes', 'ipFotoDespues'].forEach(function (id) { var el = d.getElementById(id); if (el && el.__iasynLimpiarFoto) el.__iasynLimpiarFoto(); }); }
   async function guardarProcedimiento(ev) {
     var c = exigirPaciente(); if (!c) return;
     if (!val('ipTipo')) { aviso('Escriba el tipo de procedimiento.', 'aviso'); return; }
     var btn = ev && ev.currentTarget; deshabilitar(btn, true);
     try {
-      await post('guardarProcedimiento', {
+      var datosProc = {
         id_paciente: c.id_paciente, id_historia: c.id_historia, id_medico: c.id_medico, id_atencion: c.id_atencion,
         fecha_procedimiento: val('ipFecha') || hoy(), tipo_procedimiento: val('ipTipo'), nombre_procedimiento: val('ipTipo'),
         zona_anatomica: val('ipZona'), insumos_utilizados: val('ipProducto'), lote_insumo: val('ipLote'),
         dosis_cantidad: val('ipDosis'), cuidados_post: val('ipCuidados'), observaciones: val('ipObs'), estado: 'Realizado'
-      });
+      };
+      if (fotos.ipFotoAntes) datosProc.foto_antes_base64 = fotos.ipFotoAntes;
+      if (fotos.ipFotoDespues) datosProc.foto_despues_base64 = fotos.ipFotoDespues;
+      await post('guardarProcedimiento', datosProc);
       notificar('Procedimiento guardado.', 'ok');
       limpiar(['ipZona', 'ipProducto', 'ipLote', 'ipDosis', 'ipCuidados', 'ipObs']);
+      limpiarFotos();
       cargarProcedimientos();
     } catch (e) { aviso(e.message, 'error'); }
     finally { deshabilitar(btn, false); }
@@ -148,9 +200,15 @@
       caja.innerHTML = lista.length ? lista.map(function (p) {
         return '<div class="iasyn-fila"><div class="iasyn-fila-texto"><b>' + esc(p.nombre_procedimiento || p.tipo_procedimiento) + '</b>' +
           '<small>' + esc(fechaCorta(p.fecha_procedimiento)) + (p.zona_anatomica ? ' · ' + esc(p.zona_anatomica) : '') + (p.dosis_cantidad ? ' · ' + esc(p.dosis_cantidad) : '') + (p.lote_insumo ? ' · Lote ' + esc(p.lote_insumo) : '') + '</small></div>' +
+          enlaceFoto(p.foto_antes_url, 'Foto antes') + enlaceFoto(p.foto_despues_url, 'Foto después') +
           '<span class="iasyn-etiqueta ' + (p.id_consentimiento ? 'ok' : 'pend') + '">' + (p.id_consentimiento ? 'Con consentimiento' : 'Sin consentimiento') + '</span></div>';
       }).join('') : '<div class="iasyn-vacio">Este paciente aún no tiene procedimientos registrados.</div>';
     } catch (e) { caja.innerHTML = '<div class="iasyn-vacio">No se pudo cargar el historial. Revise su conexión.</div>'; }
+  }
+
+  function enlaceFoto(url, texto) {
+    url = txt(url);
+    return /^https:\/\//.test(url) ? '<a class="btn-soft btn-sm" target="_blank" rel="noopener" href="' + esc(url) + '"><i class="bi bi-image me-1"></i>' + esc(texto) + '</a>' : '';
   }
 
   /* ======================= CONSENTIMIENTOS ======================= */
@@ -417,6 +475,9 @@
     '<div class="cardx p-4 mt-3"><h5 class="fw-bold"><i class="bi bi-cloud-arrow-down me-1"></i> Respaldo</h5>' +
     (esAdmin()
       ? '<p class="text-muted mb-2">Cada día se guarda una copia automática en la carpeta «Respaldos IASYN» de su Google Drive (se conservan las últimas 30).</p>' +
+        '<div id="irEstado" class="iasyn-fila mb-2"><div class="iasyn-fila-texto"><b>Respaldo automático</b><small>Consultando estado…</small></div></div>' +
+        '<div class="d-flex gap-2 flex-wrap mb-2"><button type="button" class="btn-auro" id="irActivar"><i class="bi bi-shield-check me-1"></i> Activar respaldo automático</button>' +
+        '<button type="button" class="btn-soft" id="irApagar"><i class="bi bi-pause-circle me-1"></i> Apagar respaldo</button></div>' +
         '<div class="d-flex gap-2 flex-wrap"><button type="button" class="btn-auro" id="irExcel"><i class="bi bi-file-earmark-excel me-1"></i> Descargar respaldo en Excel</button>' +
         '<button type="button" class="btn-soft" id="irAhora"><i class="bi bi-arrow-repeat me-1"></i> Hacer respaldo ahora</button>' +
         '<button type="button" class="btn-soft" id="irVer"><i class="bi bi-list-ul me-1"></i> Ver respaldos</button></div><div id="irLista" class="iasyn-lista mt-3"></div>'
@@ -429,17 +490,63 @@
     if (!esAdmin()) return;
     d.getElementById('irExcel').onclick = async function (e) {
       var b = e.currentTarget; deshabilitar(b, true, 'Preparando…');
-      try { var r = await post('iasynRespaldoExcel', {}); notificar('Respaldo listo.', 'ok'); w.open(r.descarga || r.url, '_blank', 'noopener'); }
+      try {
+        var r = await post('iasynRespaldoExcel', {});
+        /* 2.4.0: con SCRIB 24 el archivo llega directo (la ventana nueva tras esperar
+           la podía bloquear el navegador). Con SCRIB 23 se abre el enlace como antes. */
+        if (r.base64) { bajarBase64(r); notificar('Respaldo en Excel descargado.', 'ok'); }
+        else {
+          var v = w.open(r.descarga || r.url, '_blank', 'noopener');
+          if (v) notificar('Respaldo listo.', 'ok');
+          else aviso('El Excel está listo en su Drive, carpeta «Respaldos IASYN». Permita ventanas emergentes para abrirlo directo.', 'aviso');
+        }
+        estadoRespaldo();
+      }
       catch (err) { aviso(err.message, 'error'); } finally { deshabilitar(b, false); }
     };
     d.getElementById('irAhora').onclick = async function (e) {
       var b = e.currentTarget; deshabilitar(b, true, 'Copiando…');
-      try { await post('iasynRespaldoAhora', {}); notificar('Respaldo creado.', 'ok'); verRespaldos(); }
+      try { await post('iasynRespaldoAhora', {}); notificar('Respaldo creado.', 'ok'); verRespaldos(); estadoRespaldo(); }
       catch (err) { aviso(err.message, 'error'); } finally { deshabilitar(b, false); }
     };
     d.getElementById('irVer').onclick = verRespaldos;
+    d.getElementById('irActivar').onclick = async function (e) {
+      var b = e.currentTarget; deshabilitar(b, true, 'Activando…');
+      try { var r = await post('iasynActivarRespaldo', {}); pintarEstadoRespaldo(r); notificar(r.activo ? 'Respaldo automático activado.' : r.message, r.activo ? 'ok' : 'aviso'); }
+      catch (err) { aviso(/acción|accion|reconoc/i.test(err.message) ? 'Falta pegar el SCRIB 24 en el script para usar este botón.' : err.message, 'error'); }
+      finally { deshabilitar(b, false); }
+    };
+    d.getElementById('irApagar').onclick = async function (e) {
+      var ok = await w.iasynSiNo('¿Apagar el respaldo automático?\n\nLos respaldos ya hechos se conservan en su Drive.', { si: 'Apagar', no: 'Dejar encendido', tipo: 'aviso' });
+      if (!ok) return;
+      var b = e.currentTarget; deshabilitar(b, true, 'Apagando…');
+      try { var r = await post('iasynApagarRespaldo', {}); pintarEstadoRespaldo(r); notificar('Respaldo automático apagado.', 'aviso'); }
+      catch (err) { aviso(err.message, 'error'); } finally { deshabilitar(b, false); }
+    };
+    estadoRespaldo();
     d.getElementById('ipcGuardar').onclick = guardarPlantilla;
     listarPlantillas();
+  }
+  function pintarEstadoRespaldo(r) {
+    var caja = d.getElementById('irEstado'); if (!caja || !r) return;
+    var activo = !!r.activo;
+    var partes = [activo ? 'Encendido · todos los días a las ' + (r.hora || '2 a. m.') : 'Apagado'];
+    partes.push(r.ultimo_respaldo ? 'Último respaldo: ' + r.ultimo_respaldo : 'Aún no hay respaldo automático');
+    if (r.ultimo_excel) partes.push('Último Excel: ' + r.ultimo_excel);
+    caja.innerHTML = '<div class="iasyn-fila-texto"><b>Respaldo automático</b><small>' + esc(partes.join(' · ')) + '</small></div>' +
+      '<span class="iasyn-etiqueta ' + (activo ? 'ok' : 'pend') + '">' + (activo ? 'Activo' : 'Apagado') + '</span>' +
+      (r.carpeta_url ? '<a class="btn-soft btn-sm" target="_blank" rel="noopener" href="' + esc(r.carpeta_url) + '">Abrir carpeta</a>' : '');
+    var bA = d.getElementById('irActivar'), bP = d.getElementById('irApagar');
+    if (bA) bA.style.display = activo ? 'none' : '';
+    if (bP) bP.style.display = activo ? '' : 'none';
+  }
+  async function estadoRespaldo() {
+    var caja = d.getElementById('irEstado'); if (!caja) return;
+    try { pintarEstadoRespaldo(await post('iasynEstadoRespaldo', {})); }
+    catch (e) {
+      caja.innerHTML = '<div class="iasyn-fila-texto"><b>Respaldo automático</b><small>' +
+        esc(/acción|accion|reconoc/i.test(e.message) ? 'Para ver el estado falta pegar el SCRIB 24 en el script.' : 'No se pudo consultar: ' + e.message) + '</small></div>';
+    }
   }
   async function verRespaldos() {
     var caja = d.getElementById('irLista'); if (!caja) return;
@@ -604,9 +711,21 @@
     barra.style.cssText = 'position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eef2f7;padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px';
     barra.innerHTML = '<i class="bi bi-patch-check-fill" style="color:var(--iasyn-c1)"></i> <b>Documentos firmados</b> <span class="text-muted" data-r>buscando…</span>';
     overlay.insertBefore(barra, overlay.firstChild);
+    /* 2.4.0 · Imprimir con membrete (logo, nombre, colores y datos de la clínica). */
+    var imp = d.createElement('button'); imp.type = 'button'; imp.className = 'btn-auro btn-sm'; imp.style.marginLeft = 'auto';
+    imp.innerHTML = '<i class="bi bi-printer me-1"></i> Imprimir con membrete';
+    imp.onclick = function () { imprimirMembrete(overlay, barra.__firmados || []); };
+    barra.appendChild(imp);
     try {
-      var r = await post('iasynDetalleAtencion', { id_atencion: idAt });
+      /* 2.4.0 · Si la vista integral ya pidió todo en 1 solo pedido, se reutiliza. */
+      var r = null;
+      try {
+        var lote = w.__iasynVistaLote;
+        if (lote && lote.id === idAt && lote.promesa) { var mapa = await lote.promesa; r = mapa ? mapa.get(w.iasynClaveLote('iasynDetalleAtencion', { id_atencion: idAt })) : null; }
+      } catch (_eL) { r = null; }
+      if (!r || r.success === false) r = await post('iasynDetalleAtencion', { id_atencion: idAt });
       var lista = (r.firmados || []).filter(function (x) { return txt(x.drive_file_id); });
+      barra.__firmados = lista;
       var info = barra.querySelector('[data-r]');
       if (!lista.length) { info.textContent = 'ninguno en esta atención'; return; }
       info.textContent = lista.length + ' en esta atención';
@@ -624,6 +743,65 @@
       }
     } catch (e) { barra.querySelector('[data-r]').textContent = 'no se pudo consultar (' + e.message + ')'; }
   }
+  /* 2.4.0 · Hoja membretada: se imprime lo que muestra la vista integral (todas las
+     secciones abiertas), con el membrete de la clínica arriba y, al final, la lista de
+     documentos firmados de la atención. No cambia ningún dato ni el PDF firmado. */
+  function fechaHoraQuito() {
+    try {
+      return new Intl.DateTimeFormat('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+    } catch (_e) { return new Date().toLocaleString(); }
+  }
+  function imprimirMembrete(overlay, firmados) {
+    var raiz = d.getElementById('auroVistaIntegralOverlay') || overlay;
+    var cuerpo = raiz && raiz.querySelector('.avi-body');
+    if (!cuerpo) { aviso('Espere a que cargue la vista integral.', 'aviso'); return; }
+    var v = w.open('', '_blank');
+    if (!v) { aviso('Permita las ventanas emergentes para imprimir.', 'aviso'); return; }
+    var cfg = centro();
+    var cs = getComputedStyle(d.documentElement);
+    var c1 = txt(cs.getPropertyValue('--iasyn-c1')) || '#8b1e5a';
+    var c2 = txt(cs.getPropertyValue('--iasyn-c2')) || '#c23b83';
+    var copia = cuerpo.cloneNode(true);
+    copia.querySelectorAll('details').forEach(function (x) { x.open = true; x.setAttribute('open', ''); });
+    copia.querySelectorAll('button,.avi-orden-acciones,.no-print,script').forEach(function (x) { x.remove(); });
+    var estilos = Array.prototype.map.call(d.querySelectorAll('#auroVistaIntegralCSS'), function (x) { return x.textContent; }).join('\n');
+    var iconos = d.querySelector('link[href*="bootstrap-icons"]');
+    var cab = raiz.querySelector('.avi-head-copy');
+    var titulo = cab ? txt((cab.querySelector('[data-avi-paciente]') || {}).textContent) : '';
+    var sub = cab ? txt((cab.querySelector('[data-avi-subcontexto]') || {}).textContent) : '';
+    var num = cab ? txt((cab.querySelector('[data-avi-numero-consulta]') || {}).textContent) : '';
+    var datos = [cfg.direccion_clinica || cfg.direccion, cfg.ciudad_clinica || cfg.ciudad, cfg.telefono_clinica || cfg.telefono, cfg.email_clinica || cfg.correo_clinica || cfg.email].map(txt).filter(Boolean);
+    var ruc = txt(cfg.ruc_clinica || cfg.ruc);
+    var listaFirmados = (firmados || []).map(function (x) {
+      return '<tr><td>' + esc(txt(x.tipo_documento || 'Documento').replace(/_/g, ' ')) + '</td><td>' + esc(txt(x.nombre_archivo)) + '</td><td>' + esc(txt(x.fecha_firma || x.firmado_en || x.actualizado_en || x.creado_en).slice(0, 16)) + '</td><td>Firmado electrónicamente</td></tr>';
+    }).join('');
+    v.document.open();
+    v.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>' + esc('Atención ' + num + ' · ' + titulo) + '</title>' +
+      (iconos ? '<link rel="stylesheet" href="' + esc(iconos.href) + '">' : '') +
+      '<style>' + estilos + '</style><style>' +
+      '@page{size:A4;margin:14mm 12mm 16mm}body{font-family:Inter,Arial,sans-serif;color:#1f2937;margin:0;background:#fff}' +
+      '.mb-cab{display:flex;align-items:center;gap:16px;border-bottom:3px solid ' + c1 + ';padding:0 0 10px;margin-bottom:14px}' +
+      '.mb-cab img{max-height:64px;max-width:170px;object-fit:contain}.mb-cab b{font-size:19px;display:block;color:' + c1 + '}.mb-cab small{color:#64748b;display:block;font-size:11.5px;line-height:1.4}' +
+      '.mb-barra{height:5px;background:linear-gradient(90deg,' + c1 + ',' + c2 + ');margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.mb-pac{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;margin-bottom:10px}.mb-pac b{font-size:15px}' +
+      '.avi-body{max-height:none!important;overflow:visible!important;padding:0!important}.avi-section{break-inside:auto;page-break-inside:auto}.avi-section summary{list-style:none}.avi-chevron{display:none}' +
+      '.mb-firmados{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.mb-firmados th,.mb-firmados td{border:1px solid #e2e8f0;padding:5px 7px;text-align:left}.mb-firmados th{background:#f8fafc}' +
+      '.mb-pie{margin-top:18px;border-top:1px solid #e2e8f0;padding-top:6px;font-size:10.5px;color:#94a3b8;text-align:center}' +
+      '.mb-noimp{text-align:center;margin:10px 0}@media print{.mb-noimp{display:none}}</style></head><body>' +
+      '<div class="mb-barra"></div><div class="mb-cab">' + (cfg.logo_url ? '<img src="' + esc(cfg.logo_url) + '" alt="">' : '') +
+      '<div><b>' + esc(cfg.nombre_clinica || w.auroNombreCentro || '') + '</b><small>' + esc(datos.join(' · ')) + '</small>' + (ruc ? '<small>RUC ' + esc(ruc) + '</small>' : '') + '</div></div>' +
+      '<div class="mb-pac"><div><b>' + esc(titulo) + '</b><br>' + esc(sub) + '</div><div style="text-align:right">' + esc(num) + '<br>Impreso: ' + esc(fechaHoraQuito()) + '</div></div>' +
+      '<div class="mb-noimp"><button onclick="print()">Imprimir / Guardar PDF</button></div>' +
+      copia.outerHTML +
+      '<h3 style="font-size:15px;color:' + c1 + ';margin:18px 0 4px">Documentos firmados de esta atención</h3>' +
+      (listaFirmados ? '<table class="mb-firmados"><thead><tr><th>Documento</th><th>Archivo</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>' + listaFirmados + '</tbody></table>'
+        : '<p style="font-size:12.5px;color:#64748b">No hay documentos firmados en esta atención.</p>') +
+      '<div class="mb-pie">' + esc(cfg.nombre_clinica || '') + ' · Con tecnología IASYN ERP</div></body></html>');
+    v.document.close();
+    setTimeout(function () { try { v.focus(); v.print(); } catch (_e) {} }, 700);
+  }
+  w.iasynImprimirVistaMembrete = function () { var o = d.getElementById('auroVistaIntegralOverlay'); var b = o && o.querySelector('.iasyn-firmados-barra'); imprimirMembrete(o, b ? b.__firmados : []); };
+
   try {
     new MutationObserver(function () {
       var o = d.getElementById('auroVistaIntegralOverlay');

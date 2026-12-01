@@ -444,7 +444,7 @@ function imprimirHistoriaClinica(){
     <div class="auro-section-title"><span>CIE-10</span> Diagnósticos</div>
     ${auroInformeBloque('Diagnósticos seleccionados', 'DX', diagnosticos) || '<div class="auro-clinical-text">Sin diagnóstico registrado.</div>'}
 
-    <div class="auro-section-title"><span>Plan</span> Tratamiento y observaciones</div>
+    <div class="auro-section-title"><span>Plan terapéutico</span> Tratamiento y observaciones</div>
     ${auroInformeBloque('Plan terapéutico', 'PT', plan)}
     ${auroInformeBloque('Observaciones', 'OB', observaciones)}
 

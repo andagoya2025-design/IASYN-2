@@ -409,7 +409,7 @@ function auroActualizarFiltroMedicosAgenda(){
 
   const opciones = Array.from(mapa.values()).sort((a,b) => a.nombre.localeCompare(b.nombre, 'es'));
   select.innerHTML = '<option value="">Todos los médicos</option>' + opciones.map(m =>
-    `<option value="${String(m.id || auroNormalizarTextoAgenda(m.nombre)).replace(/"/g,'&quot;')}">${m.nombre}</option>`
+    `<option value="${String(m.id || auroNormalizarTextoAgenda(m.nombre)).replace(/"/g,'&quot;')}">${(window.iasynEsc||String)(m.nombre)}</option>`
   ).join('');
 
   if(Array.from(select.options).some(o => o.value === actual)) select.value = actual;
@@ -666,8 +666,8 @@ function renderAgendaWeb(){
       <tr>
         <td>${formatearFechaVisual(c.fecha_deseada)}</td>
         <td><b>${c.hora_deseada || ''}</b></td>
-        <td><b>${c.nombre || ''}</b><br><small class="text-muted">${c.origen || 'Agenda Web'}</small></td>
-        <td>${c.medico_nombre || auroNombreMedicoAgenda(c) || '<span class="text-muted">Sin asignar</span>'}</td>
+        <td><b>${(window.iasynEsc||String)(c.nombre || '')}</b><br><small class="text-muted">${(window.iasynEsc||String)(c.origen || 'Agenda Web')}</small></td>
+        <td>${(c.medico_nombre || auroNombreMedicoAgenda(c)) ? (window.iasynEsc||String)(c.medico_nombre || auroNombreMedicoAgenda(c)) : '<span class="text-muted">Sin asignar</span>'}</td>
         <td>${c.whatsapp || ''}</td>
         <td><span class="badge-auro">${c.servicio || ''}</span></td>
         <td>${auroBadgeHistoriaAgenda(c)}</td>
@@ -687,8 +687,8 @@ function renderAgendaWeb(){
     mobile.innerHTML = visibleRows.map((c) => `
       <div class="mobile-card">
         <div class="mobile-card-top"><b>${formatearFechaVisual(c.fecha_deseada)} · ${c.hora_deseada || ''}</b>${badgeEstadoAgenda(c.estado)}</div>
-        <div class="line"><span>Paciente</span><span>${c.nombre || ''}</span></div>
-        <div class="line"><span>Médico</span><span>${c.medico_nombre || auroNombreMedicoAgenda(c) || 'Sin asignar'}</span></div>
+        <div class="line"><span>Paciente</span><span>${(window.iasynEsc||String)(c.nombre || '')}</span></div>
+        <div class="line"><span>Médico</span><span>${(window.iasynEsc||String)(c.medico_nombre || auroNombreMedicoAgenda(c) || 'Sin asignar')}</span></div>
         <div class="line"><span>WhatsApp</span><span>${c.whatsapp || ''}</span></div>
         <div class="line"><span>Servicio</span><span>${c.servicio || ''}</span></div>
         <div class="line"><span>Historia</span><span>${auroBadgeHistoriaAgenda(c)}</span></div>

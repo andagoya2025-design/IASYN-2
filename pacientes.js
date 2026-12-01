@@ -83,7 +83,7 @@ function renderModulePatientCards(){
     const edad = paciente.edad || calcularEdadDesdeFecha(paciente.fecha_nacimiento) || '—';
     card.innerHTML = `
       <div>
-        <div class="module-patient-title"><i class="bi bi-person-check me-1"></i> ${modulo} de ${paciente.nombre || 'Paciente'}</div>
+        <div class="module-patient-title"><i class="bi bi-person-check me-1"></i> ${modulo} de ${(window.iasynEsc||String)(paciente.nombre || 'Paciente')}</div>
         <div class="module-patient-meta">
           <span>Cédula: ${paciente.cedula || '—'}</span>
           <span>Edad: ${edad}</span>
@@ -611,8 +611,8 @@ function renderPatients(){
 
   document.getElementById('patientsBody').innerHTML = visibleRows.map((p,i)=>`
     <tr>
-      <td><b>${p.nombre}</b><br><small class="text-muted">${p.email}</small></td>
-      <td>${p.cedula}</td>
+      <td><b>${(window.iasynEsc||String)(p.nombre)}</b><br><small class="text-muted">${(window.iasynEsc||String)(p.email)}</small></td>
+      <td>${(window.iasynEsc||String)(p.cedula)}</td>
       <td>${p.telefono}</td>
       <td><span class="badge-auro">${p.servicio}</span></td>
       <td>${p.ultima_atencion_real ? formatearFechaVisual(p.ultima_atencion_real) : '—'}</td>
@@ -625,8 +625,8 @@ function renderPatients(){
 
   document.getElementById('patientsMobile').innerHTML = visibleRows.map(p=>`
     <div class="mobile-card">
-      <div class="mobile-card-top"><b>${p.nombre}</b>${badgeEstado(p.estado)}</div>
-      <div class="line"><span>Cédula</span><span>${p.cedula}</span></div>
+      <div class="mobile-card-top"><b>${(window.iasynEsc||String)(p.nombre)}</b>${badgeEstado(p.estado)}</div>
+      <div class="line"><span>Cédula</span><span>${(window.iasynEsc||String)(p.cedula)}</span></div>
       <div class="line"><span>Teléfono</span><span>${p.telefono}</span></div>
       <div class="line"><span>Servicio</span><span>${p.servicio}</span></div>
       <div class="line"><span>Última atención</span><span>${p.ultima_atencion_real ? formatearFechaVisual(p.ultima_atencion_real) : '—'}</span></div>
@@ -1619,7 +1619,7 @@ function actualizarSelectorPacientesHistoria(){
   const valorActual = select.value;
   select.innerHTML = '<option value="">Seleccione un paciente registrado</option>' + patients.map(p => {
     const nombre = p.nombre || 'Paciente sin nombre';
-    return `<option value="${p.id_paciente || ''}">${nombre}</option>`;
+    return `<option value="${(window.iasynEsc||String)(p.id_paciente || '')}">${(window.iasynEsc||String)(nombre)}</option>`;
   }).join('');
 
   if(valorActual) select.value = valorActual;
@@ -2045,7 +2045,7 @@ window.IASYN_PACIENTES = Object.assign(window.IASYN_PACIENTES || {}, {
     return new Promise(function(resolve){
       try{
         if(!document.body){
-          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          if(op.tipo === 'confirmar') { if(typeof window.iasynSiNo === 'function') window.iasynSiNo(op.texto).then(resolve,function(){ resolve(window.confirm(op.texto)); }); else resolve(window.confirm(op.texto)); } /* IASYN 2.4.0 */
           else { window.alert(op.texto); resolve(true); }
           return;
         }
@@ -2121,7 +2121,7 @@ window.IASYN_PACIENTES = Object.assign(window.IASYN_PACIENTES || {}, {
       }catch(error){
         console.warn('IASYN VENTANAS PREMIUM V1:', error);
         try{
-          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          if(op.tipo === 'confirmar') { if(typeof window.iasynSiNo === 'function') window.iasynSiNo(op.texto).then(resolve,function(){ resolve(window.confirm(op.texto)); }); else resolve(window.confirm(op.texto)); } /* IASYN 2.4.0 */
           else { window.alert(op.texto); resolve(true); }
         }catch(e){ resolve(op.tipo === 'confirmar' ? false : true); }
       }

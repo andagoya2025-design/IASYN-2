@@ -1897,7 +1897,7 @@ function auroV21AgregarBoton(texto, icono, onClick, estadoKey){
   btn.innerHTML = `<i class="bi ${icono} me-1"></i>${texto}`;
   if(estadoKey) btn.dataset.auroHelperKey = estadoKey;
   btn.setAttribute('aria-pressed', 'false');
-  btn.addEventListener('click', function(event){
+  btn.addEventListener('click', async function(event){   /* IASYN 2.4.0: async solo para las preguntas elegantes */
     if(event.isTrusted!==true)return; // Prohibir activaciones sintéticas.
     const key=estadoKey;
     const activoAntes=!!(key&&auroV21BotonRapidoEstaActivo(key));
@@ -1915,7 +1915,7 @@ function auroV21AgregarBoton(texto, icono, onClick, estadoKey){
         +'¿Desea retirarla para corregir el antecedente? '
         +'Los otros datos de la historia se conservaran. '
         +'La correccion se aplicara al pulsar Actualizar.';
-      if(!window.confirm(mensaje))return;
+      if(!(await (window.iasynSiNo||window.confirm)(mensaje)))return;
       const panel=document.getElementById('hc_antecedentes');
       const config=negacionesV10[key];
       if(!panel || panel.dataset[config.marca]!=='1')return;
@@ -1950,7 +1950,7 @@ function auroV21AgregarBoton(texto, icono, onClick, estadoKey){
           // Una alergia positiva no permite confirmar una negación contradictoria.
           // Si la historia trae una negación antigua, permitir retirarla sin activar el botón.
           if(panel?.dataset.auroNiegaAlergias==='1'){
-            if(window.confirm('La ficha del paciente registra una alergia. ¿Retirar la negación antigua de esta historia clínica?')){
+            if(await (window.iasynSiNo||window.confirm)('La ficha del paciente registra una alergia. ¿Retirar la negación antigua de esta historia clínica?')){
               delete panel.dataset.auroNiegaAlergias;
               if(typeof recopilarAlergiasEstructuradas==='function')recopilarAlergiasEstructuradas();
               if(typeof updateClinicalSummary==='function')updateClinicalSummary();
@@ -1965,11 +1965,11 @@ function auroV21AgregarBoton(texto, icono, onClick, estadoKey){
         }
       }
       if(key==='vacunas_dia'&&
-        !window.confirm('Esta ayuda marcará dosis de cinco vacunas como aplicadas. Confirme que todas están verificadas clínicamente.'))return;
+        !(await (window.iasynSiNo||window.confirm)('Esta ayuda marcará dosis de cinco vacunas como aplicadas. Confirme que todas están verificadas clínicamente.')))return;
       if(key==='sin_medicacion'){
         const medicamentoPrevio=auroV21Valor_('hcMedicacionActual');
         if(medicamentoPrevio && medicamentoPrevio!=='No usa medicación actual según refiere.' &&
-           !window.confirm('Ya existe medicación actual registrada. Esta ayuda la sustituirá provisionalmente. ¿La doctora confirma el cambio?'))return;
+           !(await (window.iasynSiNo||window.confirm)('Ya existe medicación actual registrada. Esta ayuda la sustituirá provisionalmente. ¿La doctora confirma el cambio?')))return;
       }
       if(key==='habitos_sin_consumo'){
         const tieneHabitoPrevio=['Tabaco','Alcohol','Drogas','Cafe','Biomasa'].some(h=>{
@@ -1980,14 +1980,14 @@ function auroV21AgregarBoton(texto, icono, onClick, estadoKey){
                  (t&&t!=='No aplica')||(a&&a!=='No aplica');
         });
         if(tieneHabitoPrevio &&
-           !window.confirm('Ya existen hábitos personales registrados. Esta ayuda los sustituirá provisionalmente. ¿La doctora confirma el cambio?'))return;
+           !(await (window.iasynSiNo||window.confirm)('Ya existen hábitos personales registrados. Esta ayuda los sustituirá provisionalmente. ¿La doctora confirma el cambio?')))return;
       }
       const sel={niega_patologicos:'.hcPatologicoCheck:checked,.hcPatologicoTiempo,.hcPatologicoMedicamento',
         niega_quirurgicos:'.hcQuirurgicoCheck:checked,.hcQuirurgicoFecha,.hcQuirurgicoOtroNombre',
         niega_alergias:'.hcAlergiaCheck:checked,.hcAlergiaDetalle',
         niega_familiares:'.hcFamiliarPatParentesco,.hcFamiliarPatDetalle,.hcFamiliarPatOtroNombre,.hcFamiliarQxParentesco,.hcFamiliarQxDetalle,.hcFamiliarQxOtroNombre,#hcFamiliaresOtros'}[key];
       if(sel&&[...document.querySelectorAll(sel)].some(el=>el.type==='checkbox'?el.checked:String(el.value||'').trim()!=='') &&
-         !window.confirm('Existen datos clínicos en esta sección. La ayuda los sustituirá temporalmente. ¿Continuar?'))return;
+         !(await (window.iasynSiNo||window.confirm)('Existen datos clínicos en esta sección. La ayuda los sustituirá temporalmente. ¿Continuar?')))return;
       AURO_V21_ESTADO_ANTERIOR[key]={
         negacion:!!(marca&&panel?.dataset[marca]==='1'),
         sinMedicacion:auroV21Valor_('hcMedicacionActual')==='No usa medicación actual según refiere.',

@@ -1815,7 +1815,7 @@
     }
 
     const nombre = txt(r.nombre_documento || 'este documento');
-    const confirmar = window.confirm(
+    const confirmar = await (window.iasynSiNo||window.confirm)(
       `¿Anular "${nombre}"?\n\nEl registro clínico no se eliminará silenciosamente; quedará marcado como anulado.`
     );
 

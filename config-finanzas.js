@@ -824,7 +824,7 @@
     }
 
     const accion = estado === 'Activo' ? 'reactivar' : 'desactivar';
-    const confirmado = confirm(
+    const confirmado = await (window.iasynSiNo||window.confirm)(
       '¿Desea ' + accion + ' el gasto "' + finTexto(gasto.nombre_gasto) + '"?'
     );
 
@@ -882,9 +882,9 @@
     const gasto = iasynFinanzasGastos.find(function(g){ return finTexto(g.id_gasto) === id; });
     if(!gasto){ alert('No se encontró el gasto seleccionado.'); return; }
 
-    if(!confirm('Eliminar se usa únicamente para registros creados por error. ¿Desea continuar con "' + finTexto(gasto.nombre_gasto) + '"?')) return;
+    if(!(await (window.iasynSiNo||window.confirm)('Eliminar se usa únicamente para registros creados por error. ¿Desea continuar con "' + finTexto(gasto.nombre_gasto) + '"?'))) return;
 
-    const palabra = prompt('Confirmación final: escriba ELIMINAR para borrar este registro.');
+    const palabra = await (window.iasynTextoSN||window.prompt)('Confirmación final: escriba ELIMINAR para borrar este registro.');
     if(finTexto(palabra).toUpperCase() !== 'ELIMINAR'){
       finSetMsg('finanzasGastosMsg', 'Eliminación cancelada. No se modificó ningún registro.', 'info');
       return;
@@ -927,7 +927,7 @@
       return;
     }
 
-    const confirmar = confirm(
+    const confirmar = await (window.iasynSiNo||window.confirm)(
       'Se cargarán ' + faltantes.length + ' gastos base faltantes con fecha de inicio ' + fechaInicio + '.\n\n' +
       'Los registros existentes NO serán sobrescritos. ¿Continuar?'
     );

@@ -258,11 +258,11 @@
     }
   }
 
-  function obtenerBootstrapInstalacion_() {
+  async function obtenerBootstrapInstalacion_() {
     let codigo = texto(sessionStorage.getItem(STORAGE_BOOTSTRAP));
     if (codigo) return codigo;
 
-    codigo = texto(window.prompt(
+    codigo = texto(await (window.iasynTextoSN||window.prompt)(
       'Código temporal de instalación IASYN\n\n' +
       'En el Apps Script de ESTA copia ejecute manualmente:\n' +
       'iasynInstaladorCrearBootstrapManual()\n\n' +
@@ -381,7 +381,7 @@
   function solicitarConfirmacionInstalacion() {
     if (!refs.modalConfirmacion) {
       return Promise.resolve(
-        window.confirm(
+        (window.iasynSiNo||window.confirm)(
           '¿Desea instalar IASYN en esta base?\n\n' +
           'Esta operación preparará la infraestructura.\n' +
           'No elimina datos clínicos.'
@@ -555,7 +555,7 @@
         return;
       }
 
-      const bootstrap = obtenerBootstrapInstalacion_();
+      const bootstrap = await obtenerBootstrapInstalacion_();
       if (!bootstrap) {
         setMensaje('Instalación cancelada: no se ingresó el código temporal de instalación.');
         return;

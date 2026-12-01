@@ -4207,6 +4207,8 @@
         return window.auroConfirmarPremiumV1(mensaje);
       }
     }catch(e){}
+    /* IASYN 2.4.0: mensaje elegante antes que la ventanita del navegador. */
+    if(typeof window.iasynSiNo === 'function') return window.iasynSiNo(mensaje);
     return Promise.resolve(window.confirm(mensaje));
   }
   /* FIN ATENCIONES MENSAJES V1 */
@@ -5530,7 +5532,7 @@
       bloqueDOM('Interconsulta',grupos.interconsultas),
       bloqueDOM('Evaluaciones',grupos.evaluaciones),
       bloqueDOM('Próximo control',grupos.proximoControl),
-      bloqueDOM('Indicaciones para el paciente',grupos.indicaciones)
+      bloqueDOM('Indicaciones',grupos.indicaciones)
     ].filter(Boolean).join('');
   }
 
@@ -5616,7 +5618,7 @@
       plan,'indicaciones_paciente','indicaciones','indicacionesPaciente'
     );
     if(indicaciones){
-      bloques.push(bloquePlanPersistidoLista('Indicaciones para el paciente',indicaciones));
+      bloques.push(bloquePlanPersistidoLista('Indicaciones',indicaciones));
     }
 
     return bloques.filter(Boolean).join('');
@@ -5799,7 +5801,7 @@
     if(slotPlan){
       const htmlPlan = planPersistidoHTMLVistaIntegral(plan);
       slotPlan.innerHTML = seccion(
-        'Plan','bi-list-check',htmlPlan,true
+        'Plan terapéutico','bi-list-check',htmlPlan,true
       );
     }
 
@@ -7611,12 +7613,12 @@
     );
 
     const diagnosticos = seccion(
-      'Diagnósticos','bi-journal-medical',
+      'Diagnóstico CIE-10','bi-journal-medical',
       diagnosticosVistaHTML(),true
     );
 
     const planInicial = seccion(
-      'Plan','bi-list-check',
+      'Plan terapéutico','bi-list-check',
       planHTML(),true
     );
 
@@ -7929,7 +7931,7 @@
     return new Promise(function(resolve){
       try{
         if(!document.body){
-          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          if(op.tipo === 'confirmar') { if(typeof window.iasynSiNo === 'function') window.iasynSiNo(op.texto).then(resolve,function(){ resolve(window.confirm(op.texto)); }); else resolve(window.confirm(op.texto)); } /* IASYN 2.4.0 */
           else { window.alert(op.texto); resolve(true); }
           return;
         }
@@ -8005,7 +8007,7 @@
       }catch(error){
         console.warn('IASYN VENTANAS PREMIUM V1:', error);
         try{
-          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          if(op.tipo === 'confirmar') { if(typeof window.iasynSiNo === 'function') window.iasynSiNo(op.texto).then(resolve,function(){ resolve(window.confirm(op.texto)); }); else resolve(window.confirm(op.texto)); } /* IASYN 2.4.0 */
           else { window.alert(op.texto); resolve(true); }
         }catch(e){ resolve(op.tipo === 'confirmar' ? false : true); }
       }

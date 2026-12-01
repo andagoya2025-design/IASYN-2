@@ -13,6 +13,8 @@
  *  8) Casilla LOPDP al registrar paciente                    → lista 22
  *  9) Teléfono, cédula, duplicados y edad al escribir        → lista 26–29
  * 10) Aviso de choque de horario con «Guardar igual»         → lista 32
+ * 11) 2.4.0: iasynSiNo / iasynTextoSN (preguntas elegantes con respaldo
+ *     nativo) e iasynLeerEnLote (varias lecturas en 1 pedido, SCRIB 24)
  * Para desactivar todo: quitar el <script src="iasyn-capa.js"> de la página.
  * ============================================================ */
 (function (w, d) {
@@ -31,6 +33,7 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  w.iasynEsc = w.iasynEsc || esc;   /* 2.4.0: escape común para textos de pacientes en pantalla */
   function token() {
     try {
       return txt(sessionStorage.getItem('iasyn_seguridad_token') || sessionStorage.getItem('aurosanax_seguridad_token') || '');
@@ -41,6 +44,8 @@
   /* ============ 2) MENSAJES ELEGANTES ============ */
   var alertNativo = w.alert ? w.alert.bind(w) : null;
   w.__iasynAlertNativo = alertNativo;
+  var confirmNativo = w.confirm ? w.confirm.bind(w) : function () { return false; };
+  var promptNativo = w.prompt ? w.prompt.bind(w) : function () { return null; };
   function asegurarCapaMensajes() {
     var c = d.getElementById('iasynMsgRaiz');
     if (c) return c;
@@ -124,6 +129,17 @@
       texto: texto, tipo: 'pregunta', campo: true, valor: valor || '', titulo: opciones.titulo || '',
       botones: [{ texto: 'Cancelar', valor: false }, { texto: opciones.si || 'Aceptar', valor: true, principal: true }]
     });
+  };
+  /* IASYN 2.4.0 · Reemplazo directo de confirm()/prompt() en los módulos:
+     devuelven una promesa (usar con await). Si la capa de mensajes no puede
+     mostrarse, se usa la ventanita del navegador: nunca se pierde la pregunta. */
+  w.iasynSiNo = function (texto, opciones) {
+    try { return w.iasynConfirmar(String(texto == null ? '' : texto), opciones).catch(function () { return confirmNativo(texto); }); }
+    catch (_e) { return Promise.resolve(confirmNativo(texto)); }
+  };
+  w.iasynTextoSN = function (texto, valor, opciones) {
+    try { return w.iasynPedirTexto(String(texto == null ? '' : texto), valor, opciones).catch(function () { return promptNativo(texto, valor); }); }
+    catch (_e) { return Promise.resolve(promptNativo(texto, valor)); }
   };
   /* Pastilla corta (no interrumpe). */
   w.iasynNotificar = function (texto, tipo, ms) {
@@ -286,6 +302,32 @@
   }
   w.addEventListener('offline', function () { w.iasynNotificar('Sin conexión a internet. No cierre la página: sus datos siguen en pantalla.', 'error', 6000); });
   w.addEventListener('online', function () { w.iasynNotificar('Conexión recuperada.', 'ok'); });
+
+  /* ============ 11) VARIAS LECTURAS EN 1 PEDIDO (SCRIB 24) ============
+     Devuelve un Map «clave → respuesta» con EXACTAMENTE la misma respuesta que
+     daría cada lectura por separado. Si el servidor aún no tiene SCRIB 24, o
+     algo falla, devuelve null y el módulo lee como siempre (sin cambios). */
+  w.iasynClaveLote = function (accion, params) {
+    var p = params || {};
+    return txt(accion) + '|' + Object.keys(p).filter(function (k) {
+      return k !== '_' && k !== 'iasyn_token' && k !== 'token' && p[k] !== undefined && p[k] !== null && txt(p[k]) !== '';
+    }).sort().map(function (k) { return k + '=' + txt(p[k]); }).join('&');
+  };
+  w.iasynLeerEnLote = async function (pedidos, extra) {
+    if (!API || !token()) return null;
+    try {
+      var cuerpo = Object.assign({ pedidos: pedidos || [] }, extra || {});
+      var control = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var reloj = control ? setTimeout(function () { control.abort(); }, 90000) : null;
+      var r = await w.fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, cache: 'no-store', body: JSON.stringify({ accion: 'iasynLoteLecturas', data: cuerpo }), signal: control ? control.signal : undefined });
+      if (reloj) clearTimeout(reloj);
+      var j = await r.json();
+      if (!j || j.success !== true || !Array.isArray(j.resultados)) return null;
+      var mapa = new Map();
+      j.resultados.forEach(function (x) { if (x && x.ok) mapa.set(w.iasynClaveLote(x.accion, x.params), x.data); });
+      return mapa;
+    } catch (_e) { return null; }
+  };
 
   /* ============ 4) BLOQUEO SUAVE POR INACTIVIDAD ============ */
   function iniciarInactividad() {

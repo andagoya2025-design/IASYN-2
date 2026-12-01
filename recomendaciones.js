@@ -4,6 +4,8 @@
  Módulo: Recomendaciones clínicas por atención
  Versión: 1.5.5 — reserva de firma estilo Certificados; A4 y lectura blindadas (candidata)
  Fecha: 2026-09-10
+ IASYN 2.4.0 (01/12/2026): pregunta de cambios sin guardar con mensaje
+ elegante; un aviso repetido menos al firmar.
  -----------------------------------------------------------------------
  ARQUITECTURA
  - Módulo funcional independiente.
@@ -1223,8 +1225,8 @@
     return auroRecFirmaHayCambiosSinGuardar();
   }
 
-  function recPermitirDescartarCambios(){
-    return !recCambiosSinGuardar() || window.confirm(
+  async function recPermitirDescartarCambios(){
+    return !recCambiosSinGuardar() || await (window.iasynSiNo||window.confirm)(
       'Existen cambios sin guardar. ¿Desea continuar y descartarlos?'
     );
   }
@@ -1233,7 +1235,7 @@
      - No corre durante un guardado, una carga ni con una firma en proceso.
      - Si hay cambios sin guardar, pregunta antes (recPermitirDescartarCambios).
      - Si se confirma, hace exactamente lo mismo que el botón Recargar anterior. */
-  function recActualizarSeguro(){
+  async function recActualizarSeguro(){
     if(state.guardando || state.cargando){
       setMsg('Espere: se está guardando o cargando la información.','info');
       return null;
@@ -1243,7 +1245,7 @@
       setMsg('Hay una firma en proceso. Espere a que termine antes de actualizar.','info');
       return null;
     }
-    if(!recPermitirDescartarCambios()){
+    if(!(await recPermitirDescartarCambios())){
       setMsg('Actualización cancelada. Sus cambios siguen en pantalla.','info');
       return null;
     }
@@ -1277,7 +1279,7 @@
       setMsg('El documento no pertenece a esta atención. Recargue el historial.','error');
       return false;
     }
-    if(!recPermitirDescartarCambios()) return false;
+    if(!(await recPermitirDescartarCambios())) return false;
     state.modoNuevo=false;
     state.verificandoFirma=true;
     state.firmaVerificacionFallida=false;
@@ -1310,7 +1312,7 @@
       setMsg('Existe una firma en proceso. Espere o cancele antes de crear otro documento.','error');
       return false;
     }
-    if(!recPermitirDescartarCambios()) return false;
+    if(!(await recPermitirDescartarCambios())) return false;
     limpiar();
     state.modoNuevo=true;
     state.verificandoFirma=false;
@@ -3294,7 +3296,7 @@ html,body{background:#dfe3e8}
       id_atencion:doc.id_atencion
     });
     auroRecFirmaActualizarUI();
-    setMsg('Preparando Recomendaciones para firma electrónica. Se requiere 1 firma digital.','info');
+    /* IASYN 2.4.0: se quitó un segundo «Preparando…» (ya se mostró al pulsar Firmar). */
 
     try{
       const r=await auroRecFirmaPost('firmarDocumento',{

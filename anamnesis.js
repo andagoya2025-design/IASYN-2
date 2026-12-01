@@ -1983,7 +1983,7 @@ Función:
     }
 
     if (texto(enfermedad.value) && texto(enfermedad.value) !== narrativa) {
-      const reemplazar = await (typeof window.auroConfirmarPremiumV1 === 'function' ? window.auroConfirmarPremiumV1('Enfermedad actual ya contiene información. ¿Desea reemplazarla?', { textoSi: 'Reemplazar', textoNo: 'Conservar' }) : Promise.resolve(confirm('Enfermedad actual ya contiene información. ¿Desea reemplazarla?')));
+      const reemplazar = await (typeof window.auroConfirmarPremiumV1 === 'function' ? window.auroConfirmarPremiumV1('Enfermedad actual ya contiene información. ¿Desea reemplazarla?', { textoSi: 'Reemplazar', textoNo: 'Conservar' }) : (typeof window.iasynSiNo === 'function' ? window.iasynSiNo('Enfermedad actual ya contiene información. ¿Desea reemplazarla?') : Promise.resolve(confirm('Enfermedad actual ya contiene información. ¿Desea reemplazarla?'))));
       if (!reemplazar) {
         estado('Se conservó el texto existente.', 'warn');
         return;
@@ -3537,7 +3537,7 @@ Función:
     return new Promise(function(resolve){
       try{
         if(!document.body){
-          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          if(op.tipo === 'confirmar') { if(typeof window.iasynSiNo === 'function') window.iasynSiNo(op.texto).then(resolve,function(){ resolve(window.confirm(op.texto)); }); else resolve(window.confirm(op.texto)); } /* IASYN 2.4.0 */
           else { window.alert(op.texto); resolve(true); }
           return;
         }
@@ -3613,7 +3613,7 @@ Función:
       }catch(error){
         console.warn('IASYN VENTANAS PREMIUM V1:', error);
         try{
-          if(op.tipo === 'confirmar') resolve(window.confirm(op.texto));
+          if(op.tipo === 'confirmar') { if(typeof window.iasynSiNo === 'function') window.iasynSiNo(op.texto).then(resolve,function(){ resolve(window.confirm(op.texto)); }); else resolve(window.confirm(op.texto)); } /* IASYN 2.4.0 */
           else { window.alert(op.texto); resolve(true); }
         }catch(e){ resolve(op.tipo === 'confirmar' ? false : true); }
       }

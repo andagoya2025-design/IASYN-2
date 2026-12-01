@@ -120,7 +120,10 @@ html.iasyn-con-marca .brand-logo{color:#fff;}
   background:rgba(255,255,255,.82);border-radius:999px;padding:3px 10px;pointer-events:none;}
 #iasynPieTecnologia b{color:#64748b;font-weight:700;}
 @media print{#iasynPieTecnologia,#iasynMsgRaiz,#iasynVeloInactividad{display:none !important;}}
-@media (max-width:576px){#iasynPieTecnologia{bottom:70px;}}
+@media (max-width:576px){
+  /* 2.4.0: en celular el pie ya no flota encima del contenido: queda al final de la página. */
+  #iasynPieTecnologia{position:static;display:block;width:fit-content;margin:18px auto 84px;pointer-events:auto;}
+}
 
 /* ---------- Pistas de campos (teléfono, cédula, duplicado, edad) ---------- */
 .iasyn-pista{font-size:12.5px;margin-top:4px;border-radius:8px;padding:4px 8px;}
@@ -162,3 +165,16 @@ html.iasyn-con-marca .brand-logo{color:#fff;}
 .iasyn-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
 .iasyn-tabs button{border:1px solid #e2e8f0;background:#fff;border-radius:999px;padding:7px 14px;font-weight:700;font-size:13px;color:#475569;}
 .iasyn-tabs button.activo{background:var(--iasyn-degradado);color:#fff;border-color:transparent;}
+
+/* ---------- 2.4.0 · Revisión visual (celular y computadora) ---------- */
+/* Columnas de cuadrícula que empujaban unos píxeles a la derecha en celular. */
+.shell>*{min-width:0;}
+/* Botones de las barras de módulos: mismo alto y que bajen de línea sin salirse. */
+.iasyn-firmados-barra .btn-auro,.iasyn-firmados-barra .btn-soft{white-space:nowrap;}
+@media (max-width:576px){
+  /* Apoyo IA: la cuadrícula se salía 4 px a cada lado en celular. */
+  .workspace .row.g-4{--bs-gutter-x:1rem;}
+  .iasyn-firmados-barra .btn-auro[style*="margin-left:auto"]{margin-left:0 !important;width:100%;justify-content:center;}
+  .iasyn-fila{flex-wrap:wrap;}
+  .iasyn-fila .btn-soft,.iasyn-fila .btn-auro{flex:0 0 auto;}
+}

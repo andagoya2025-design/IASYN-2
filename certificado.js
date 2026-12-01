@@ -1,9 +1,12 @@
 /***********************************************************************
- AUROSANAX ERP DEMO
+ IASYN ERP
  Archivo: certificado.js
  Módulo: Certificados médicos por atención
  Versión: 1.3.3 - documento maestro A4 + visor móvil escalado antirregresión
- Fecha: 2026-08-12
+ Fecha: 2026-12-01 13:45 (hora de Quito, America/Guayaquil)
+ IASYN 2.4.0: encabezado de producción y fecha de Quito; firma con menos mensajes y con
+ vínculo al motor + logo leídos A LA VEZ (logo guardado 10 min). El diseño,
+ la paginación y el contenido del PDF del certificado NO cambian.
  -----------------------------------------------------------------------
  ALCANCE QUIRÚRGICO / ANTIRREGRESIÓN
  - Conserva endpoints existentes: listarCertificadosPorAtencion,
@@ -909,7 +912,12 @@ function renderHistorial(){
     if(txt(x.dataset.aceditar)===txt(state.editandoId)){x.classList.add('ac-abierto');x.textContent='Abierto ✓';x.setAttribute('aria-pressed','true');}
     x.onclick=()=>abrir(x.dataset.aceditar);
   });
-  b.querySelectorAll('[data-acfirmar]').forEach(x=>x.onclick=()=>firmarCertificado(x.dataset.acfirmar));
+  b.querySelectorAll('[data-acfirmar]').forEach(x=>{
+    x.onclick=()=>firmarCertificado(x.dataset.acfirmar);
+    /* IASYN 2.4.0: al acercarse a Firmar se adelantan vínculo y logo (solo lectura). */
+    x.addEventListener('pointerenter',precargarFirmaCertificado,{once:true,passive:true});
+    x.addEventListener('touchstart',precargarFirmaCertificado,{once:true,passive:true});
+  });
   b.querySelectorAll('[data-acverfirmado]').forEach(x=>x.onclick=()=>verCertificadoFirmado(x.dataset.acverfirmado));
   b.querySelectorAll('[data-accancelarfirma]').forEach(x=>x.onclick=()=>cancelarFirmaCertificado(x.dataset.accancelarfirma));
 }
@@ -1109,6 +1117,27 @@ function certificadoPersistido(id){
   return state.certificados.find(c=>txt(c.id_certificado)===x)||null;
 }
 
+/* IASYN 2.4.0 VELOCIDAD: el logo institucional para firma se pide UNA vez y se
+   reutiliza 10 minutos (misma respuesta del servidor). Se puede pedir por
+   adelantado al acercarse a «Firmar». Un fallo no se guarda: se vuelve a pedir. */
+let logoFirmaCache=null;
+function logoInstitucionalFirmaCache(){
+  /* Si el logo configurado cambia, la copia guardada deja de servir. */
+  const clave=txt(state.configuracion?.logo);
+  if(logoFirmaCache && logoFirmaCache.clave===clave && Date.now()-logoFirmaCache.en<600000) return logoFirmaCache.promesa;
+  const promesa=postFirma('obtenerLogoInstitucionalFirma',{});
+  logoFirmaCache={en:Date.now(),clave,promesa};
+  promesa.then(r=>{ if(!r||r.success===false||!r.disponible) logoFirmaCache=null; },()=>{ logoFirmaCache=null; });
+  return promesa;
+}
+function precargarFirmaCertificado(){
+  try{
+    const v3=window.iasynFirmaLocalV3;
+    if(v3 && typeof v3.precalentar==='function') v3.precalentar();
+  }catch(_e){}
+  try{ if(tokenSesionFirma()) logoInstitucionalFirmaCache().catch(()=>{}); }catch(_e){}
+}
+
 /* IASYN — membrete institucional: resolución no persistente, sin alterar snapshots.
    El backend devuelve el logo propio de esta instalación como data:image/. */
 async function resolverLogoCertificado(data,paraFirma){
@@ -1125,7 +1154,7 @@ async function resolverLogoCertificado(data,paraFirma){
   const fuente=logoDocumento||logoActual;
   if(fuente.startsWith('data:image/')) return fuente;
   try{
-    const r=await postFirma('obtenerLogoInstitucionalFirma',{});
+    const r=await logoInstitucionalFirmaCache();
     const imagen=txt(r?.data_url);
     if(r?.disponible && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(imagen)) return imagen;
   }catch(e){
@@ -1420,8 +1449,11 @@ async function firmarCertificado(idCertificado){
   state.firmaDocumentoId=id;
   actualizarControlesFirma();
   renderHistorial();
-  msg('','Preparando certificado para firma electrónica…');
-  toastPremium('info','Certificado enviado a firma. Preparando Adobe…');
+  /* IASYN 2.4.0: un solo aviso al empezar (antes: aviso + ventanita). */
+  msg('','Preparando la firma del certificado…');
+  /* IASYN 2.4.0 VELOCIDAD: el vínculo con el motor de esta computadora y el logo
+     arrancan A LA VEZ con la preparación del documento (antes, uno tras otro). */
+  precargarFirmaCertificado();
 
   try{
     const htmlDocumento=await htmlCompletoFirmaCertificado(certificado);
@@ -1447,19 +1479,16 @@ async function firmarCertificado(idCertificado){
       await cargarFirmasCertificados(idAtencion);
       renderHistorial();
       msg('ok','Este certificado ya estaba firmado.');
-      toastPremium('ok','Este certificado ya se encuentra firmado.');
       return;
     }
 
     state.firmaSolicitudId=txt(r.id_solicitud);
     if(!state.firmaSolicitudId) throw Error('IASYN no devolvió id_solicitud.');
     renderHistorial();
-    msg('ok',r.agente_online===false
-      ? 'Solicitud creada. Abra IASYN Firma en el computador autorizado.'
-      : 'Solicitud enviada. Adobe se abrirá automáticamente en el computador autorizado.');
-    toastPremium('info',r.agente_online===false
-      ? 'Solicitud creada. El motor IASYN debe estar activo en el computador autorizado.'
-      : 'Firma en proceso. Adobe se abrirá automáticamente.');
+    /* IASYN 2.4.0: solo el estado en la línea de mensajes, sin ventanita extra. */
+    msg('',r.agente_online===false
+      ? 'Solicitud creada. Abra IASYN Firma en esta computadora.'
+      : 'Firmando… elija Automática o Manual en la ventana del motor.');
     await esperarFirmaCertificado(state.firmaSolicitudId,id,idAtencion);
   }catch(e){
     msg('error',e.message||'No se pudo iniciar la firma del certificado.');
@@ -1476,6 +1505,7 @@ async function firmarCertificado(idCertificado){
 async function esperarFirmaCertificado(idSolicitud,idCertificado,idAtencion){
   const miToken=++state.firmaPollToken;
   const inicio=Date.now();
+  let avisoTomada=false;   /* IASYN 2.4.0: el aviso de «motor abierto» sale una sola vez */
   while(miToken===state.firmaPollToken && Date.now()-inicio<35*60*1000){
     await new Promise(r=>setTimeout(r,2000));
     if(miToken!==state.firmaPollToken) return;
@@ -1493,7 +1523,7 @@ async function esperarFirmaCertificado(idSolicitud,idCertificado,idAtencion){
     if(estado==='ERROR') throw Error(r?.error||'El motor reportó un error de firma.');
     if(estado==='CANCELADA') throw Error('La solicitud de firma fue cancelada.');
     if(estado==='EXPIRADA') throw Error('La solicitud de firma expiró. Vuelva a intentarlo.');
-    if(estado==='TOMADA') msg('','Adobe está abierto. Firme el certificado y guarde el PDF.');
+    if(estado==='TOMADA' && !avisoTomada){ avisoTomada=true; msg('','El motor abrió el certificado. Siga los pasos en su ventana.'); }
   }
   throw Error('La solicitud sigue pendiente. Puede volver a abrir el certificado y consultar su estado.');
 }

@@ -5348,7 +5348,7 @@
     }
   }
 
-  function generarIntegracion(){
+  async function generarIntegracion(){
     if(!state.atencionActual){
       mensaje('error','No existe una atención activa.');
       return;
@@ -5360,7 +5360,7 @@
 
     const hayContenido = campos.some(campo => texto(campo.value));
     if(hayContenido){
-      const continuar = window.confirm(
+      const continuar = await (window.iasynSiNo||window.confirm)(
         'Ya existe contenido en la integración clínica.\n\n' +
         'Al generar nuevamente se reemplazarán los textos actuales.\n\n' +
         '¿Desea continuar?'
@@ -6229,7 +6229,7 @@
     }
 
     if(state.cambiosPendientes){
-      const continuarPendiente = window.confirm(
+      const continuarPendiente = await (window.iasynSiNo||window.confirm)(
         'La integración clínica tiene cambios pendientes de confirmación temporal.\n\n' +
         'Puede continuar al Plan para revisar las sugerencias; este paso no guardará ni aplicará automáticamente medicamentos u órdenes.\n\n' +
         '¿Desea continuar?'

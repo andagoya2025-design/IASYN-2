@@ -1029,8 +1029,8 @@
     return true;
   }
 
-  function eliminarBorrador() {
-    const confirmar = window.confirm(
+  async function eliminarBorrador() {
+    const confirmar = await (window.iasynSiNo||window.confirm)(
       "¿Desea eliminar el borrador temporal de esta atención?"
     );
 
@@ -1169,11 +1169,11 @@
     window.location.href = destino;
   }
 
-  function continuarAlPlan() {
+  async function continuarAlPlan() {
     const sintesis = normalizarTexto(refs.sintesisValidada.value);
 
     if (!sintesis) {
-      const continuarSinSintesis = window.confirm(
+      const continuarSinSintesis = await (window.iasynSiNo||window.confirm)(
         "La síntesis clínica está vacía. ¿Desea continuar al Plan sin transferir contenido de apoyo?"
       );
 
@@ -1198,8 +1198,8 @@
     window.location.href = destino;
   }
 
-  function limpiarFormularioCompleto() {
-    const confirmar = window.confirm(
+  async function limpiarFormularioCompleto() {
+    const confirmar = await (window.iasynSiNo||window.confirm)(
       "¿Desea limpiar el contenido generado y la respuesta de IA?"
     );
 
@@ -1239,8 +1239,8 @@
 
     refs.btnRestaurarPrompt.addEventListener("click", restaurarPrompt);
 
-    refs.btnLimpiarPrompt.addEventListener("click", () => {
-      const confirmar = window.confirm("¿Desea limpiar el prompt actual?");
+    refs.btnLimpiarPrompt.addEventListener("click", async () => {
+      const confirmar = await (window.iasynSiNo||window.confirm)("¿Desea limpiar el prompt actual?");
       if (!confirmar) return;
 
       refs.promptClinico.value = "";
@@ -1258,8 +1258,8 @@
       );
     });
 
-    refs.btnLimpiarRespuesta.addEventListener("click", () => {
-      const confirmar = window.confirm(
+    refs.btnLimpiarRespuesta.addEventListener("click", async () => {
+      const confirmar = await (window.iasynSiNo||window.confirm)(
         "¿Desea limpiar la respuesta y las observaciones médicas?"
       );
       if (!confirmar) return;
@@ -1286,8 +1286,8 @@
       pegarSintesisDesdePortapapeles
     );
 
-    refs.btnLimpiarSintesis.addEventListener("click", () => {
-      const confirmar = window.confirm(
+    refs.btnLimpiarSintesis.addEventListener("click", async () => {
+      const confirmar = await (window.iasynSiNo||window.confirm)(
         "¿Desea limpiar la síntesis clínica validada?"
       );
       if (!confirmar) return;

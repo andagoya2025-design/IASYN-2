@@ -2361,10 +2361,10 @@ if(!lista.length) return `<b>${safe(r?.diagnostico || '—')}</b>`;
   }
 
   if(typeof window.auroSolicitarMotivoCorreccionClinica !== 'function'){
-    window.auroSolicitarMotivoCorreccionClinica = function(opciones){
+    window.auroSolicitarMotivoCorreccionClinica = async function(opciones){   /* IASYN 2.4.0: mensaje elegante (quien llama ya usa await) */
       opciones = opciones || {};
       const excepcional = !!opciones.excepcional;
-      const entrada = window.prompt(
+      const entrada = await (window.iasynTextoSN||window.prompt)(
         (excepcional ? 'ENMIENDA EXCEPCIONAL' : 'CORRECCIÓN CLÍNICA') +
         ' - JUSTIFICATIVO OBLIGATORIO\n\n' +
         '1. Error de digitación\n' +
@@ -2393,7 +2393,7 @@ if(!lista.length) return `<b>${safe(r?.diagnostico || '—')}</b>`;
 
       let detalle = '';
       if(tipo === 'Otro'){
-        const otro = window.prompt('Escriba un justificativo breve:');
+        const otro = await (window.iasynTextoSN||window.prompt)('Escriba un justificativo breve:');
         if(otro === null) return null;
         detalle = String(otro || '').trim();
         if(detalle.length < 3){
@@ -4256,7 +4256,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
           </div>
           <div class="auro-rx-cuadrante-firma"><div class="auro-firma"><div class="auro-linea"></div><b>${safe(medico.nombre)}</b>${medico.especialidad ? `<br><span>${safe(medico.especialidad)}</span>` : ''}${registros.map(x=>`<br><span>${safe(x)}</span>`).join('')}<br><span>Firma y sello</span></div></div>
         </div>` : ''}
-        ${esAdministrativo && r.indicaciones ? `<div class="auro-receta-section"><h4>Indicaciones para el paciente</h4><div class="auro-receta-box">${recetaBloqueTextoPremium(r.indicaciones, '—')}</div></div>` : ''}
+        ${esAdministrativo && r.indicaciones ? `<div class="auro-receta-section"><h4>Indicaciones</h4><div class="auro-receta-box">${recetaBloqueTextoPremium(r.indicaciones, '—')}</div></div>` : ''}
         ${esAdministrativo && r.recomendaciones ? `<div class="auro-receta-section"><h4>Observaciones internas / recomendaciones</h4><div class="auro-receta-box">${recetaBloqueTextoPremium(r.recomendaciones, '—')}</div></div>` : ''}
         ${esAdministrativo ? `<div class="auro-receta-footer">
           <div class="auro-centro-contacto">${ubicacion ? `<div>${safe(ubicacion)}</div>` : ''}${contacto ? `<div>${safe(contacto)}</div>` : ''}<div style="margin-top:5px;color:#64748b">ID receta: ${safe(idReceta)} · ID atención: ${safe(idAtencion)} · ID médico: ${safe(idMedico)}</div></div>

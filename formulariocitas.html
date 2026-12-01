@@ -218,7 +218,7 @@
     @media(prefers-reduced-motion:reduce){.flow-card,.form-control,.form-select,.btn-auro{transition:none}}
 
   </style>
-  <link rel="stylesheet" href="iasyn-marca.css?v=2.3.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
+  <link rel="stylesheet" href="iasyn-marca.css?v=2.4.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
 </head>
 <body>
   <div class="page">
@@ -418,7 +418,7 @@
   </div>
 
   <script src="iasyn-config.js?v=1.1.0"></script>
-  <script src="iasyn-capa.js?v=2.3.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-capa.js?v=2.4.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <script>
     const API_URL = String(
       (window.IASYN_CONFIG &&
@@ -1403,16 +1403,16 @@
       const cedula = extraerDocumentoCita(c);
       const whatsapp = extraerTelefonoCita(c);
 
-      let detalle = '<div class="mt-2"><b>Motivo:</b> ' + (duplicada?.mensaje || 'No se puede duplicar la reserva.') + '</div>';
+      let detalle = '<div class="mt-2"><b>Motivo:</b> ' + escaparHtml(duplicada?.mensaje || 'No se puede duplicar la reserva.') + '</div>';
       detalle += '<div class="mt-2 small">';
-      if(codigo) detalle += '<div><b>Código:</b> ' + codigo + '</div>';
-      if(paciente) detalle += '<div><b>Paciente:</b> ' + paciente + '</div>';
-      if(cedula) detalle += '<div><b>Cédula:</b> ' + cedula + '</div>';
-      if(whatsapp) detalle += '<div><b>WhatsApp:</b> ' + whatsapp + '</div>';
-      if(fecha) detalle += '<div><b>Fecha:</b> ' + fecha + '</div>';
-      if(hora) detalle += '<div><b>Hora registrada:</b> ' + hora + (fin ? ' - ' + fin : '') + '</div>';
-      if(medico) detalle += '<div><b>Médico:</b> ' + medico + '</div>';
-      if(motivo) detalle += '<div><b>Servicio/motivo:</b> ' + motivo + '</div>';
+      if(codigo) detalle += '<div><b>Código:</b> ' + escaparHtml(codigo) + '</div>';
+      if(paciente) detalle += '<div><b>Paciente:</b> ' + escaparHtml(paciente) + '</div>';
+      if(cedula) detalle += '<div><b>Cédula:</b> ' + escaparHtml(cedula) + '</div>';
+      if(whatsapp) detalle += '<div><b>WhatsApp:</b> ' + escaparHtml(whatsapp) + '</div>';
+      if(fecha) detalle += '<div><b>Fecha:</b> ' + escaparHtml(fecha) + '</div>';
+      if(hora) detalle += '<div><b>Hora registrada:</b> ' + escaparHtml(hora) + (fin ? ' - ' + escaparHtml(fin) : '') + '</div>';
+      if(medico) detalle += '<div><b>Médico:</b> ' + escaparHtml(medico) + '</div>';
+      if(motivo) detalle += '<div><b>Servicio/motivo:</b> ' + escaparHtml(motivo) + '</div>';
       detalle += '</div>';
 
       return '<i class="bi bi-exclamation-triangle me-1"></i> No se pudo reservar la cita.' + detalle +

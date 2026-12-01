@@ -22,6 +22,13 @@
    - Se agrega de forma aditiva:
        window.auroInformeHistorico.actualizar()
 
+   IASYN 2.4.0 (01/12/2026) · INFORME EN 1 SOLO PEDIDO
+   - Antes de leer, se piden TODAS las lecturas del informe juntas
+     (iasynLoteLecturas, SCRIB 24). Es un pedido de SOLO LECTURA: por dentro
+     el servidor llama a las mismas lecturas GET de siempre y devuelve la misma
+     respuesta. Cada lector toma su respuesta de ahí; lo que falte se lee por
+     separado como antes. Sin SCRIB 24 el informe funciona igual que antes.
+
    PRINCIPIOS GOLD STANDARD / ANTIRREGRESIÓN
    1. SOLO LECTURA: exclusivamente GET. Nunca POST/PUT/PATCH/DELETE.
    2. BACKEND PERSISTENTE COMO AUTORIDAD. RAM solo como respaldo marcado.
@@ -530,6 +537,37 @@
     });
   }
 
+  /* IASYN 2.4.0 · Respuestas del pedido único (Map clave → respuesta). */
+  let loteInforme = null;
+  const ACCIONES_POR_ATENCION_LOTE = [
+    'buscarAnamnesisPorAtencion','buscarExamenFisicoPorAtencion','listarDiagnosticosPorAtencion',
+    'buscarPlanPorAtencion','buscarRecomendacionPorAtencion','listarCertificadosPorAtencion','listarDocumentosPorAtencion'
+  ];
+  async function prepararLoteInforme(idPaciente){
+    loteInforme = null;
+    if(typeof window.iasynLeerEnLote !== 'function' || typeof window.iasynClaveLote !== 'function') return;
+    const generales = [
+      'listarPacientes','listarHistoriasClinicas','listarAtenciones','listarMedicosActivos','obtenerConfiguracion',
+      'listarRecetas','listarObstetricia','listarGinecologia','listarEstetica','listarPreatenciones',
+      'listarBioimpedancia','listarProcedimientos','listarConsentimientos','listarSeguimientos'
+    ].map(accion=>({accion}));
+    const inicio = relojMs();
+    const mapa = await window.iasynLeerEnLote(generales,{
+      por_atencion:{id_paciente:txt(idPaciente),acciones:ACCIONES_POR_ATENCION_LOTE}
+    });
+    loteInforme = mapa && mapa.size ? mapa : null;
+    try{
+      if(state.rendimiento) state.rendimiento.lote = {
+        usado:!!loteInforme, respuestas:loteInforme ? loteInforme.size : 0, ms:Math.round(relojMs()-inicio)
+      };
+    }catch(_e){}
+  }
+  function respuestaDeLote(accion, params){
+    if(!loteInforme || typeof window.iasynClaveLote !== 'function') return null;
+    const clave = window.iasynClaveLote(accion, params || {});
+    return loteInforme.has(clave) ? {payload:loteInforme.get(clave)} : null;
+  }
+
   async function get(accion, params={}, opciones={}){
     const base = apiUrl();
     const clave = txt(opciones.clave || accion);
@@ -551,7 +589,14 @@
     let inicioRed = programadoEn;
 
     try{
-      const data = await ejecutarGetControlado(async()=>{
+      const delLote = respuestaDeLote(accion, params);
+      const data = delLote ? (function(payload){
+        /* Misma validación que la lectura por separado. */
+        if(payload && typeof payload === 'object' && !Array.isArray(payload) && payload.success === false){
+          throw new Error(txt(payload.message || payload.error || `Apps Script reportó error en ${accion}`));
+        }
+        return payload;
+      })(delLote.payload) : await ejecutarGetControlado(async()=>{
         inicioRed = relojMs();
         const r = await fetch(base + '?' + q.toString(), {
           method:'GET',
@@ -1415,7 +1460,7 @@
       ['Exámenes / órdenes solicitadas',primer(p.ordenes_json,p.ordenes_medicas,p.examenes_solicitados)],
       ['Interconsultas',primer(p.interconsulta_json,p.interconsulta,p.interconsultas_json)],
       ['Evaluaciones',primer(p.evaluaciones_json,p.evaluaciones)],
-      ['Indicaciones para el paciente',primer(p.indicaciones_paciente,p.indicaciones)]
+      ['Indicaciones',primer(p.indicaciones_paciente,p.indicaciones)]
     ];
 
     const vistos = [];
@@ -2227,6 +2272,10 @@
       esperar a que concluyan médicos/configuración/colecciones globales.
       MAX_GET_CONCURRENCIA limita globalmente SOLO las lecturas de este informe.
     */
+    /* IASYN 2.4.0: primero el pedido único; si no está disponible, nada cambia. */
+    try{ await prepararLoteInforme(idPaciente); }catch(_e){ loteInforme = null; }
+    if(token !== state.token) throw new Error('La generación anterior fue cancelada por un nuevo contexto.');
+
     const pacienteP = cargarPaciente(idPaciente);
     const historiasP = cargarHistoriasPaciente(idPaciente);
     const atencionesP = cargarAtencionesPaciente(idPaciente);
@@ -2262,6 +2311,7 @@
       throw new Error('El paciente seleccionado cambió durante la generación. Vuelva a abrir el informe.');
     }
 
+    loteInforme = null;   /* IASYN 2.4.0: el pedido único solo sirve para esta generación */
     const historia = historiaConAntecedentes(historias || []);
     const relacion = construirRelacion(idPaciente,historias,atenciones);
     const globales = asociarColecciones(detalleAtenciones,globalesBase,relacion);

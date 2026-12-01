@@ -7,6 +7,11 @@
    - No modifica Google Sheets, Apps Script, localStorage ni módulos clínicos.
    - No altera botones Guardar, Ver, iniciar/finalizar atención ni sincronizaciones.
    - No escribe datos de regreso.
+   IASYN 2.4.0 (01/12/2026):
+   - Todas las lecturas de la vista salen en 1 SOLO pedido (iasynLoteLecturas,
+     SCRIB 24), con la misma respuesta de siempre. Si el script aún no tiene
+     SCRIB 24, cada lectura se hace como antes.
+   - Lenguaje clínico unificado: «Diagnóstico CIE-10» y «Plan terapéutico».
 ============================================================ */
 (function(){
   'use strict';
@@ -24,6 +29,42 @@
   }
 
   function texto(v){ return String(v == null ? '' : v).trim(); }
+
+  /* IASYN 2.4.0 · 1 SOLO PEDIDO: al abrir (o «Actualizar vista») se piden juntas
+     todas las lecturas de la vista. Cada lector toma su respuesta de aquí; si no
+     está (servidor sin SCRIB 24, error o más de 60 s), lee por separado como antes. */
+  let loteVista = null;
+  function iniciarLoteVista(idAtencion){
+    const id = texto(idAtencion);
+    loteVista = null;
+    try{ window.__iasynVistaLote = null; }catch(_e){}
+    if(!id || typeof window.iasynLeerEnLote !== 'function') return null;
+    const pedidos = [
+      {accion:'listarAtenciones'},
+      {accion:'listarPacientes'},
+      {accion:'obtenerConfiguracion'},
+      {accion:'buscarPlanPorAtencion',params:{id_atencion:id}},
+      {accion:'listarOrdenesMedicasPorAtencion',params:{id_atencion:id}},
+      {accion:'listarRecomendacionesPorAtencion',params:{id_atencion:id}},
+      {accion:'listarCertificadosPorAtencion',params:{id_atencion:id}},
+      {accion:'iasynDetalleAtencion',params:{id_atencion:id}}
+    ];
+    loteVista = { id, creado:Date.now(), promesa:window.iasynLeerEnLote(pedidos).catch(function(){ return null; }) };
+    try{ window.__iasynVistaLote = loteVista; }catch(_e){}
+    return loteVista;
+  }
+  async function leerDeLoteVista(accion,parametros){
+    const l = loteVista;
+    if(!l || Date.now()-l.creado > 60000) return null;
+    const idPedido = texto(parametros && parametros.id_atencion);
+    if(idPedido && idPedido !== l.id) return null;
+    try{
+      const mapa = await l.promesa;
+      const clave = typeof window.iasynClaveLote === 'function' ? window.iasynClaveLote(accion,parametros||{}) : '';
+      if(!mapa || !clave || !mapa.has(clave)) return null;
+      return { data: mapa.get(clave) };
+    }catch(_e){ return null; }
+  }
 
   function esc(v){
     return texto(v)
@@ -179,6 +220,8 @@
   async function consultarColeccionOficial(accion){
     const base = obtenerEndpointIASYN();
     if(!base) throw new Error('IASYN-2 no configurado: consulta oficial deshabilitada');
+    const delLote = await leerDeLoteVista(accion,{});
+    if(delLote) return registrosOficiales(delLote.data);
     const q = new URLSearchParams({accion,_:String(Date.now())});
     const res = await fetch(base+'?'+q.toString(),{method:'GET',cache:'no-store',redirect:'follow'});
     if(!res.ok) throw new Error('Error HTTP '+res.status);
@@ -1288,7 +1331,7 @@
     if(seccionNorm.includes('certificados')) return contar('.avi-cert-page');
     if(seccionNorm.includes('recomendaciones')) return contar('.avi-rec-page');
     if(seccionNorm === 'recetas') return contar('.avi-rx-card');
-    if(seccionNorm === 'plan'){
+    if(seccionNorm === 'plan' || seccionNorm === 'plan terapeutico'){
       // Cada apartado clínico cuenta una vez; cada orden formal, una vez.
       return contar('.avi-plan-block:not([data-avi-ordenes-formales])') +
         contar('.avi-orden-formal') +
@@ -1301,7 +1344,7 @@
     const sec=slot?.querySelector('.avi-section');
     if(!sec) return;
     const contenido=sec.querySelector('.avi-section-body')?.innerHTML || '';
-    const total=contarRegistrosVisiblesVistaIntegral('Plan',contenido);
+    const total=contarRegistrosVisiblesVistaIntegral('Plan terapéutico',contenido);
     const label=sec.querySelector('.avi-section-label');
     if(!label) return;
     let contador=label.querySelector('.avi-section-count');
@@ -1450,7 +1493,7 @@
       bloqueDOM('Interconsulta',grupos.interconsultas),
       bloqueDOM('Evaluaciones',grupos.evaluaciones),
       bloqueDOM('Próximo control',grupos.proximoControl),
-      bloqueDOM('Indicaciones para el paciente',grupos.indicaciones)
+      bloqueDOM('Indicaciones',grupos.indicaciones)
     ].filter(Boolean).join('');
   }
 
@@ -1586,7 +1629,7 @@
       plan,'indicaciones_paciente','indicaciones','indicacionesPaciente'
     );
     if(indicaciones){
-      bloques.push(bloquePlanPersistidoLista('Indicaciones para el paciente',indicaciones));
+      bloques.push(bloquePlanPersistidoLista('Indicaciones',indicaciones));
     }
 
     return bloques.filter(Boolean).join('');
@@ -1828,7 +1871,10 @@
     let plan = null;
 
     try{
-      if(typeof window.buscarPlanClinicoPorAtencionDesdeSheets === 'function'){
+      const planLote = await leerDeLoteVista('buscarPlanPorAtencion',{id_atencion:id});
+      if(planLote){
+        plan = planLote.data || null;   /* misma respuesta que buscarPlanClinicoPorAtencionDesdeSheets */
+      }else if(typeof window.buscarPlanClinicoPorAtencionDesdeSheets === 'function'){
         plan = await window.buscarPlanClinicoPorAtencionDesdeSheets(id);
       }else{
         plan = await getSoloLecturaVistaIntegral(
@@ -1863,7 +1909,7 @@
       });
 
       slotPlan.innerHTML = seccion(
-        'Plan','bi-list-check',htmlPlan,true
+        'Plan terapéutico','bi-list-check',htmlPlan,true
       );
       incluirOrdenesEnPlanVista(overlay,id);
     }
@@ -2251,6 +2297,9 @@
     try{
       const base = obtenerEndpointIASYN();
       if(!base) return null;
+
+      const delLote = await leerDeLoteVista(accion,parametros);
+      if(delLote) return delLote.data;
 
       const qs = new URLSearchParams();
       qs.set('accion',accion);
@@ -4079,14 +4128,14 @@
     );
 
     const diagnosticos = seccion(
-      'Diagnósticos','bi-journal-medical',
+      'Diagnóstico CIE-10','bi-journal-medical',
       diagnosticosVistaHTML(),true
     );
 
     const hayRecetasAsociadas = recetasPorAtencion(idAtencion).length > 0;
 
     const planInicial = seccion(
-      'Plan','bi-list-check',
+      'Plan terapéutico','bi-list-check',
       planHTML({ omitirMedicamentos:hayRecetasAsociadas }),true
     );
 
@@ -4232,6 +4281,7 @@
     }
 
     cerrar();
+    iniciarLoteVista(id);   /* IASYN 2.4.0: todas las lecturas en 1 pedido, en paralelo con la apertura */
 
     const o = document.createElement('div');
     o.id = 'auroVistaIntegralOverlay';
@@ -4288,6 +4338,7 @@
       btn.innerHTML = '<i class="bi bi-arrow-repeat"></i> Actualizando…';
 
       try{
+        iniciarLoteVista(id);   /* IASYN 2.4.0: datos frescos en 1 pedido */
         renderizar(id);
         await new Promise(r=>setTimeout(r,180));
         btn.innerHTML = '<i class="bi bi-check2"></i> Actualizada';

@@ -745,7 +745,7 @@
       return;
     }
 
-    if(totales.final===0 && !confirm('La cuenta quedará en $0.00. ¿Confirma que corresponde a una cortesía o atención sin cobro?')){
+    if(totales.final===0 && !(await (window.iasynSiNo||window.confirm)('La cuenta quedará en $0.00. ¿Confirma que corresponde a una cortesía o atención sin cobro?'))){
       return;
     }
 

@@ -21,6 +21,9 @@
    anulada/cancelada/archivada queda bloqueada.
  - Fecha clínica: YYYY-MM-DD en America/Guayaquil.
  - creado_en / actualizado_en son responsabilidad del backend.
+ - IASYN 2.4.0 (01/12/2026): preguntas con mensaje elegante (iasynSiNo /
+   iasynTextoSN) en lugar de la ventanita gris; firma con menos mensajes y con
+   consulta de firmado + vínculo al motor + logo leídos A LA VEZ.
 ************************************************************************/
 (function(){
 'use strict';
@@ -598,15 +601,15 @@ async function solicitarJustificacionGlobal(opciones={}){
       correccion_excepcional:txt(r.correccion_excepcional)||'NO'
     };
   }
-  const entrada=window.prompt('CORRECCIÓN CLÍNICA - JUSTIFICATIVO OBLIGATORIO\n\nEscriba un motivo breve:');
+  const entrada=await (window.iasynTextoSN||window.prompt)('CORRECCIÓN CLÍNICA - JUSTIFICATIVO OBLIGATORIO\n\nEscriba un motivo breve:');
   if(entrada===null) return null;
   const motivo=txt(entrada);
   if(motivo.length<3){ window.alert('La justificación es obligatoria.'); return null; }
   return {motivo_correccion:motivo,motivo_correccion_tipo:'Corrección clínica',motivo_correccion_detalle:motivo,correccion_excepcional:'NO'};
 }
 
-function solicitarJustificacion(titulo){
-  const motivo=window.prompt(String(titulo||'Justificación obligatoria')+'\n\nEscriba el motivo clínico o administrativo de esta acción:');
+async function solicitarJustificacion(titulo){
+  const motivo=await (window.iasynTextoSN||window.prompt)(String(titulo||'Justificación obligatoria')+'\n\nEscriba el motivo clínico o administrativo de esta acción:');
   if(motivo===null) return null;
   const limpio=txt(motivo);
   if(limpio.length<3){ window.alert('La justificación es obligatoria y debe tener al menos 3 caracteres.'); return null; }
@@ -908,7 +911,7 @@ async function actualizarOrdenesSeguro(){
   if(state.guardando){ aviso('Espere: se está guardando la orden.','warn'); return null; }
   if(state.firmaProcesos && state.firmaProcesos.size){ aviso('Hay una firma en proceso. Espere a que termine antes de actualizar.','warn'); return null; }
   if(document.getElementById('iasynOrdenMedicaEditorModal')){
-    if(!window.confirm('Tiene el editor de la orden abierto.\n\n¿Actualizar de todas formas? Se perderán los cambios sin guardar del editor.')) return null;
+    if(!(await (window.iasynSiNo||window.confirm)('Tiene el editor de la orden abierto.\n\n¿Actualizar de todas formas? Se perderán los cambios sin guardar del editor.'))) return null;
     cerrarEditorFormal();
   }
   const btn=document.getElementById('iasynOrdenMedicaBtnActualizar');
@@ -986,7 +989,7 @@ async function emitir(){
     data=datosDocumentoDesdePlan(diagnosticosElegidosOrden(diagnosticos));
   }catch(e){aviso('No se pudo verificar CIE-10: '+(e.message||e),'err');return;}
 
-  if(!confirm(`Se emitirá una orden médica formal con ${data.detalle_json.items.length} ítem(s). ¿Continuar?`)) return;
+  if(!(await (window.iasynSiNo||window.confirm)(`Se emitirá una orden médica formal con ${data.detalle_json.items.length} ítem(s). ¿Continuar?`))) return;
 
   if(txt(contexto().id)!==idEmision) return aviso('Cambió la atención. Emisión cancelada.','err');
   setGuardando(true);
@@ -1110,7 +1113,7 @@ function editarFormal(id){
     const itemsNuevos=recogerItemsEditorFormal(modal); if(!itemsNuevos.length){alert('La orden formal debe contener al menos un ítem.');return;}
     const ctxAhora=contexto(); if(txt(ctxAhora.id)!==txt(reg.id_atencion)){alert('La atención seleccionada cambió. No se guardó la corrección.');return;}
     const justificacion=await solicitarJustificacionGlobal({excepcional:false}); if(!justificacion) return;
-    if(!confirm('Se creará una nueva versión de esta orden y la versión anterior quedará como reemplazada. ¿Continuar?')) return;
+    if(!(await (window.iasynSiNo||window.confirm)('Se creará una nueva versión de esta orden y la versión anterior quedará como reemplazada. ¿Continuar?'))) return;
     const dataCorreccion=datosCorreccionDesdeDocumento(reg,itemsNuevos,justificacion); const guardarBtn=modal.querySelector('[data-aom-guardar-editor]'); if(guardarBtn) guardarBtn.disabled=true;
     try{ const r=await post('editarOrdenMedica',dataCorreccion); if(!respuestaOk(r)) throw Error(txt(r?.error||r?.mensaje||r?.message)||'No se pudo editar la orden.'); cerrarEditorFormal(); await cargar(); aviso('Corrección guardada. Se creó una nueva versión y se conservó la anterior.','ok');
       try{ if(txt(window.getIdAtencionActiva?.())===txt(reg.id_atencion)) document.dispatchEvent(new CustomEvent('aurosanax:orden-medica-guardada',{detail:{id_atencion:txt(reg.id_atencion),contexto_epoch:window.getContextoAtencionEpoch?.(),confirmado:true,correccion:true}})); }catch(_e){} /* IASYN2 VOZ V1.3: aviso de corrección, tras respuesta OK */ }
@@ -1168,7 +1171,7 @@ async function anular(id){
   if(!justificacion) return;
   const motivo=justificacionTexto(justificacion);
 
-  if(!confirm(`La orden ${id} no se borrará físicamente. Quedará ANULADA y conservará su trazabilidad. ¿Continuar?`)) return;
+  if(!(await (window.iasynSiNo||window.confirm)(`La orden ${id} no se borrará físicamente. Quedará ANULADA y conservará su trazabilidad. ¿Continuar?`))) return;
 
   const detalle=parse(reg.detalle_json);
   const detalleActualizado=Object.assign({},detalle,{
@@ -1360,12 +1363,23 @@ function estilosImpresion(){
 }
 
 /* Firma IASYN: solo HTML estático, sin scripts ni atributos de eventos. */
+/* IASYN 2.4.0 VELOCIDAD: logo institucional para firma pedido una vez y reutilizado
+   10 minutos (misma respuesta). Si cambia el logo configurado, se vuelve a pedir. */
+let logoFirmaOrdenCache=null;
+function logoFirmaOrdenCacheado(){
+  const clave=txt(state.configuracion?.logo);
+  if(logoFirmaOrdenCache && logoFirmaOrdenCache.clave===clave && Date.now()-logoFirmaOrdenCache.en<600000) return logoFirmaOrdenCache.promesa;
+  const promesa=postFirmaOrden('obtenerLogoInstitucionalFirma',{});
+  logoFirmaOrdenCache={en:Date.now(),clave,promesa};
+  promesa.then(r=>{ if(!r||!r.disponible) logoFirmaOrdenCache=null; },()=>{ logoFirmaOrdenCache=null; });
+  return promesa;
+}
 async function resolverLogoFirmaOrden(data){
   const cfg=data?.detalle_json?.centro||{};
   const fuente=txt(cfg.logo||state.configuracion?.logo);
   if(/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(fuente)) return fuente;
   try{
-    const r=await postFirmaOrden('obtenerLogoInstitucionalFirma',{});
+    const r=await logoFirmaOrdenCacheado();
     const imagen=txt(r?.data_url);
     if(r?.disponible && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(imagen)) return imagen;
   }catch(e){console.warn('IASYN Órdenes: logo no incrustado',e);}
@@ -1570,7 +1584,7 @@ async function cancelarFirmaOrden(id){
   if(txt(contexto().id)!==txt(proceso.id_atencion)||txt(reg.id_atencion)!==txt(proceso.id_atencion)){
     return aviso('Cambió la atención: no se cancelará una firma de otra atención.','err');
   }
-  if(!window.confirm('¿Cancelar únicamente la solicitud de firma electrónica? La orden médica NO será anulada.')) return;
+  if(!(await (window.iasynSiNo||window.confirm)('¿Cancelar únicamente la solicitud de firma electrónica? La orden médica NO será anulada.'))) return;
   proceso.cancelando=true;
   proceso.cancelacionSolicitada=true;
   render();
@@ -1616,20 +1630,36 @@ async function solicitarFirmaOrden(id){
   if(state.firmaProcesos.has(id)) return aviso('Ya existe una solicitud de firma en curso.','warn');
   let proceso=null;
   try{
+    /* IASYN 2.4.0 VELOCIDAD (igual que Recomendaciones 2.3.1): el vínculo con el motor
+       de esta computadora, la consulta «¿ya está firmada?» y la preparación del
+       documento arrancan A LA VEZ. Mismos controles y mismo orden de decisión. */
+    try{
+      const v3=window.iasynFirmaLocalV3;
+      if(v3 && typeof v3.precalentar==='function') v3.precalentar();
+    }catch(_e){}
+    const regPrevio=state.ordenesEmitidas.find(x=>txt(x.id_orden)===id);
+    const consultaPrevia=regPrevio ? consultarFirmaOrden(regPrevio).then(r=>({r}),e=>({e})) : null;
+    aviso('Preparando la firma de la orden…');
     const solicitud=await prepararSolicitudFirmaOrden(id);
     if(state.firmasPorDocumento[id]) return verOrdenFirmada(id);
     const reg=state.ordenesEmitidas.find(x=>txt(x.id_orden)===id);
-    const existente=await consultarFirmaOrden(reg);
+    let existente;
+    if(consultaPrevia && reg===regPrevio){
+      const q=await consultaPrevia;
+      if(q.e) throw q.e;
+      existente=q.r;
+    }else{
+      existente=await consultarFirmaOrden(reg);
+    }
     if(existente){
       state.firmasPorDocumento[id]=existente;
       render();
       return aviso('Esta versión ya está firmada. Use Ver firmado.','ok');
     }
-    if(!window.confirm('¿Firmar electrónicamente esta versión de la orden médica?')) return;
+    if(!(await (window.iasynSiNo||window.confirm)('¿Firmar electrónicamente esta versión de la orden médica?'))){ aviso(''); return; }
     proceso={id_atencion:solicitud.id_atencion,id_solicitud:'',cancelado:false,cancelando:false,cancelacionSolicitada:false};
     state.firmaProcesos.set(id,proceso);
     render();
-    aviso('Enviando orden médica para una firma electrónica…');
     const r=await postFirmaOrden('firmarDocumento',solicitud);
     if(txt(r.estado_firma).toUpperCase()==='FIRMADO'){
       const firmada=await esperarArchivoFirmadoOrden(reg,proceso);
@@ -1646,7 +1676,8 @@ async function solicitarFirmaOrden(id){
       return;
     }
     render();
-    aviso('Solicitud creada. Firme el PDF en Adobe y guárdelo.');
+    aviso('Firmando… elija Automática o Manual en la ventana del motor.');
+    let avisoTomada=false;   /* IASYN 2.4.0: el aviso de «motor abierto» sale una sola vez */
     const inicio=Date.now();
     while(Date.now()-inicio<35*60*1000){
       if(proceso.cancelado) return;
@@ -1675,7 +1706,7 @@ async function solicitarFirmaOrden(id){
         return;
       }
       if(['ERROR','EXPIRADA'].includes(valor)) throw Error(txt(estado.error)||'La firma terminó en estado '+valor+'.');
-      if(valor==='TOMADA') aviso('Adobe está abierto. Firme la orden y guarde el PDF.');
+      if(valor==='TOMADA' && !avisoTomada){ avisoTomada=true; aviso('El motor abrió la orden. Siga los pasos en su ventana.'); }
     }
     throw Error('La firma sigue pendiente. Consulte nuevamente el estado antes de intentar otra firma.');
   }catch(e){

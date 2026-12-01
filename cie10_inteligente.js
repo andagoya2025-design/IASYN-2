@@ -920,7 +920,7 @@
       return;
     }
 
-    const confirmar = confirm(
+    const confirmar = await (window.iasynSiNo||window.confirm)(
       'Esto guardará el diagnóstico estructurado de la consulta y agregará las sugerencias al Plan Clínico.\n\n' +
       'Revise y modifique antes de guardar o emitir receta.\n\n' +
       '¿Desea continuar?'

@@ -249,7 +249,7 @@
     const n = normalizar(valor);
     if(n === 'ATENCION') return 'Atención';
     if(n === 'DIAGNOSTICO') return 'Diagnóstico';
-    if(n === 'PLAN') return 'Plan clínico';
+    if(n === 'PLAN') return 'Plan terapéutico';
     if(n === 'RECETA') return 'Receta';
     if(n === 'HISTORIA_CLINICA') return 'Historia clínica';
     return texto(valor) || '—';

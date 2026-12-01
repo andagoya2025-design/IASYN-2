@@ -2016,7 +2016,7 @@ function auroPlanRenderSugerenciasDiagnosticas(){
 
             const detalles = [
               auroPlanSeccionSeleccionableDx('Órdenes / estudios / procedimientos','bi-file-earmark-medical','orden',g.ordenes,grupoIndex,g.codigo),
-              auroPlanSeccionSeleccionableDx('Indicaciones para el paciente','bi-clipboard-check','indicacion',g.indicaciones,grupoIndex,g.codigo),
+              auroPlanSeccionSeleccionableDx('Indicaciones','bi-clipboard-check','indicacion',g.indicaciones,grupoIndex,g.codigo),
               auroPlanSeccionLecturaDx('Seguimiento sugerido','bi-calendar-check',g.controles,false),
               auroPlanSeccionLecturaDx('Alertas clínicas','bi-exclamation-triangle',g.alertas,true),
               auroPlanSeccionLecturaDx('Notas del protocolo','bi-info-circle',g.notas,false)
@@ -4450,13 +4450,13 @@ function auroPlanTokenControlClinico(){
 }
 
 if(typeof window.auroSolicitarMotivoCorreccionClinica !== 'function'){
-    window.auroSolicitarMotivoCorreccionClinica = function(opciones){
+    window.auroSolicitarMotivoCorreccionClinica = async function(opciones){   /* IASYN 2.4.0: mensaje elegante (quien llama ya usa await) */
         opciones = opciones || {};
         const excepcional = !!opciones.excepcional;
         const titulo = excepcional
             ? 'ENMIENDA EXCEPCIONAL - JUSTIFICATIVO OBLIGATORIO'
             : 'CORRECCIÓN CLÍNICA - MOTIVO OBLIGATORIO';
-        const entrada = window.prompt(
+        const entrada = await (window.iasynTextoSN||window.prompt)(
             titulo + '\n\n' +
             '1. Error de digitación\n' +
             '2. Omisión\n' +
@@ -4484,7 +4484,7 @@ if(typeof window.auroSolicitarMotivoCorreccionClinica !== 'function'){
 
         let detalle = '';
         if(tipo === 'Otro'){
-            const otro = window.prompt('Escriba un justificativo breve:');
+            const otro = await (window.iasynTextoSN||window.prompt)('Escriba un justificativo breve:');
             if(otro === null) return null;
             detalle = String(otro || '').trim();
             if(detalle.length < 3){
