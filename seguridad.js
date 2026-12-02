@@ -1422,6 +1422,16 @@
             ) +
             opcionSeleccionada('SECRETARIA', usuario.rol || 'SECRETARIA', 'Secretaría') +
           '</select></div>' +
+        /* IASYN 02/12/2026 · Vincular el usuario con su ficha de médico (columna id_medico,
+           que el servidor ya guarda). Así cada cambio clínico queda a nombre del médico real. */
+        '<div class="col-md-6"><label class="form-label fw-bold">Ficha de médico</label>' +
+          '<select id="segIdMedico" class="form-select" data-actual="' + escaparHtml(usuario.id_medico || '') + '">' +
+            '<option value="">Sin vincular (secretaría o administración)</option>' +
+            (usuario.id_medico
+              ? '<option value="' + escaparHtml(usuario.id_medico) + '" selected>' + escaparHtml(usuario.id_medico) + '</option>'
+              : '') +
+          '</select>' +
+          '<div class="small text-muted mt-1">Para usuarios médicos: elija su ficha.</div></div>' +
         '<div class="col-md-6"><label class="form-label fw-bold">Estado</label>' +
           '<select id="segEstado" class="form-select">' +
             opcionSeleccionada('Activo', usuario.estado || 'Activo', 'Activo') +
@@ -1475,6 +1485,40 @@
     if (selectorRol && !usuarioEditandoId) {
       selectorRol.addEventListener('change', aplicarPermisosDelRolSeleccionado);
     }
+    cargarOpcionesMedicoUsuario_();
+  }
+
+  /* IASYN 02/12/2026 · Llena «Ficha de médico» con los médicos registrados.
+     Si la lista no carga, el valor actual se conserva tal cual. */
+  let medicosParaUsuarios_ = null;
+  async function cargarOpcionesMedicoUsuario_() {
+    const selector = document.getElementById('segIdMedico');
+    if (!selector) return;
+    const actual = textoSeguro(selector.getAttribute('data-actual'));
+    try {
+      if (!Array.isArray(medicosParaUsuarios_)) {
+        const lista = await apiGet('listarMedicos', {});
+        medicosParaUsuarios_ = Array.isArray(lista) ? lista : (lista && Array.isArray(lista.data) ? lista.data : []);
+      }
+      if (!document.body.contains(selector)) return;
+      let html = '<option value="">Sin vincular (secretaría o administración)</option>';
+      let encontrado = !actual;
+      medicosParaUsuarios_.forEach(function (m) {
+        const id = textoSeguro(m.id_medico);
+        if (!id) return;
+        const nombre = [textoSeguro(m.nombres), textoSeguro(m.apellidos)].filter(Boolean).join(' ') || id;
+        const extra = textoSeguro(m.estado) && textoSeguro(m.estado) !== 'Activo' ? ' (' + textoSeguro(m.estado) + ')' : '';
+        if (id === actual) encontrado = true;
+        html += '<option value="' + escaparHtml(id) + '"' + (id === actual ? ' selected' : '') + '>' +
+          escaparHtml(nombre + extra) + '</option>';
+      });
+      if (!encontrado) {
+        html += '<option value="' + escaparHtml(actual) + '" selected>' + escaparHtml(actual) + '</option>';
+      }
+      selector.innerHTML = html;
+    } catch (error) {
+      console.warn('IASYN Usuarios: no se pudo cargar la lista de médicos.', error);
+    }
   }
 
 
@@ -1487,6 +1531,7 @@
       email: valorElemento('segEmail'),
       telefono: valorElemento('segTelefono'),
       requiere_cambio_clave: valorElemento('segCambioClave') || 'SI',
+      id_medico: document.getElementById('segIdMedico') ? valorElemento('segIdMedico') : undefined,
       permisos: obtenerPermisosFormulario(),
       token: exigirTokenAdministrativo()
     };

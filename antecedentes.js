@@ -949,6 +949,17 @@ function auroCargarAntecedentesDesdeHistoria(h, modo){
   if(typeof auroV21LimpiarEstadoBotonesManuales_==='function')auroV21LimpiarEstadoBotonesManuales_();
   if(!h) return;
 
+  /* IASYN 01/12/2026 · Antes de pintar la historia se limpia la pantalla de Antecedentes.
+     Motivo: si un campo de la nueva paciente venía vacío (p. ej. gineco-obstétricos),
+     quedaban a la vista los datos de la paciente anterior. Solo pantalla: no guarda nada. */
+  try{
+    if(typeof window.auroLimpiarAntecedentesVisualesPaciente==='function'){
+      window.auroLimpiarAntecedentesVisualesPaciente();
+    }
+  }catch(errorLimpieza){
+    console.warn('IASYN Antecedentes: no se pudo limpiar antes de cargar.', errorLimpieza);
+  }
+
   setValueIfExists('hcAntecedentesPersonales', h.antecedentes_personales || '');
   cargarAntecedentesPersonalesCompletos(h.antecedentes_personales || '');
 
@@ -973,6 +984,12 @@ function auroCargarAntecedentesPreviosPaciente(idPaciente){
   if(editingHistoryId) return;
   const h = auroUltimaHistoriaConAntecedentes(idPaciente);
   if(!h){
+    /* IASYN 01/12/2026 · Paciente sin antecedentes: no dejar a la vista los de la anterior. */
+    try{
+      if(typeof window.auroLimpiarAntecedentesVisualesPaciente==='function'){
+        window.auroLimpiarAntecedentesVisualesPaciente();
+      }
+    }catch(_e){}
     auroMostrarAntecedentesPrevios(null);
     return;
   }
@@ -1852,7 +1869,7 @@ function auroV21WrapTiempoInput(input, unidades, unidadInicial){
     const op = document.createElement('option');
     op.value = u;
     op.textContent = u;
-    if(u === unidadInicial) op.selected = true;
+    if(u === unidadInicial){ op.selected = true; op.defaultSelected = true; }   /* IASYN 01/12/2026: unidad de fábrica para la limpieza */
     select.appendChild(op);
   });
   wrap.appendChild(select);
@@ -5463,7 +5480,10 @@ function recopilarAntecedentesPersonalesCompletos(){
       if(opcionVacia){
         control.value = '';
       }else{
-        control.selectedIndex = -1;
+        /* IASYN 01/12/2026: volver a la unidad de fábrica (años, días…) en vez de dejarla en blanco. */
+        const opcionFabrica = [...control.options].find(opt => opt.defaultSelected);
+        if(opcionFabrica) control.value = opcionFabrica.value;
+        else control.selectedIndex = control.options.length ? 0 : -1;   /* igual que al abrir la página */
       }
       return;
     }
@@ -6881,4 +6901,87 @@ function recopilarAntecedentesPersonalesCompletos(){
   };
   alertaFiltrada.__auroAntAvisosV1 = true;
   window.alert = alertaFiltrada;
+})();
+
+/* ============================================================
+   IASYN · CANDADO DE ANTECEDENTES POR PACIENTE (01/12/2026)
+   Cada vez que la pantalla de Antecedentes se pinta o se limpia,
+   queda «sellada» con el paciente al que pertenece.
+   Al guardar la historia, si el sello es de OTRO paciente, NO se
+   guarda y se avisa. Así los antecedentes de un paciente nunca se
+   pueden grabar en otro. No cambia cómo se guarda ni la base de datos.
+   ============================================================ */
+(function(){
+  'use strict';
+  if(window.__auroCandadoAntecedentesV1) return;
+  window.__auroCandadoAntecedentesV1 = true;
+
+  const PANEL_ID = 'hc_antecedentes';
+  function txt_(v){ return String(v === null || v === undefined ? '' : v).trim(); }
+  function pacienteSeleccionado_(){ return txt_(document.getElementById('hcPacienteSelect')?.value); }
+  function sellar_(id){
+    const panel = document.getElementById(PANEL_ID);
+    if(!panel) return;
+    const v = txt_(id);
+    if(panel.dataset.auroAntPaciente !== v) panel.dataset.auroAntPaciente = v;
+  }
+  window.auroSelloAntecedentesPaciente = function(){
+    return txt_(document.getElementById(PANEL_ID)?.dataset.auroAntPaciente);
+  };
+
+  /* 1) Al pintar una historia: el sello es el paciente de esa historia. */
+  function envolverCargador_(){
+    const actual = window.auroCargarAntecedentesDesdeHistoria;
+    if(typeof actual !== 'function' || actual.__auroCandadoV1) return;
+    const envuelto = function(h){
+      const r = actual.apply(this, arguments);
+      try{ if(h && h.id_paciente) sellar_(h.id_paciente); }catch(_e){}
+      return r;
+    };
+    envuelto.__auroCandadoV1 = true;
+    Object.keys(actual).forEach(k => { try{ envuelto[k] = actual[k]; }catch(_e){} });
+    envuelto.__auroCandadoV1 = true;
+    window.auroCargarAntecedentesDesdeHistoria = envuelto;
+  }
+
+  /* 2) Al limpiar: la pantalla vacía pertenece al paciente seleccionado. */
+  function envolverLimpieza_(){
+    const actual = window.auroLimpiarAntecedentesVisualesPaciente;
+    if(typeof actual !== 'function' || actual.__auroCandadoV1) return;
+    const envuelto = function(){
+      const r = actual.apply(this, arguments);
+      try{ sellar_(pacienteSeleccionado_()); }catch(_e){}
+      return r;
+    };
+    envuelto.__auroCandadoV1 = true;
+    window.auroLimpiarAntecedentesVisualesPaciente = envuelto;
+  }
+
+  /* 3) Al guardar: si el sello es de otro paciente, se bloquea. */
+  function envolverGuardado_(){
+    const actual = window.guardarHistoriaClinicaERP;
+    if(typeof actual !== 'function' || actual.__auroCandadoV1) return;
+    const envuelto = async function(){
+      const sello = window.auroSelloAntecedentesPaciente();
+      const paciente = pacienteSeleccionado_();
+      if(sello && paciente && sello !== paciente){
+        console.warn('IASYN Antecedentes: guardado BLOQUEADO; la pantalla tenía antecedentes de otro paciente.', { sello, paciente });
+        alert('Por seguridad no se guardó.\n\nLos antecedentes que se ven en pantalla pertenecen a otro paciente.\n' +
+              'Vuelva a abrir la historia de este paciente (o recargue la página) y revise los datos antes de guardar.');
+        return { success:false, bloqueado:true, message:'Antecedentes de otro paciente en pantalla.' };
+      }
+      return actual.apply(this, arguments);
+    };
+    Object.keys(actual).forEach(k => { try{ envuelto[k] = actual[k]; }catch(_e){} });
+    envuelto.__auroCandadoV1 = true;
+    window.guardarHistoriaClinicaERP = envuelto;
+  }
+
+  function instalar_(){
+    envolverCargador_();
+    envolverLimpieza_();
+    envolverGuardado_();   /* va por fuera de todos los demás: revisa antes que nada */
+  }
+  if(document.readyState === 'complete') setTimeout(instalar_, 0);
+  else window.addEventListener('load', function(){ setTimeout(instalar_, 0); }, { once:true });
 })();

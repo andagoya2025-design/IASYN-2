@@ -416,7 +416,8 @@
           '<div class="iasyn-tema-botones">' + (t.logo
             ? '<button type="button" class="btn-line btn-sm" data-tema-accion="logo"><i class="bi bi-magic"></i> Detectar</button>'
             : '<button type="button" class="btn-line btn-sm" data-tema-accion="ver">Vista previa</button>' +
-              (esActual ? '' : '<button type="button" class="btn-auro btn-sm" data-tema-accion="usar">Usar</button>')) +
+              (esActual ? '' : '<button type="button" class="btn-auro btn-sm" data-tema-accion="usar">Usar</button>') +
+              (/^ant\d+$/.test(t.id) ? '<button type="button" class="btn-line btn-sm" data-tema-accion="quitar" title="Borrar este tema guardado"><i class="bi bi-trash"></i> Quitar</button>' : '')) +
           '</div></div>';
       }).join('') + '</div>' +
       (vistaPreviaTema ? '<div class="iasyn-tema-aviso"><i class="bi bi-eye"></i> Viendo «' + textoSeguroCentro(vistaPreviaTema.nombre) + '» (todavía no se guarda).' +
@@ -430,6 +431,22 @@
         const tema = lista.find(t => t.id === id) || vistaPreviaTema;
         const nombre = document.getElementById('cfgNombreClinica') ? document.getElementById('cfgNombreClinica').value.trim() : '';
         if(accion === 'logo'){ const bd = document.getElementById('iasynDetectarColores'); if(bd) bd.click(); return; }
+        /* IASYN: borrar un tema guardado que no gustó (no cambia los colores en uso). */
+        if(accion === 'quitar'){
+          const n = Number(String(id).replace('ant',''));
+          const ok = await (window.iasynSiNo || window.confirm)('¿Quitar el tema «' + (tema && tema.nombre || '') + '»? Los colores que usa ahora no cambian.');
+          if(!ok) return;
+          const temas = temasGuardadosCentro().filter((_t, i) => i !== n);
+          this.disabled = true;
+          try{
+            const rt = await apiPost('editarConfiguracion', {clave:'temas_marca', valor:JSON.stringify(temas), descripcion:'Temas de color anteriores (IASYN)', modulo:'centro_medico', tipo_dato:'json'});
+            if(!rt || !rt.success) throw new Error((rt && rt.message) || 'No se pudo quitar el tema.');
+            configuracionCentro.temas_marca = JSON.stringify(temas);
+            if(vistaPreviaTema && vistaPreviaTema.id === id){ vistaPreviaTema = null; aplicarOQuitar(Object.assign({nombre_clinica:nombre}, paletaActualCentro())); }
+            pintarTemasMarca();
+          }catch(e){ this.disabled = false; alert('No se pudo quitar el tema: ' + (e.message || e)); }
+          return;
+        }
         if(accion === 'ver'){
           vistaPreviaTema = tema;
           if(typeof window.iasynAplicarMarca === 'function') window.iasynAplicarMarca(Object.assign({nombre_clinica:nombre}, tema));

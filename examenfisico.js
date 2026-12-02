@@ -4257,3 +4257,89 @@ console.log('IASYN examenfisico.js cargado correctamente');
     'IASYN examenfisico.js: BARRERA SIN CAMBIOS REALES V1 instalada.'
   );
 })();
+
+/* ============================================================
+   IASYN · CANDADO DE EXAMEN FÍSICO POR ATENCIÓN (01/12/2026)
+   El examen en pantalla pertenece a la atención con la que se cargó
+   (examenFisicoState.atencionActual). Si al guardar la atención activa
+   es OTRA, no se guarda y se avisa. No cambia el guardado normal.
+   ============================================================ */
+(function(){
+  'use strict';
+  if(window.__auroCandadoExamenV1) return;
+  window.__auroCandadoExamenV1 = true;
+  function txt_(v){ return String(v === null || v === undefined ? '' : v).trim(); }
+  function instalar_(){
+    const actual = window.auroGuardarExamenFisicoSheets;
+    if(typeof actual !== 'function' || actual.__auroCandadoV1) return;
+    const envuelto = async function(){
+      let activa = '';
+      try{ activa = txt_(typeof window.getIdAtencionActiva === 'function' ? window.getIdAtencionActiva() : ''); }catch(_e){}
+      const cargada = txt_(window.examenFisicoState && window.examenFisicoState.atencionActual);
+      if(activa && cargada && activa !== cargada){
+        console.warn('IASYN Examen físico: guardado BLOQUEADO; la pantalla tenía el examen de otra atención.', { cargada, activa });
+        alert('Por seguridad no se guardó el examen físico.\n\nLo que se ve en pantalla pertenece a otra consulta.\n' +
+              'Vuelva a abrir la consulta de este paciente y revise los datos antes de guardar.');
+        return { success:false, bloqueado:true, message:'Examen físico de otra atención en pantalla.' };
+      }
+      return actual.apply(this, arguments);
+    };
+    Object.keys(actual).forEach(k => { try{ envuelto[k] = actual[k]; }catch(_e){} });
+    envuelto.__auroCandadoV1 = true;
+    window.auroGuardarExamenFisicoSheets = envuelto;
+  }
+  if(document.readyState === 'complete') setTimeout(instalar_, 0);
+  else window.addEventListener('load', function(){ setTimeout(instalar_, 0); }, { once:true });
+})();
+
+/* ============================================================
+   IASYN · CONTROL DE CÓDIGO CIE-10 AL AGREGAR (02/12/2026)
+   - Un código CIE-10 siempre empieza con una letra (O34.2, Z35.9).
+     Si falta la letra (p. ej. «342»), no se agrega y se avisa.
+   - Si el código es más largo que el de la OMS (versión de EE. UU.,
+     p. ej. «O26851»), se ofrece usar los 4 primeros caracteres («O268»).
+   - Los códigos válidos se agregan exactamente igual que antes.
+   ============================================================ */
+(function(){
+  'use strict';
+  if(window.__auroCie10ControlV1) return;
+  window.__auroCie10ControlV1 = true;
+
+  async function preguntar_(texto){
+    try{
+      if(typeof window.iasynSiNo === 'function') return !!(await window.iasynSiNo(texto));
+    }catch(_e){}
+    return window.confirm(texto);
+  }
+
+  function instalar_(){
+    const actual = window.agregarDiagnosticoCie10;
+    if(typeof actual !== 'function' || actual.__auroCie10V1) return;
+    const envuelto = async function(codigo, nombre){
+      const c = String(codigo || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if(c && !/^[A-Z]/.test(c)){
+        alert('El código «' + c + '» no es un CIE-10 válido: todo código CIE-10 empieza con una letra (por ejemplo O34.2).\n\nRevíselo antes de agregarlo.');
+        return;
+      }
+      if(c && !/^[A-Z][0-9]{2}[0-9A-Z]?$/.test(c)){
+        if(/^[A-Z][0-9]{2}[0-9A-Z]/.test(c)){
+          const corto = c.slice(0, 4);
+          const usar = await preguntar_(
+            'El código «' + c + '» es de la versión de Estados Unidos, no de la CIE-10 de la OMS.\n\n' +
+            '¿Desea agregarlo como «' + corto.slice(0, 3) + '.' + corto.slice(3) + '»?'
+          );
+          if(usar) return actual.call(this, corto, nombre);
+          return;
+        }
+        alert('El código «' + c + '» no tiene el formato CIE-10 (una letra y dos o tres números, por ejemplo O34.2).');
+        return;
+      }
+      return actual.apply(this, arguments);
+    };
+    Object.keys(actual).forEach(k => { try{ envuelto[k] = actual[k]; }catch(_e){} });
+    envuelto.__auroCie10V1 = true;
+    window.agregarDiagnosticoCie10 = envuelto;
+  }
+  if(document.readyState === 'complete') setTimeout(instalar_, 0);
+  else window.addEventListener('load', function(){ setTimeout(instalar_, 0); }, { once:true });
+})();
