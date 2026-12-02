@@ -199,6 +199,20 @@
     @keyframes spin{to{transform:rotate(360deg)}}
     @media(max-width:850px){.grid{grid-template-columns:1fr}.wrap{margin-top:18px}.hero,.card{border-radius:20px}}
     @media(max-width:540px){.cred-row{grid-template-columns:1fr}.actions button{width:100%}.modal-card{padding:18px}}
+
+    /* IASYN 2.7.0 · instalador mejorado */
+    .s26-clave{position:relative}
+    .s26-clave input{padding-right:56px}
+    .s26-ojo{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:40px;width:44px;padding:0;border-radius:10px;background:#fff7fb;border:1px solid #edcade;font-size:18px;line-height:1}
+    .s26-check{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:13.5px;color:var(--text);line-height:1.45}
+    .s26-check input{width:22px;height:22px;flex:0 0 22px;margin-top:1px}
+    .s26-barra{display:none;margin-top:16px}
+    .s26-barra .riel{height:12px;border-radius:99px;background:#f1e4ec;overflow:hidden}
+    .s26-barra .relleno{height:100%;width:0;background:linear-gradient(90deg,var(--primary),var(--primary3));transition:width .6s ease}
+    .s26-barra small{display:block;margin-top:6px;color:var(--muted);font-size:12.5px}
+    .s26-panel{display:none;margin-top:16px;padding:14px;border-radius:15px;border:1px solid #bbf7d0;background:var(--okbg);color:var(--ok);font-size:13.5px;line-height:1.5}
+    .s26-panel.mal{border-color:#fecdd3;background:var(--dangerbg);color:var(--danger)}
+    @media (max-width:640px){ button{min-height:50px} .actions button{flex:1 1 100%} }
   </style>
   <link rel="stylesheet" href="iasyn-marca.css?v=2.4.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
   <script src="iasyn-capa.js?v=2.4.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
@@ -206,7 +220,7 @@
 <body>
   <main class="wrap">
     <section class="hero">
-      <small>IASYN Clinical ERP · Setup V1.2</small>
+      <small>IASYN Clinical ERP · Setup V1.3</small>
       <h1>Instalación del sistema</h1>
       <p>
         Asistente técnico independiente. Conecta la copia del Google Sheet, prepara
@@ -241,6 +255,17 @@
           <div class="help">Si está vacío, IASYN crea una carpeta raíz propia en el Drive del propietario del Web App.</div>
         </div>
 
+        <div class="field">
+          <label for="claveAdmin">Contraseña del administrador (la elige la clínica)</label>
+          <div class="s26-clave"><input id="claveAdmin" type="password" autocomplete="new-password" placeholder="Mínimo 8, con letras y números"><button type="button" class="s26-ojo" data-ojo="claveAdmin" aria-label="Mostrar u ocultar la contraseña" title="Ver / ocultar">👁</button></div>
+          <div class="help">No se guarda en este navegador ni aparece en el resumen. Si la deja vacía, se crea una clave temporal como antes.</div>
+        </div>
+        <div class="field">
+          <label for="claveAdmin2">Repetir contraseña</label>
+          <div class="s26-clave"><input id="claveAdmin2" type="password" autocomplete="new-password" placeholder="Escríbala otra vez"><button type="button" class="s26-ojo" data-ojo="claveAdmin2" aria-label="Mostrar u ocultar la contraseña" title="Ver / ocultar">👁</button></div>
+        </div>
+        <label class="s26-check"><input id="chkRespaldo" type="checkbox"> <span>Activar respaldo diario (copia de la hoja cada noche). Viene <b>apagado</b>; se puede encender después en Configuración.</span></label>
+
         <div id="modoInstalacion" class="mode warn">
           Modo instalación · pendiente de completar
         </div>
@@ -262,6 +287,12 @@
           Ingrese la URL del Web App y el Google Sheet para comenzar.
         </div>
 
+        <div id="s26Barra" class="s26-barra" aria-live="polite">
+          <div class="riel"><div id="s26Relleno" class="relleno"></div></div>
+          <small id="s26Paso">Preparando…</small>
+        </div>
+        <div id="s26Prueba" class="s26-panel"></div>
+
         <div id="credenciales" class="credentials">
           <h3>Credenciales iniciales de Seguridad</h3>
           <div class="help">Solo aparecen si la hoja <b>usuarios</b> estaba vacía y se creó el Administrador inicial mediante la función de Seguridad existente.</div>
@@ -271,7 +302,7 @@
             <button class="line" type="button" data-copy-target="credUsuario">Copiar</button>
           </div>
           <div class="cred-row">
-            <strong>Clave temporal</strong>
+            <strong id="credClaveTitulo">Clave temporal</strong>
             <code id="credClave">—</code>
             <button class="line" type="button" data-copy-target="credClave">Copiar</button>
           </div>
@@ -283,6 +314,11 @@
           <code id="lineaConfig">—</code>
           <div class="actions">
             <button id="btnCopiarConfig" class="secondary" type="button">Copiar línea</button>
+            <button id="btnDescargarConfig" class="primary" type="button">Descargar iasyn-config.js listo</button>
+            <button id="btnMiArchivo" class="line" type="button">Usar mi archivo</button>
+            <input id="inpMiArchivo" type="file" accept=".js,text/javascript" hidden>
+            <button id="btnResumen" class="line" type="button">Imprimir resumen</button>
+            <button id="btnLogoColores" class="line" type="button">Poner logo y colores</button>
             <button id="btnIrLogin" class="line" type="button">Abrir login</button>
           </div>
         </div>
@@ -333,7 +369,7 @@
     </div>
 
     <div class="footer">
-      IASYN Setup V1.2 · El instalador no administra nombre, logo, médicos, servicios,
+      IASYN Setup V1.3 · El instalador no administra nombre, logo, médicos, servicios,
       finanzas ni permisos cotidianos. Esas funciones permanecen en sus módulos propietarios.
     </div>
   </main>
@@ -376,6 +412,6 @@
     </div>
   </div>
 
-  <script src="instalacion.js?v=2.4.0"></script>
+  <script src="instalacion.js?v=2.7.0"></script>
 </body>
 </html>

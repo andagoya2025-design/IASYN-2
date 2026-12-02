@@ -6046,6 +6046,10 @@ window.auroPlanGuardarPlanClinicoConUXPlanJS = guardarPlanClinicoConUX;
             etiqueta = 'CAMBIOS SIN GUARDAR';
             clase = 'warn';
             boton = {texto:'Guarde la receta antes de firmar',clase:'',accion:'',disabled:true};
+        }else if(e === 'RECETA_SIN_CONFIRMAR'){
+            etiqueta = 'SIN CONFIRMAR · TOQUE ↻';
+            clase = 'warn';
+            boton = {texto:'Guarde la receta para firmar',clase:'',accion:'',disabled:true};
         }else if(e === 'ERROR'){
             etiqueta = 'NO SE PUDO CONSULTAR';
             clase = 'err';
@@ -6146,8 +6150,26 @@ window.auroPlanGuardarPlanClinicoConUXPlanJS = guardarPlanClinicoConUX;
             const r = await api.obtenerEstadoFirmaActual();
             if(token !== secuencia) return null;
             if(idAtencionActiva() !== idEsperado) return null;
-            const normalizado = normalizarRespuestaEstado(r,idEsperado);
+            let normalizado = normalizarRespuestaEstado(r,idEsperado);
             if(normalizado.id_atencion && normalizado.id_atencion !== idEsperado) return null;
+            /* IASYN 2.7.0 · AVISO DE RECETA: si la hoja responde vacío o lento, se
+               reintenta UNA vez antes de decir que no hay receta. No firma ni guarda. */
+            if(normalizado.estado === 'RECETA_NO_GUARDADA'){
+                await new Promise(function(ok){ setTimeout(ok, 2000); });
+                if(token !== secuencia || idAtencionActiva() !== idEsperado) return null;
+                let r2 = null;
+                try{ r2 = await api.obtenerEstadoFirmaActual(); }catch(_e2){ r2 = null; }
+                if(token !== secuencia || idAtencionActiva() !== idEsperado) return null;
+                const n2 = normalizarRespuestaEstado(r2,idEsperado);
+                if(n2.id_atencion && n2.id_atencion !== idEsperado) return null;
+                normalizado = n2;
+                if(normalizado.estado === 'RECETA_NO_GUARDADA'){
+                    normalizado = Object.assign({},normalizado,{
+                        estado:'RECETA_SIN_CONFIRMAR',
+                        mensaje:'No se encontró una receta guardada para esta atención. Si ya la guardó, la hoja pudo tardar: toque ↻.'
+                    });
+                }
+            }
             estadoActual = normalizado;
             pintar();
             return estadoActual;

@@ -22,13 +22,13 @@
  *
  * IMPORTANTE
  * - Esta capa protege la interfaz y reduce reinstalaciones accidentales.
- * - El código bootstrap vive solo en sessionStorage durante la instalación y
+ * - 1.3.0: el código bootstrap vive solo en la memoria de esta página (no se guarda) y
  *   nunca se incorpora al repositorio, a iasyn-config.js ni al HTML.
  */
 (function () {
   'use strict';
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0'; /* 2.7.0: instalador mejorado (SCRIB 26) */
   const STORAGE_WEBAPP = 'iasyn_setup_webapp_url_v1';
   const STORAGE_BOOTSTRAP = 'iasyn_setup_bootstrap_session_v1';
   const TIEMPO_ESPERA_MS = 60000;
@@ -56,7 +56,20 @@
     confirmSheet: $('confirmSheet'),
     confirmWebApp: $('confirmWebApp'),
     btnCancelarInstalacion: $('btnCancelarInstalacion'),
-    btnConfirmarInstalacion: $('btnConfirmarInstalacion')
+    btnConfirmarInstalacion: $('btnConfirmarInstalacion'),
+    claveAdmin: $('claveAdmin'),
+    claveAdmin2: $('claveAdmin2'),
+    chkRespaldo: $('chkRespaldo'),
+    s26Barra: $('s26Barra'),
+    s26Relleno: $('s26Relleno'),
+    s26Paso: $('s26Paso'),
+    s26Prueba: $('s26Prueba'),
+    credClaveTitulo: $('credClaveTitulo'),
+    btnDescargarConfig: $('btnDescargarConfig'),
+    btnMiArchivo: $('btnMiArchivo'),
+    inpMiArchivo: $('inpMiArchivo'),
+    btnResumen: $('btnResumen'),
+    btnLogoColores: $('btnLogoColores')
   };
 
   const statusIds = [
@@ -69,6 +82,9 @@
   let verificacionEnCurso = false;
   let promesaVerificacion = null;
   let resolverConfirmacion = null;
+  let bootstrapMemoria = ''; /* 1.3.0: el código temporal no se guarda en el navegador */
+  let ultimoResultado = null;
+  let s26Timer = null;
 
   function texto(v) {
     return String(v === null || v === undefined ? '' : v).trim();
@@ -259,7 +275,7 @@
   }
 
   async function obtenerBootstrapInstalacion_() {
-    let codigo = texto(sessionStorage.getItem(STORAGE_BOOTSTRAP));
+    let codigo = texto(bootstrapMemoria);
     if (codigo) return codigo;
 
     codigo = texto(await (window.iasynTextoSN||window.prompt)(
@@ -271,7 +287,7 @@
     ));
 
     if (codigo) {
-      sessionStorage.setItem(STORAGE_BOOTSTRAP, codigo);
+      bootstrapMemoria = codigo;
     }
 
     return codigo;
@@ -342,15 +358,36 @@
     );
 
     setModoInstalacion(data.completo === true);
+
+  }
+
+  /* 1.3.0: aviso si el script pegado es anterior al SCRIB 26 (solo avisa, no bloquea). */
+  function s26AvisoScriptViejo(data) {
+    data = data || {};
+    if (data.completo !== true && !(Number(data.scrib) >= 26)) {
+      setMensaje(
+        'Aviso: el script pegado en Apps Script parece de una versión anterior (antes del SCRIB 26). ' +
+        'Pegue el script nuevo y publique «Nueva versión» antes de instalar; si no, no se crearán las pestañas.',
+        'warn'
+      );
+    }
   }
 
   function mostrarResultadoInstalacion(r) {
+    ultimoResultado = r || null;
+    s26PintarPrueba(r);
     const estado = (r && r.estado) || {};
     pintarEstado(estado);
 
     if (r && r.administrador_inicial && r.administrador_inicial.creado === true) {
       refs.credUsuario.textContent = r.administrador_inicial.usuario || 'admin';
-      refs.credClave.textContent = r.administrador_inicial.clave_temporal || '';
+      if (r.administrador_inicial.clave_elegida === true) {
+        if (refs.credClaveTitulo) refs.credClaveTitulo.textContent = 'Contraseña';
+        refs.credClave.textContent = 'La que usted eligió (no se muestra)';
+      } else {
+        if (refs.credClaveTitulo) refs.credClaveTitulo.textContent = 'Clave temporal';
+        refs.credClave.textContent = r.administrador_inicial.clave_temporal || '';
+      }
       refs.credenciales.style.display = 'block';
     } else {
       refs.credenciales.style.display = 'none';
@@ -447,6 +484,7 @@
             : 'Conexión correcta. Puede ejecutar la instalación cuando haya confirmado que este Sheet y este Web App pertenecen a la misma copia.',
           estado.completo ? 'ok' : ''
         );
+        s26AvisoScriptViejo(estado);
 
         return estado;
       } catch (error) {
@@ -519,6 +557,21 @@
       return;
     }
 
+    const claveAdmin = refs.claveAdmin ? String(refs.claveAdmin.value || '') : '';
+    const claveAdmin2 = refs.claveAdmin2 ? String(refs.claveAdmin2.value || '') : '';
+    if (claveAdmin || claveAdmin2) {
+      if (claveAdmin.length < 8 || !/[A-Za-z]/.test(claveAdmin) || !/[0-9]/.test(claveAdmin)) {
+        setMensaje('La contraseña del administrador debe tener al menos 8 caracteres, con letras y números.', 'bad');
+        refs.claveAdmin.focus();
+        return;
+      }
+      if (claveAdmin !== claveAdmin2) {
+        setMensaje('Las dos contraseñas no son iguales. Escríbalas otra vez.', 'bad');
+        refs.claveAdmin2.focus();
+        return;
+      }
+    }
+
     let confirmado = false;
     try {
       confirmado = await solicitarConfirmacionInstalacion();
@@ -562,6 +615,7 @@
       }
 
       setMensaje('IASYN está preparando la instalación. No cierre esta página…');
+      s26IniciarBarra();
 
       const r = await apiPost('iasynInstaladorEjecutar', {
         version_cliente: VERSION,
@@ -570,8 +624,13 @@
         drive_root_ref: root,
         crear_drive_si_falta: true,
         crear_administrador_si_vacio: true,
-        bootstrap_token: bootstrap
+        bootstrap_token: bootstrap,
+        clave_admin: claveAdmin,
+        activar_respaldo: !!(refs.chkRespaldo && refs.chkRespaldo.checked)
       });
+      if (refs.claveAdmin) refs.claveAdmin.value = '';
+      if (refs.claveAdmin2) refs.claveAdmin2.value = '';
+      s26TerminarBarra(r && r.success === true);
 
       if (!r || r.success !== true) {
         throw new Error(
@@ -581,7 +640,7 @@
         );
       }
 
-      sessionStorage.removeItem(STORAGE_BOOTSTRAP);
+      bootstrapMemoria = '';
       mostrarResultadoInstalacion(r);
 
       setMensaje(
@@ -594,13 +653,122 @@
     } catch (error) {
       const msg = error && error.message ? error.message : String(error);
       if (/bootstrap|código temporal|codigo temporal/i.test(msg)) {
-        sessionStorage.removeItem(STORAGE_BOOTSTRAP);
+        bootstrapMemoria = '';
       }
+      s26TerminarBarra(false);
       setStatus('stFinal','bad','Instalación no completada');
       setMensaje(msg, 'bad');
     } finally {
       setLoading(false);
     }
+  }
+
+  /* ===== 1.3.0 · barra de avance ===== */
+  const S26_PASOS = [
+    'Revisando el código temporal…',
+    'Creando las pestañas de la hoja (51)…',
+    'Poniendo la hora de Ecuador…',
+    'Preparando carpetas en Google Drive…',
+    'Creando el administrador…',
+    'Haciendo la prueba final…'
+  ];
+  function s26IniciarBarra() {
+    if (!refs.s26Barra) return;
+    let i = 0;
+    refs.s26Barra.style.display = 'block';
+    refs.s26Relleno.style.width = '6%';
+    refs.s26Paso.textContent = S26_PASOS[0];
+    clearInterval(s26Timer);
+    s26Timer = setInterval(() => {
+      i = Math.min(i + 1, S26_PASOS.length - 1);
+      refs.s26Relleno.style.width = Math.round(((i + 1) / (S26_PASOS.length + 1)) * 100) + '%';
+      refs.s26Paso.textContent = 'Paso ' + (i + 1) + ' de ' + S26_PASOS.length + ' · ' + S26_PASOS[i];
+    }, 2500);
+  }
+  function s26TerminarBarra(ok) {
+    clearInterval(s26Timer);
+    if (!refs.s26Barra) return;
+    refs.s26Relleno.style.width = ok ? '100%' : refs.s26Relleno.style.width;
+    refs.s26Paso.textContent = ok ? 'Listo.' : 'Se detuvo. Revise el mensaje.';
+  }
+
+  /* ===== 1.3.0 · prueba final ===== */
+  function s26PintarPrueba(r) {
+    const el = refs.s26Prueba;
+    if (!el) return;
+    const p = r && r.prueba_final;
+    if (!p) { el.style.display = 'none'; return; }
+    el.classList.toggle('mal', p.ok !== true);
+    el.textContent = p.ok === true
+      ? 'Todo funciona ✓ · ' + p.pestanas + ' pestañas listas · el administrador puede entrar · se leen los pacientes. Respaldo diario: ' + (r.respaldo_diario === 'ACTIVADO' ? 'encendido' : 'apagado') + '.'
+      : 'La prueba final encontró algo: ' + (p.faltan && p.faltan.length ? 'faltan ' + p.faltan.join(', ') : (p.error || 'revise el diagnóstico')) + '.';
+    el.style.display = 'block';
+  }
+
+  /* ===== 1.3.0 · iasyn-config.js cambiando SOLO la línea de la dirección ===== */
+  function s26CambiarSoloLinea(js, url) {
+    const re = /(const\s+IASYN_INSTALLATION_WEB_APP_URL\s*=\s*)(['"])[^'"]*\2(\s*;)/;
+    if (!re.test(js)) return '';
+    return js.replace(re, "$1'" + url.replace(/'/g, "\\'") + "'$3");
+  }
+  function s26Descargar(contenido) {
+    const blob = new Blob([contenido], { type: 'text/javascript' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'iasyn-config.js';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  async function s26DescargarConfig() {
+    const url = texto(refs.webAppUrl.value);
+    if (!webAppValida(url)) { setMensaje('Falta la URL /exec válida.', 'bad'); return; }
+    try {
+      const js = await fetch('iasyn-config.js?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
+      const nuevo = s26CambiarSoloLinea(js, url);
+      if (!nuevo) throw new Error('sin línea');
+      s26Descargar(nuevo);
+      setMensaje('Se descargó iasyn-config.js con SOLO la dirección cambiada. Súbalo al sitio de la clínica.', 'ok');
+    } catch (_e) {
+      setMensaje('No se pudo leer iasyn-config.js de este sitio. Use «Usar mi archivo» y elija su copia.', 'warn');
+    }
+  }
+  function s26UsarMiArchivo(file) {
+    const url = texto(refs.webAppUrl.value);
+    if (!file || !webAppValida(url)) return;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const nuevo = s26CambiarSoloLinea(String(fr.result || ''), url);
+      if (!nuevo) { setMensaje('Ese archivo no tiene la línea IASYN_INSTALLATION_WEB_APP_URL. Elija el iasyn-config.js correcto.', 'bad'); return; }
+      s26Descargar(nuevo);
+      setMensaje('Listo: su archivo se descargó con SOLO la dirección cambiada.', 'ok');
+    };
+    fr.readAsText(file);
+  }
+
+  /* ===== 1.3.0 · resumen imprimible (sin contraseña) ===== */
+  function s26Esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function s26Resumen() {
+    const r = ultimoResultado || {};
+    const p = r.prueba_final || {};
+    const filas = [
+      ['Fecha', new Date().toLocaleString('es-EC')],
+      ['Sitio', location.origin + location.pathname.replace(/[^/]*$/, '')],
+      ['Dirección del script (/exec)', texto(refs.webAppUrl.value)],
+      ['Hoja de Google', texto(refs.spreadsheetRef.value)],
+      ['Pestañas', (p.pestanas || '—') + ' de 51'],
+      ['Usuario administrador', (r.administrador_inicial && r.administrador_inicial.usuario) || 'admin'],
+      ['Contraseña', 'No se imprime (la guarda la clínica)'],
+      ['Respaldo diario', r.respaldo_diario === 'ACTIVADO' ? 'Encendido' : 'Apagado'],
+      ['Prueba final', p.ok === true ? 'Todo funciona ✓' : 'Revisar']
+    ];
+    const w = window.open('', '_blank');
+    if (!w) { setMensaje('El navegador bloqueó la ventana del resumen. Permita ventanas emergentes.', 'warn'); return; }
+    w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Resumen de instalación IASYN</title>' +
+      '<style>body{font-family:Arial,sans-serif;margin:32px;color:#172033}h1{font-size:20px}td{padding:8px 10px;border-bottom:1px solid #ddd;font-size:14px;vertical-align:top}td:first-child{font-weight:bold;width:38%}</style></head><body>' +
+      '<h1>Resumen de instalación IASYN</h1><table>' +
+      filas.map(f => '<tr><td>' + s26Esc(f[0]) + '</td><td>' + s26Esc(f[1]) + '</td></tr>').join('') +
+      '</table><script>window.print()<\/script></body></html>');
+    w.document.close();
   }
 
   async function copiarTexto(textoCopiar) {
@@ -629,6 +797,22 @@
       copiarTexto(target ? target.textContent : '');
     });
   });
+
+  /* 1.3.0: ojito para ver / ocultar la contraseña */
+  document.querySelectorAll('[data-ojo]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      const inp = $(b.getAttribute('data-ojo'));
+      if (!inp) return;
+      const ver = inp.type === 'password';
+      inp.type = ver ? 'text' : 'password';
+      b.textContent = ver ? '🙈' : '👁';
+    });
+  });
+  if (refs.btnDescargarConfig) refs.btnDescargarConfig.addEventListener('click', s26DescargarConfig);
+  if (refs.btnMiArchivo) refs.btnMiArchivo.addEventListener('click', () => refs.inpMiArchivo && refs.inpMiArchivo.click());
+  if (refs.inpMiArchivo) refs.inpMiArchivo.addEventListener('change', () => { s26UsarMiArchivo(refs.inpMiArchivo.files[0]); refs.inpMiArchivo.value = ''; });
+  if (refs.btnResumen) refs.btnResumen.addEventListener('click', s26Resumen);
+  if (refs.btnLogoColores) refs.btnLogoColores.addEventListener('click', () => { window.location.href = 'configuracion.html'; });
 
   refs.btnIrLogin.addEventListener('click', function () {
     window.location.href = 'login.html';

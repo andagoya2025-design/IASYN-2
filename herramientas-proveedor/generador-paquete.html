@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Generador de paquete · IASYN 2</title>
+  <link rel="icon" href="../favicon.png" type="image/png">
+  <style>
+    :root{--p:#7a174f;--p3:#c23b83;--ok:#166534;--okbg:#f0fdf4;--av:#92400e;--avbg:#fffbeb;--mal:#b42318;--malbg:#fff1f2;--t:#172033;--m:#64748b;--l:#e8d7e2}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f8fafc;color:var(--t)}
+    main{max-width:620px;margin:0 auto;padding:22px 14px 40px}
+    .hero{background:linear-gradient(135deg,var(--p),var(--p3));color:#fff;border-radius:22px;padding:22px}
+    .hero h1{margin:0 0 6px;font-size:24px}.hero p{margin:0;opacity:.92;line-height:1.5}
+    .card{background:#fff;border:1px solid var(--l);border-radius:18px;padding:18px;margin-top:14px}
+    label{display:block;font-weight:700;font-size:14px;margin:12px 0 6px}
+    input{width:100%;min-height:50px;border:1px solid #d9c3d1;border-radius:13px;padding:0 13px;font-size:15px;background:#fff}
+    input[type=file]{padding:12px}
+    .ayuda{display:block;color:var(--m);font-size:12.5px;margin-top:5px;line-height:1.45}
+    button{width:100%;min-height:52px;border:0;border-radius:14px;font-weight:800;font-size:15px;cursor:pointer;margin-top:16px;background:linear-gradient(135deg,var(--p),var(--p3));color:#fff}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    .fila{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #f1e4ec;font-size:14px}
+    .fila small{color:var(--m)}
+    .et{flex:0 0 auto;font-size:12px;font-weight:800;border-radius:99px;padding:4px 10px;height:fit-content;background:#f1f5f9;color:#475569}
+    .et.ok{background:var(--okbg);color:var(--ok)}.et.aviso{background:var(--avbg);color:var(--av)}.et.mal{background:var(--malbg);color:var(--mal)}
+    #aviso{border:3px solid #f59e0b;background:var(--avbg)}
+  </style>
+</head>
+<body>
+  <main>
+    <section class="hero">
+      <h1>Generador de paquete · IASYN 2</h1>
+      <p>Para el proveedor. Elija el script de su computadora, pegue la dirección de la clínica nueva y descargue su paquete listo. No hay que editar ningún archivo.</p>
+    </section>
+
+    <form class="card" id="form" autocomplete="off">
+      <label for="in-script">1. Script de IASYN 2 de su computadora (SCRIB 26 o más nuevo)</label>
+      <input id="in-script" type="file" accept=".txt,.gs,.js,text/plain">
+      <span class="ayuda">Ej.: «IASYN 2/scrib/IASYN2__SCRIB_26_completo.txt». Se lee solo aquí, en su navegador: no se sube a ningún lado.</span>
+
+      <label for="in-exec">2. Dirección del script de la clínica nueva (la /exec)</label>
+      <input id="in-exec" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+      <span class="ayuda">Primero pegue el script en la hoja nueva de la clínica y publíquelo. Antes de crear nada se comprueba que responda.</span>
+
+      <label for="in-clinica">3. Nombre de la clínica (para el nombre del archivo)</label>
+      <input id="in-clinica" maxlength="60" placeholder="Ej. Clínica San José">
+
+      <label for="in-dominio">4. Dominio propio (opcional)</label>
+      <input id="in-dominio" autocapitalize="none" spellcheck="false" placeholder="Ej. clinicasanjose.com">
+      <span class="ayuda">Si lo deja vacío, la clínica usa la dirección pública de GitHub.</span>
+
+      <button type="submit" id="btn">Crear paquete (.zip)</button>
+    </form>
+
+    <section class="card" id="aviso" hidden><div id="aviso-texto"></div></section>
+
+    <section class="card">
+      <h2 style="margin:0 0 6px;font-size:17px">Revisión</h2>
+      <div id="rev" aria-live="polite"><small style="color:var(--m)">Aquí aparece cada paso.</small></div>
+    </section>
+  </main>
+  <script src="paquete.js?v=2.7.0"></script>
+  <script>
+  (function () {
+    'use strict';
+    var P = window.PAQUETE_IASYN, rev = document.getElementById('rev'), pasos = [];
+    function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function pintar() {
+      rev.innerHTML = pasos.map(function (p) {
+        var n = { ok: 'Correcto', mal: 'Falla', aviso: 'Revisar' }[p.estado] || 'Pendiente';
+        return '<div class="fila"><span>' + esc(p.texto) + (p.detalle ? '<br><small>' + esc(p.detalle) + '</small>' : '') + '</span><span class="et ' + (p.estado || '') + '">' + n + '</span></div>';
+      }).join('');
+    }
+    function paso(t) { var p = { texto: t, estado: '', detalle: '' }; pasos.push(p); pintar(); return p; }
+    function listo(p, e, d) { p.estado = e; p.detalle = d || ''; pintar(); }
+    function leer(ruta) {
+      return fetch('../' + ruta + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error(ruta + ' no se pudo leer (' + r.status + ').');
+        return r.arrayBuffer();
+      }).then(function (b) { return new Uint8Array(b); });
+    }
+    function slug(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'clinica'; }
+    function descargar(bytes, nombre) {
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+      var a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+    }
+    function preguntar(t) { return Promise.resolve(window.iasynSiNo ? window.iasynSiNo(t) : window.confirm(t)); }
+
+    async function revisarServidor(exec) {
+      var p = paso('El script de la clínica responde y es el correcto');
+      var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 25000), datos;
+      try {
+        var r = await fetch(exec + '?accion=iasynInstaladorEstado&t=' + Date.now(), { cache: 'no-store', redirect: 'follow', signal: ctl.signal });
+        datos = await r.json();
+      } catch (e) {
+        listo(p, 'mal', 'No responde. En Apps Script: Implementar > Aplicación web, Ejecutar como «Yo» y acceso «Cualquiera». Si acaba de publicar, espere un minuto.');
+        return false;
+      } finally { clearTimeout(t); }
+      var v = P.revisarServidor(datos && datos.data && !datos.estado_setup ? datos.data : datos);
+      listo(p, v.estado, v.texto);
+      if (v.estado === 'mal') return false;
+      if (v.instalado && !(await preguntar('Esta dirección YA está instalada (es una clínica en uso).\n\n¿Es esa misma clínica? Si es una clínica nueva, pulse Cancelar y use su propia dirección.'))) {
+        listo(p, 'mal', 'Detenido: esa dirección ya pertenece a una clínica instalada.');
+        return false;
+      }
+      return true;
+    }
+
+    async function crear(ev) {
+      ev.preventDefault();
+      pasos = []; pintar(); document.getElementById('aviso').hidden = true;
+      var boton = document.getElementById('btn');
+      var archivo = document.getElementById('in-script').files[0];
+      var exec = P.validarExec(document.getElementById('in-exec').value);
+      var clinica = document.getElementById('in-clinica').value.trim();
+      var dominio = P.validarDominio(document.getElementById('in-dominio').value);
+
+      var p0 = paso('Script de su computadora');
+      if (!archivo) return listo(p0, 'mal', 'Elija el archivo del script (SCRIB 26 o más nuevo).');
+      var p1 = paso('Dirección de la clínica');
+      if (!exec) return listo(p1, 'mal', 'Debe ser la /exec de Apps Script: https://script.google.com/macros/s/…/exec');
+      listo(p1, 'ok');
+      if (dominio === null) { var pd = paso('Dominio'); return listo(pd, 'mal', 'El dominio no es válido. Ej.: clinicasanjose.com (sin https://).'); }
+
+      boton.disabled = true;
+      try {
+        var gs = P.limpiarScript(await archivo.text());
+        listo(p0, 'ok', archivo.name + ' · SCRIB ' + gs.version + ' · se vació SPREADSHEET_ID (cada clínica registra su hoja)');
+
+        var p2 = paso('Configuración propia de la clínica (iasyn-config.js)');
+        var cfg = P.prepararConfig(P.aTexto(await leer('iasyn-config.js')), exec);
+        if (cfg.original && cfg.original === exec) return listo(p2, 'mal', 'Esa es la dirección de la clínica de origen. Use la de la clínica nueva.');
+        listo(p2, 'ok', 'Solo cambia la línea IASYN_INSTALLATION_WEB_APP_URL');
+
+        if (!(await revisarServidor(exec))) return;
+
+        var p3 = paso('Archivos de la página');
+        var lista = JSON.parse(P.aTexto(await leer('paquete-archivos.json')));
+        var entradas = [];
+        for (var i = 0; i < lista.archivos.length; i++) {
+          var ruta = lista.archivos[i];
+          entradas.push({ ruta: 'pagina/' + ruta, bytes: ruta === 'iasyn-config.js' ? P.aBytes(cfg.texto) : await leer(ruta) });
+        }
+        if (dominio) entradas.push({ ruta: 'pagina/CNAME', bytes: P.aBytes(dominio + '\n') });
+        listo(p3, 'ok', lista.archivos.length + ' archivos' + (dominio ? ' + CNAME (' + dominio + ')' : ''));
+
+        var p4 = paso('Ningún dato de la clínica de origen');
+        var idExecOrigen = (/\/macros\/s\/([A-Za-z0-9_-]{20,})\//.exec(cfg.original || '') || [])[1] || '';
+        var scriptEntrada = { ruta: 'script/IASYN2__SCRIPT_' + slug(clinica) + '.txt', bytes: P.aBytes(gs.texto) };
+        var fugas = P.buscarFuga(entradas.concat([scriptEntrada]), [idExecOrigen, gs.idOrigen]);
+        if (fugas.length) return listo(p4, 'mal', 'Queda un dato de la clínica de origen en: ' + fugas.join(', ') + '. No se generó el paquete.');
+        listo(p4, 'ok', 'Revisadas la dirección y la hoja de origen');
+
+        entradas.push(scriptEntrada);
+        entradas.push({ ruta: 'LEEME-INSTALACION.txt', bytes: P.aBytes(P.leemeInstalacion(clinica, dominio, lista.archivos.concat(dominio ? ['CNAME'] : []), gs.version)) });
+        var p5 = paso('Paquete listo');
+        var zip = P.crearZip(entradas), nombre = 'iasyn2-' + slug(clinica) + '.zip';
+        descargar(zip, nombre);
+        listo(p5, 'ok', nombre + ' · ' + entradas.length + ' archivos · ' + Math.round(zip.length / 1024) + ' KB');
+        document.getElementById('aviso-texto').innerHTML =
+          '<p style="font-size:16px;margin:0 0 8px"><b>Lea el archivo LEEME-INSTALACION.txt del paquete.</b></p>' +
+          '<p style="margin:0 0 6px">Suba a GitHub el CONTENIDO de la carpeta <b>pagina</b>, arrastrando también la carpeta <b>vendor</b>.</p>' +
+          '<p style="margin:0">La carpeta <b>script</b> NO se sube: se pega en el Apps Script de la clínica.</p>';
+        document.getElementById('aviso').hidden = false;
+      } catch (err) {
+        var pe = paso('Error'); listo(pe, 'mal', err.message || String(err));
+      } finally { boton.disabled = false; }
+    }
+    document.getElementById('form').addEventListener('submit', crear);
+  })();
+  </script>
+</body>
+</html>
