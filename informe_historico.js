@@ -2176,6 +2176,14 @@
       .aih-vista-docs .avi-rx-documento,.aih-vista-docs .avi-rec-page,.aih-vista-docs .avi-cert-page,.aih-vista-docs .aom-paper{
         width:auto!important;max-width:100%!important;min-height:0!important;height:auto!important;max-height:none!important;box-sizing:border-box;overflow:visible!important}
       .aih-vista-docs .avi-section-body{max-height:none!important;overflow:visible!important}
+      /* 2.6.2: la tabla de la receta pedía 760 px y se salía de la hoja del informe. */
+      .aih-vista-docs .avi-rx-table-wrap{overflow:visible!important;max-width:100%!important}
+      .aih-vista-docs .avi-rx-table{min-width:0!important;width:100%!important}
+      .aih-vista-docs .avi-rx-table td,.aih-vista-docs .avi-rx-table th{font-size:9.5px!important;padding:6px 7px!important;overflow-wrap:anywhere}
+      .aih-vista-docs .avi-rx-card{max-width:100%!important;box-sizing:border-box;overflow:hidden}
+      .aih-vista-docs .avi-rx-table th:nth-child(1),.aih-vista-docs .avi-rx-table td:nth-child(1){width:6%!important}
+      .aih-vista-docs .avi-rx-table th:nth-child(4),.aih-vista-docs .avi-rx-table td:nth-child(4){width:12%!important}
+      .aih-vista-docs .avi-rx-table th:nth-child(5),.aih-vista-docs .avi-rx-table td:nth-child(5){width:36%!important}
       /* 2.6.1: la orden no ocupa una hoja entera de alto fijo (dejaba títulos sueltos). */
       .aih-vista-docs .avi-orden-documento{min-height:0!important;height:auto!important;margin:8px auto!important}
       .aih-vista-docs .avi-orden-oficial-embebida>.aom-paper{min-height:0!important;height:auto!important;padding:10mm 12mm 12mm!important}
@@ -2371,7 +2379,21 @@
     const btn = document.getElementById('aihBtnImprimir');
     if(btn) btn.disabled = true;
     if(val) val.innerHTML = '';
-    if(body) body.innerHTML = `<div class="aih-loading"><div class="aih-loading-card"><div class="aih-spinner"></div><b>${esc(texto)}</b><div style="margin-top:5px;font-size:12px">Lectura fresca del expediente persistido. No se modifica la historia clínica.</div></div></div>`;
+    if(body) body.innerHTML = `<div class="aih-loading"><div class="aih-loading-card"><div class="aih-spinner"></div><b>${esc(texto)}</b>`+
+      /* 2.6.2: avance visible (paso y porcentaje). */
+      `<div class="aih-carga" style="margin:10px auto 2px;width:260px;max-width:100%;height:8px;border-radius:99px;background:#f1e4ec;overflow:hidden"><div id="aihCargaBarra" style="height:100%;width:5%;background:#8b1e5a;border-radius:99px;transition:width .3s ease"></div></div>`+
+      `<div id="aihCargaPaso" style="font-size:12.5px;color:#334155;font-weight:700">Iniciando… 5 %</div>`+
+      `<div style="margin-top:5px;font-size:12px">Lectura fresca del expediente persistido. No se modifica la historia clínica.</div></div></div>`;
+  }
+  /* 2.6.2 · Avance de la carga del informe (solo pantalla). */
+  function avanceCarga(paso, porcentaje){
+    try{
+      const pct = Math.max(0,Math.min(100,Math.round(Number(porcentaje)||0)));
+      const barra = document.getElementById('aihCargaBarra');
+      const txtP = document.getElementById('aihCargaPaso');
+      if(barra) barra.style.width = pct + '%';
+      if(txtP) txtP.textContent = paso + ' ' + pct + ' %';
+    }catch(_e){}
   }
 
   function renderValidacion(v){
@@ -2405,6 +2427,17 @@
     renderValidacion(validacion);
     body.innerHTML = `<style>${cssDocumento()}</style><div class="aih-preview-stage"><div id="aihPreviewDocument">${state.htmlDocumento}</div></div>`;
     marcarFirmadosEnInforme();   /* 2.6.0 */
+    /* 2.6.2: aviso «Informe listo» con los firmados que se están mostrando. */
+    try{
+      const val = document.getElementById('aihValidation');
+      if(val && !val.querySelector('.aih-listo')){
+        const n = document.querySelectorAll('#aihPreviewDocument .iasyn-sello-ok').length;
+        const sp = document.createElement('span');
+        sp.className = 'ok aih-listo';
+        sp.textContent = '✓ Informe listo · 100 %' + (n ? ` · ${n} documento${n===1?'':'s'} firmado${n===1?'':'s'}` : '');
+        val.insertBefore(sp,val.firstChild);
+      }
+    }catch(_e){}
 
     requestAnimationFrame(()=>{
       /* En teléfono el ancho manda; en escritorio se conserva 125% inicial. */
@@ -2474,10 +2507,14 @@
       let cuerpo = cuerpoParaImprimir();
       if(typeof window.iasynFirmadosComoPaginas === 'function'){
         try{
-          w.document.write('<p style="font-family:Arial;padding:24px;color:#475569">Preparando el informe con los documentos firmados…</p>');
+          /* 2.6.2: con avance, botón «Imprimir sin esperar» y límite de 15 s por documento. */
+          const hayFirmados = Array.isArray(firmadosInforme) && firmadosInforme.length > 0;
+          const espera = hayFirmados && typeof window.iasynPantallaEsperaImpresion === 'function'
+            ? window.iasynPantallaEsperaImpresion(w,'Informe clínico histórico con documentos firmados') : null;
           const caja = document.createElement('div');
           caja.innerHTML = cuerpo;
-          await window.iasynFirmadosComoPaginas(caja, Array.isArray(firmadosInforme) ? firmadosInforme : [], '');
+          await window.iasynFirmadosComoPaginas(caja, hayFirmados ? firmadosInforme : [], '',
+            espera ? {limiteMs:15000, alAvanzar:espera.alAvanzar, sinEsperar:espera.sinEsperar} : {limiteMs:15000});
           cuerpo = caja.innerHTML;
         }catch(e){ console.warn(MODULO,'Firmados como texto en la impresión.',e); }
         if(w.closed) return;
@@ -2530,7 +2567,9 @@
       MAX_GET_CONCURRENCIA limita globalmente SOLO las lecturas de este informe.
     */
     /* IASYN 2.4.0: primero el pedido único; si no está disponible, nada cambia. */
+    avanceCarga('Leyendo el expediente del paciente…',10);
     try{ await prepararLoteInforme(idPaciente); }catch(_e){ loteInforme = null; }
+    avanceCarga('Expediente leído. Ordenando atenciones…',55);
     if(token !== state.token) throw new Error('La generación anterior fue cancelada por un nuevo contexto.');
 
     const pacienteP = cargarPaciente(idPaciente);
@@ -2549,8 +2588,14 @@
       globales arrancan después de conocer las atenciones, evitando ocupar antes
       la cola con lecturas globales que todavía no pueden asociarse.
     */
+    const totalAt = (atenciones || []).length;
+    let listasAt = 0;
     const detalleAtencionesP = Promise.all(
-      (atenciones || []).map(cargarModuloAtencion)
+      (atenciones || []).map(a=>cargarModuloAtencion(a).then(r=>{
+        listasAt++;
+        avanceCarga(`Atención ${listasAt} de ${totalAt}…`,55 + Math.round(35*listasAt/Math.max(1,totalAt)));
+        return r;
+      }))
     );
     const globalesP = cargarColeccionesGlobales();
 
@@ -2633,6 +2678,7 @@
         state.memoInforme = {idPaciente, t:Date.now(), modelo, firmados:firmadosInforme, configuracion:configuracionInforme, fuentes:Object.assign({},state.fuentes || {}), advertencias:(state.advertencias || []).slice()};
       }
 
+      avanceCarga('Armando el informe…',95);
       state.datos = modelo;
       state.htmlDocumento = construirDocumento(modelo);
       state.validacion = validarModelo(modelo);

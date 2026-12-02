@@ -941,38 +941,83 @@
       var cv = d.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       var ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
       await pag.render({ canvasContext: ctx, canvas: cv, viewport: vp, background: '#ffffff' }).promise;
-      salida.push({ src: cv.toDataURL('image/jpeg', 0.9), horizontal: v1.width > v1.height });
+      salida.push({ src: cv.toDataURL('image/jpeg', 0.85), horizontal: v1.width > v1.height });
     }
     try { doc.destroy(); } catch (_e) {}
     return salida;
   }
   /* En una COPIA del contenido: cada documento firmado se cambia por las páginas del
      PDF firmado real. Si algo falla, queda el texto con su sello (como antes). */
-  async function firmadosComoPaginas(copia, lista, idAtGeneral) {
-    var arts = Array.prototype.slice.call(copia.querySelectorAll('article[data-iasyn-doc]'));
-    await Promise.all(arts.map(async function (art) {
+  /* 2.6.2 · Nunca se queda colgado: cada documento tiene un límite de tiempo
+     (opciones.limiteMs, 20 s por defecto); si no llega, se imprime su texto con el
+     sello. opciones.alAvanzar(listos, total) y opciones.sinEsperar() (true = imprimir ya). */
+  async function firmadosComoPaginas(copia, lista, idAtGeneral, opciones) {
+    opciones = opciones || {};
+    var limite = Number(opciones.limiteMs) > 0 ? Number(opciones.limiteMs) : 20000;
+    var arts = Array.prototype.slice.call(copia.querySelectorAll('article[data-iasyn-doc]')).filter(function (art) {
       var x = firmadoPara(lista || [], art.getAttribute('data-iasyn-doc'));
-      if (!x || !txt(x.drive_file_id)) return;
+      return x && txt(x.drive_file_id);
+    });
+    var total = arts.length, listos = 0;
+    function avanzar() { try { if (typeof opciones.alAvanzar === 'function') opciones.alAvanzar(listos, total); } catch (_e) {} }
+    avanzar();
+    var corte = new Promise(function (res) {
+      var t0 = Date.now();
+      var reloj = setInterval(function () {
+        var parar = false;
+        try { parar = typeof opciones.sinEsperar === 'function' && opciones.sinEsperar(); } catch (_e) {}
+        if (parar || Date.now() - t0 > limite + 2000 * total || listos >= total) { clearInterval(reloj); res(); }
+      }, 250);
+    });
+    var trabajo = Promise.all(arts.map(async function (art) {
+      var x = firmadoPara(lista || [], art.getAttribute('data-iasyn-doc'));
+      var hecho = false;
+      var tope = new Promise(function (res) { setTimeout(res, limite); });
+      await Promise.race([tope, (async function () { await convertirFirmado(art, x, idAtGeneral); hecho = true; })().catch(function () {})]);
+      listos++; avanzar();
+      return hecho;
+    }));
+    await Promise.race([trabajo, corte]);
+    marcarSeccionesJuntas(copia);
+  }
+  async function convertirFirmado(art, x, idAtGeneral) {
+      if (!x || !txt(x.drive_file_id) || !art.isConnected && !art.parentNode) return;
       var marcaAt = art.closest ? art.closest('[data-iasyn-atencion]') : null;
       var idAt = (marcaAt && txt(marcaAt.getAttribute('data-iasyn-atencion'))) || idAtGeneral || idAtencionActiva();
       try {
         await pdfFirmadoUrl(x, idAt);
         var bytes = PDF_BYTES.get(txt(x.drive_file_id)); if (!bytes) return;
-        var pags = await paginasPdfImagenes(bytes, 1600);
+        var pags = await paginasPdfImagenes(bytes, 1240);
         if (!pags.length) return;
         var caja = d.createElement('div'); caja.className = 'ip-pdf-firmado';
         caja.innerHTML = '<div class="ip-pdf-sello">' + esc(nombreDoc(x.tipo_documento)) + ' · Firmado electrónicamente ✓ · ' + esc(fechaFirma(x)) + '</div>' +
           pags.map(function (p) { return '<img class="ip-pdf-pagina' + (p.horizontal ? ' es-horizontal' : '') + '" src="' + p.src + '" alt="Documento firmado">'; }).join('');
-        art.replaceWith(caja);
+        if (art.parentNode) art.replaceWith(caja);
       } catch (e) { console.warn('IASYN: se imprime el texto del documento firmado.', e); }
-    }));
-    /* 2.6.1 · Un título nunca queda solo al final de la hoja: si una sección tiene un
-       solo documento, la sección completa (título + documento) va junta. */
+  }
+  /* 2.6.1 · Un título nunca queda solo al final de la hoja: si una sección tiene un
+     solo documento, la sección completa (título + documento) va junta. */
+  function marcarSeccionesJuntas(copia) {
     copia.querySelectorAll('.avi-section').forEach(function (sec) {
       var n = sec.querySelectorAll('article[data-iasyn-doc],.ip-pdf-firmado').length;
       if (n === 1) sec.classList.add('ip-junto');
     });
   }
+  /* Pantalla de espera en la ventana de impresión: avance y botón «Imprimir sin esperar». */
+  function pantallaEspera(v, titulo) {
+    try {
+      v.document.open();
+      v.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Preparando…</title></head><body style="font-family:Arial;padding:28px;color:#334155">' +
+        '<h3 style="margin:0 0 8px">' + esc(titulo) + '</h3><p id="ipAvance">Preparando los documentos firmados…</p>' +
+        '<button type="button" onclick="window.__iasynSinEsperar=true;this.disabled=true;this.textContent=\'Preparando la hoja…\'" style="padding:9px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;font-weight:700">Imprimir sin esperar</button>' +
+        '<p style="font-size:12px;color:#64748b;margin-top:14px">Los documentos que no alcancen a llegar se imprimen con su texto y el sello «Firmado ✓».</p></body></html>');
+    } catch (_e) {}
+    return {
+      alAvanzar: function (n, t) { try { var el = v.document.getElementById('ipAvance'); if (el) el.textContent = t ? ('Preparando documento firmado ' + Math.min(n + 1, t) + ' de ' + t + '…') : 'Preparando la hoja…'; } catch (_e) {} },
+      sinEsperar: function () { try { return v.closed || v.__iasynSinEsperar === true; } catch (_e) { return true; } }
+    };
+  }
+  w.iasynPantallaEsperaImpresion = pantallaEspera;
   var CSS_PDF_IMPRESO = '.ip-junto{break-inside:avoid;page-break-inside:avoid}' + '.ip-pdf-firmado{break-inside:avoid;page-break-inside:avoid;margin:4px 0 8px}' +
     '.ip-pdf-sello{font-size:8.5px;color:#047857;font-weight:700;margin:0 0 4px;break-after:avoid;page-break-after:avoid}' +
     '.ip-cuerpo img.ip-pdf-pagina,img.ip-pdf-pagina{display:block;width:auto!important;max-width:100%!important;height:auto!important;max-height:228mm!important;object-fit:contain;margin:0 auto 6px;border:1px solid #e2e8f0}' +
@@ -984,12 +1029,12 @@
   function precargarFirmados(lista, idAtGeneral) {
     try {
       var l = (lista || []).filter(function (x) { return txt(x && x.drive_file_id); }).slice(0, 6);
-      if (!l.length) return;
+      if (!l.length) return [];
       cargarPdfJs().catch(function () {});
-      l.forEach(function (x) { pdfFirmadoUrl(x, txt(x.id_atencion) || idAtGeneral).catch(function () {}); });
-    } catch (_e) {}
+      return l.map(function (x) { return pdfFirmadoUrl(x, txt(x.id_atencion) || idAtGeneral).catch(function () {}); });
+    } catch (_e) { return []; }
   }
-  w.iasynFirmadosComoPaginas = function (copia, lista, idAt) { return firmadosComoPaginas(copia, Array.isArray(lista) ? lista : [], idAt || ''); };
+  w.iasynFirmadosComoPaginas = function (copia, lista, idAt, opciones) { return firmadosComoPaginas(copia, Array.isArray(lista) ? lista : [], idAt || '', opciones); };
   w.iasynCssPdfImpreso = CSS_PDF_IMPRESO;
 
   function medidaPdf(bin) {
@@ -1029,7 +1074,8 @@
         if (bytes) {
           try {
             visor.classList.add('iasyn-visor-medido');
-            var hojasPdf = await dibujarPdfBlanco(visor, bytes);
+            /* 2.6.2: si el dibujo no termina en 15 s, se usa el visor del navegador. */
+            var hojasPdf = await Promise.race([dibujarPdfBlanco(visor, bytes), new Promise(function (_r, rej) { setTimeout(function () { rej(new Error('El visor tardó demasiado')); }, 15000); })]);
             var marcoBlanco = d.createElement('div'); marcoBlanco.className = 'iasyn-visor-hoja';
             marcoBlanco.appendChild(hojasPdf);
             visor.innerHTML = ''; visor.appendChild(marcoBlanco);
@@ -1101,10 +1147,26 @@
     barra.style.cssText = 'position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #eef2f7;padding:6px 12px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;font-size:13.5px';
     barra.innerHTML = '<details><summary><i class="bi bi-patch-check-fill" style="color:var(--iasyn-c1)"></i> <b>Documentos firmados</b> <span class="text-muted" data-r>(buscando…)</span> <i class="bi bi-chevron-down small"></i></summary><div class="iasyn-firmados-lista" data-l></div></details>';
     overlay.insertBefore(barra, overlay.firstChild);
+    /* 2.6.2 · Aviso de carga con porcentaje hasta «✓ Todo cargado». */
+    var carga = d.createElement('span');
+    carga.className = 'iasyn-carga-vista';
+    carga.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-weight:700;font-size:12.5px;align-self:center';
+    barra.insertBefore(carga, barra.firstChild);
+    function avance(texto, pct, listo) {
+      var t = (listo ? '✓ ' : '') + texto + ' · ' + Math.round(pct) + ' %';
+      if (carga.textContent !== t) carga.textContent = t;
+      if (listo) { carga.style.background = '#ecfdf5'; carga.style.borderColor = '#a7f3d0'; carga.style.color = '#047857'; }
+    }
+    avance('Cargando la vista integral…', 15);
+    try {
+      var lt = w.__iasynVistaLote;
+      if (lt && lt.promesa) lt.promesa.then(function () { avance('Datos leídos. Cargando documentos…', 55); }, function () {});
+    } catch (_eL0) {}
     /* Imprimir con membrete (misma plantilla que el informe histórico). */
     var imp = d.createElement('button'); imp.type = 'button'; imp.className = 'btn-auro btn-sm';
     imp.innerHTML = '<i class="bi bi-printer me-1"></i> Imprimir resumen oficial';
-    imp.onclick = function () { imprimirMembrete(overlay, barra.__firmados || []); };
+    /* 2.6.2: un solo botón: imprime los firmados REALES (ya precargados), con avance y límite. */
+    imp.onclick = function () { imprimirMembrete(overlay, barra.__firmados || [], (barra.__firmados || []).length > 0); };
     barra.appendChild(imp);
     try {
       /* 2.4.0 · Si la vista integral ya pidió todo en 1 solo pedido, se reutiliza. */
@@ -1120,7 +1182,19 @@
       info.textContent = '(' + lista.length + ')';
       /* Sellos en cada documento, también en los que la vista dibuja después. */
       var raiz = d.getElementById('auroVistaIntegralOverlay') || overlay;
-      precargarFirmados(lista, idAt);   /* 2.6.1 */
+      var cargas = precargarFirmados(lista, idAt) || [];   /* 2.6.1 */
+      if (!cargas.length) avance('Todo cargado', 100, true);
+      else {
+        var hechos = 0;
+        avance('Cargando documentos firmados 0 de ' + cargas.length + '…', 60);
+        cargas.forEach(function (pr) {
+          Promise.resolve(pr).then(function () {
+            hechos++;
+            if (hechos >= cargas.length) avance('Todo cargado (' + cargas.length + ' firmado' + (cargas.length === 1 ? '' : 's') + ')', 100, true);
+            else avance('Cargando documentos firmados ' + hechos + ' de ' + cargas.length + '…', 60 + 40 * hechos / cargas.length);
+          });
+        });
+      }
       sellarDocumentos(raiz, lista, idAt);
       try {
         var obs = new MutationObserver(function () {
@@ -1133,11 +1207,10 @@
       /* 2.6.0 · Resumen oficial + los PDF firmados reales (se descargan para imprimirlos juntos). */
       var impF = d.createElement('button'); impF.type = 'button'; impF.className = 'btn-soft btn-sm';
       impF.innerHTML = '<i class="bi bi-files me-1"></i> Resumen + firmados (' + lista.length + ')';
-      impF.title = 'Imprime el resumen oficial y descarga los documentos firmados (PDF originales con QR)';
-      impF.onclick = function () {
-        imprimirMembrete(overlay, lista);
-        descargar(lista.map(function (x) { return x.drive_file_id; }), impF, idAt);
-      };
+      impF.title = 'Imprime el resumen oficial con los documentos firmados reales (PDF con QR y firma)';
+      impF.onclick = function () { imprimirMembrete(overlay, lista, true); };
+      /* 2.6.2: botón único; «Resumen + firmados» ya no se muestra (no se borra, por compatibilidad). */
+      impF.style.display = 'none';
       barra.insertBefore(impF, imp.nextSibling);
       lista.forEach(function (x) {
         var fila = d.createElement('div'); fila.className = 'iasyn-firmados-fila';
@@ -1155,7 +1228,7 @@
         t.onclick = function () { descargar(lista.map(function (x) { return x.drive_file_id; }), t, idAt); };
         caja.appendChild(t);
       }
-    } catch (e) { barra.querySelector('[data-r]').textContent = '(no se pudo consultar: ' + e.message + ')'; }
+    } catch (e) { barra.querySelector('[data-r]').textContent = '(no se pudo consultar: ' + e.message + ')'; try { avance('Vista cargada (firmados sin consultar)', 100, true); } catch (_eA) {} }
   }
   /* 2.4.0 · Hoja membretada: se imprime lo que muestra la vista integral (todas las
      secciones abiertas), con el membrete de la clínica arriba y, al final, la lista de
@@ -1260,20 +1333,24 @@
   /* Vista integral con membrete: usa la plantilla común. Hoja compacta: los datos
      van en 3 columnas (antes, una tarjeta grande por renglón) y cada documento
      conserva su formato. Los documentos llevan su sello «Firmado ✓» o «Pendiente». */
-  async function imprimirMembrete(overlay, firmados) {
+  async function imprimirMembrete(overlay, firmados, conPdfReal) {
     var raiz = d.getElementById('auroVistaIntegralOverlay') || overlay;
     var cuerpo = raiz && raiz.querySelector('.avi-body');
     if (!cuerpo) { aviso('Espere a que cargue la vista integral.', 'aviso'); return; }
     var v = w.open('', '_blank');
     if (!v) { aviso('Permita las ventanas emergentes para imprimir.', 'aviso'); return; }
-    try { v.document.write('<p style="font-family:Arial;padding:24px;color:#475569">Preparando el resumen oficial con los documentos firmados…</p>'); } catch (_eV) {}
+    /* 2.6.2: «Imprimir resumen oficial» sale al instante (texto con sello); el PDF real
+       de cada firmado solo con «Resumen + firmados», con avance y límite de tiempo. */
+    var espera = conPdfReal ? pantallaEspera(v, 'Resumen oficial con documentos firmados') : null;
     var c = datosCentroImpresion();
     var copia = cuerpo.cloneNode(true);
     copia.querySelectorAll('details').forEach(function (x) { x.open = true; x.setAttribute('open', ''); });
     copia.querySelectorAll('button,.avi-orden-acciones,.no-print,script,.iasyn-firmados-barra,.iasyn-visor-firmado').forEach(function (x) { x.remove(); });
     copia.querySelectorAll('.iasyn-con-firmado').forEach(function (x) { x.classList.remove('iasyn-con-firmado'); });
     /* 2.6.1: los firmados se imprimen como el PDF real (hoja con QR y firma). */
-    try { await firmadosComoPaginas(copia, firmados || [], idAtencionActiva()); } catch (_eF) {}
+    if (conPdfReal) {
+      try { await firmadosComoPaginas(copia, firmados || [], idAtencionActiva(), { limiteMs: 20000, alAvanzar: espera.alAvanzar, sinEsperar: espera.sinEsperar }); } catch (_eF) {}
+    } else marcarSeccionesJuntas(copia);
     if (v.closed) return;
     var cab = raiz.querySelector('.avi-head-copy');
     var titulo = cab ? txt((cab.querySelector('[data-avi-paciente]') || {}).textContent) : '';
@@ -1337,7 +1414,7 @@
   }
   /* 2.6.0 · El informe histórico usa los mismos sellos y el mismo visor de firmados. */
   w.iasynSellarDocumentos = function (raiz, lista) { if (raiz) sellarDocumentos(raiz, Array.isArray(lista) ? lista.filter(function (x) { return txt(x && x.drive_file_id); }) : [], ''); };
-  w.iasynImprimirVistaMembrete = function () { var o = d.getElementById('auroVistaIntegralOverlay'); var b = o && o.querySelector('.iasyn-firmados-barra'); imprimirMembrete(o, b ? b.__firmados : []); };
+  w.iasynImprimirVistaMembrete = function (conPdfReal) { var o = d.getElementById('auroVistaIntegralOverlay'); var b = o && o.querySelector('.iasyn-firmados-barra'); return imprimirMembrete(o, b ? b.__firmados : [], conPdfReal === true); };
 
   /* 2.6.0 · BARRA PARA EL DEDO (celular y tableta). En el teléfono la barra del
      navegador es delgada y no se puede arrastrar; aquí aparece una manija gruesa a la
