@@ -928,6 +928,70 @@
     try { doc.destroy(); } catch (_e) {}
     return hojas;
   }
+  /* 2.6.1 · Páginas del PDF firmado como imágenes (para IMPRIMIR el documento real,
+     con su QR y su firma, en la hoja oficial). Hasta 6 páginas por documento. */
+  async function paginasPdfImagenes(bytes, anchoPx) {
+    var pj = await cargarPdfJs(), lib = pj.lib;
+    var doc = await lib.getDocument({ data: bytes.slice(), standardFontDataUrl: pj.fuentes, isEvalSupported: false }).promise;
+    var salida = [];
+    for (var n = 1; n <= Math.min(doc.numPages, 6); n++) {
+      var pag = await doc.getPage(n);
+      var v1 = pag.getViewport({ scale: 1 });
+      var vp = pag.getViewport({ scale: anchoPx / v1.width });
+      var cv = d.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      var ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      await pag.render({ canvasContext: ctx, canvas: cv, viewport: vp, background: '#ffffff' }).promise;
+      salida.push({ src: cv.toDataURL('image/jpeg', 0.9), horizontal: v1.width > v1.height });
+    }
+    try { doc.destroy(); } catch (_e) {}
+    return salida;
+  }
+  /* En una COPIA del contenido: cada documento firmado se cambia por las páginas del
+     PDF firmado real. Si algo falla, queda el texto con su sello (como antes). */
+  async function firmadosComoPaginas(copia, lista, idAtGeneral) {
+    var arts = Array.prototype.slice.call(copia.querySelectorAll('article[data-iasyn-doc]'));
+    await Promise.all(arts.map(async function (art) {
+      var x = firmadoPara(lista || [], art.getAttribute('data-iasyn-doc'));
+      if (!x || !txt(x.drive_file_id)) return;
+      var marcaAt = art.closest ? art.closest('[data-iasyn-atencion]') : null;
+      var idAt = (marcaAt && txt(marcaAt.getAttribute('data-iasyn-atencion'))) || idAtGeneral || idAtencionActiva();
+      try {
+        await pdfFirmadoUrl(x, idAt);
+        var bytes = PDF_BYTES.get(txt(x.drive_file_id)); if (!bytes) return;
+        var pags = await paginasPdfImagenes(bytes, 1600);
+        if (!pags.length) return;
+        var caja = d.createElement('div'); caja.className = 'ip-pdf-firmado';
+        caja.innerHTML = '<div class="ip-pdf-sello">' + esc(nombreDoc(x.tipo_documento)) + ' · Firmado electrónicamente ✓ · ' + esc(fechaFirma(x)) + '</div>' +
+          pags.map(function (p) { return '<img class="ip-pdf-pagina' + (p.horizontal ? ' es-horizontal' : '') + '" src="' + p.src + '" alt="Documento firmado">'; }).join('');
+        art.replaceWith(caja);
+      } catch (e) { console.warn('IASYN: se imprime el texto del documento firmado.', e); }
+    }));
+    /* 2.6.1 · Un título nunca queda solo al final de la hoja: si una sección tiene un
+       solo documento, la sección completa (título + documento) va junta. */
+    copia.querySelectorAll('.avi-section').forEach(function (sec) {
+      var n = sec.querySelectorAll('article[data-iasyn-doc],.ip-pdf-firmado').length;
+      if (n === 1) sec.classList.add('ip-junto');
+    });
+  }
+  var CSS_PDF_IMPRESO = '.ip-junto{break-inside:avoid;page-break-inside:avoid}' + '.ip-pdf-firmado{break-inside:avoid;page-break-inside:avoid;margin:4px 0 8px}' +
+    '.ip-pdf-sello{font-size:8.5px;color:#047857;font-weight:700;margin:0 0 4px;break-after:avoid;page-break-after:avoid}' +
+    '.ip-cuerpo img.ip-pdf-pagina,img.ip-pdf-pagina{display:block;width:auto!important;max-width:100%!important;height:auto!important;max-height:228mm!important;object-fit:contain;margin:0 auto 6px;border:1px solid #e2e8f0}' +
+    '.ip-cuerpo img.ip-pdf-pagina.es-horizontal,img.ip-pdf-pagina.es-horizontal{width:100%!important}' +
+    '.ip-pdf-pagina+.ip-pdf-pagina{break-before:page;page-break-before:always}';
+  /* 2.6.1 · VELOCIDAD: apenas se conoce la lista de firmados, se piden sus PDF (hasta 6
+     a la vez) y se prepara el visor, en lugar de esperar a que cada uno aparezca en
+     pantalla. Así, al bajar, ya están listos. Solo lectura. */
+  function precargarFirmados(lista, idAtGeneral) {
+    try {
+      var l = (lista || []).filter(function (x) { return txt(x && x.drive_file_id); }).slice(0, 6);
+      if (!l.length) return;
+      cargarPdfJs().catch(function () {});
+      l.forEach(function (x) { pdfFirmadoUrl(x, txt(x.id_atencion) || idAtGeneral).catch(function () {}); });
+    } catch (_e) {}
+  }
+  w.iasynFirmadosComoPaginas = function (copia, lista, idAt) { return firmadosComoPaginas(copia, Array.isArray(lista) ? lista : [], idAt || ''); };
+  w.iasynCssPdfImpreso = CSS_PDF_IMPRESO;
+
   function medidaPdf(bin) {
     try {
       var m = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/.exec(bin);
@@ -1056,6 +1120,7 @@
       info.textContent = '(' + lista.length + ')';
       /* Sellos en cada documento, también en los que la vista dibuja después. */
       var raiz = d.getElementById('auroVistaIntegralOverlay') || overlay;
+      precargarFirmados(lista, idAt);   /* 2.6.1 */
       sellarDocumentos(raiz, lista, idAt);
       try {
         var obs = new MutationObserver(function () {
@@ -1195,17 +1260,21 @@
   /* Vista integral con membrete: usa la plantilla común. Hoja compacta: los datos
      van en 3 columnas (antes, una tarjeta grande por renglón) y cada documento
      conserva su formato. Los documentos llevan su sello «Firmado ✓» o «Pendiente». */
-  function imprimirMembrete(overlay, firmados) {
+  async function imprimirMembrete(overlay, firmados) {
     var raiz = d.getElementById('auroVistaIntegralOverlay') || overlay;
     var cuerpo = raiz && raiz.querySelector('.avi-body');
     if (!cuerpo) { aviso('Espere a que cargue la vista integral.', 'aviso'); return; }
     var v = w.open('', '_blank');
     if (!v) { aviso('Permita las ventanas emergentes para imprimir.', 'aviso'); return; }
+    try { v.document.write('<p style="font-family:Arial;padding:24px;color:#475569">Preparando el resumen oficial con los documentos firmados…</p>'); } catch (_eV) {}
     var c = datosCentroImpresion();
     var copia = cuerpo.cloneNode(true);
     copia.querySelectorAll('details').forEach(function (x) { x.open = true; x.setAttribute('open', ''); });
     copia.querySelectorAll('button,.avi-orden-acciones,.no-print,script,.iasyn-firmados-barra,.iasyn-visor-firmado').forEach(function (x) { x.remove(); });
     copia.querySelectorAll('.iasyn-con-firmado').forEach(function (x) { x.classList.remove('iasyn-con-firmado'); });
+    /* 2.6.1: los firmados se imprimen como el PDF real (hoja con QR y firma). */
+    try { await firmadosComoPaginas(copia, firmados || [], idAtencionActiva()); } catch (_eF) {}
+    if (v.closed) return;
     var cab = raiz.querySelector('.avi-head-copy');
     var titulo = cab ? txt((cab.querySelector('[data-avi-paciente]') || {}).textContent) : '';
     var sub = cab ? txt((cab.querySelector('[data-avi-subcontexto]') || {}).textContent) : '';
@@ -1227,7 +1296,27 @@
       'article[data-iasyn-doc]{box-shadow:none!important;border:1px solid #dfe4ea!important;border-radius:6px!important;padding:9px 11px!important;margin:7px 0!important;max-width:100%!important;break-inside:avoid-page;background:#fff!important}' +
       '.iasyn-sello{margin:0 0 6px!important}.iasyn-sello small{display:none}' +
       '.ip-firmados{width:100%;border-collapse:collapse;font-size:9.5px;margin-top:4px}.ip-firmados th,.ip-firmados td{border-bottom:1px solid #edf0f3;padding:4px 5px;text-align:left}.ip-firmados th{background:#f7f8fa;color:#475569}' +
-      '.ip-h2{font-size:11.5px;font-weight:900;color:' + c.c1 + ';text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #dfe4ea;padding:3px 0;margin:12px 0 5px}';
+      '.ip-h2{font-size:11.5px;font-weight:900;color:' + c.c1 + ';text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #dfe4ea;padding:3px 0;margin:12px 0 5px}' +
+      /* 2.6.1 · La hoja A4 es angosta y activaba el diseño de CELULAR de la vista (todo en
+         una columna y tablas cortadas). Aquí se fuerza el diseño de hoja: compacto. */
+      '.avi-data-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:0 12px!important}' +
+      '.avi-data{border:0!important;border-bottom:1px solid #edf0f3!important;border-radius:0!important;box-shadow:none!important;background:none!important;padding:3px 0!important;min-height:0!important;margin:0!important;break-inside:avoid}' +
+      '.avi-data span{display:block;font-size:7.6px!important;color:#687386!important;text-transform:uppercase;letter-spacing:.05em}.avi-data b{font-size:10px!important}' +
+      '.avi-ant-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px 14px!important}' +
+      '.avi-ant-card,.avi-med-card,.avi-overview-block,.avi-note{border:0!important;border-bottom:1px solid #edf0f3!important;border-radius:0!important;box-shadow:none!important;background:none!important;padding:3px 0!important;margin:0!important;min-height:0!important;break-inside:avoid}' +
+      '.avi-ant-title,.avi-group-title,.avi-subgroup>h5{font-size:9.5px!important;margin:6px 0 2px!important;break-after:avoid;page-break-after:avoid}' +
+      '.avi-section-body h4,.avi-section-body h5,.avi-section-body h6{break-after:avoid;page-break-after:avoid}' +
+      '.avi-med-grid,.avi-rx-meta{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:2px 12px!important}' +
+      '.avi-rx-table-wrap,.avi-orden-tabla-wrap{overflow:visible!important;max-width:100%!important}' +
+      '.avi-rx-table,.avi-orden-tabla{width:100%!important;min-width:0!important;table-layout:auto!important}' +
+      '.avi-rx-table th,.avi-rx-table td,.avi-orden-tabla th,.avi-orden-tabla td{white-space:normal!important;overflow-wrap:anywhere;word-break:normal;font-size:9px!important;padding:4px 5px!important}' +
+      '.avi-rx-documento,.avi-rec-page,.avi-cert-page,.aom-paper{width:auto!important;max-width:100%!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;box-sizing:border-box}' +
+      '.avi-section{overflow:visible!important}.avi-section>summary{padding-left:2px!important;overflow:visible!important}.avi-section-label{overflow:visible!important;padding-left:1px}' +
+      '.avi-rx-head{display:none!important}' +
+      '.avi-orden-documento{min-height:0!important;height:auto!important;margin:8px auto!important}' +
+      '.avi-orden-oficial-embebida>.aom-paper{min-height:0!important;height:auto!important;padding:10mm 12mm 12mm!important}' +
+      '.avi-rx-identificacion{grid-template-columns:1fr 1fr!important}' +
+      CSS_PDF_IMPRESO;
     /* 2.6.0 · Resumen oficial: firma del médico al final y número de página. */
     var medicoV = txt(raiz.getAttribute('data-avi-medico')), espV = txt(raiz.getAttribute('data-avi-especialidad'));
     w.iasynPlantillaImpresion({

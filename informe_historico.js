@@ -2176,6 +2176,9 @@
       .aih-vista-docs .avi-rx-documento,.aih-vista-docs .avi-rec-page,.aih-vista-docs .avi-cert-page,.aih-vista-docs .aom-paper{
         width:auto!important;max-width:100%!important;min-height:0!important;height:auto!important;max-height:none!important;box-sizing:border-box;overflow:visible!important}
       .aih-vista-docs .avi-section-body{max-height:none!important;overflow:visible!important}
+      /* 2.6.1: la orden no ocupa una hoja entera de alto fijo (dejaba títulos sueltos). */
+      .aih-vista-docs .avi-orden-documento{min-height:0!important;height:auto!important;margin:8px auto!important}
+      .aih-vista-docs .avi-orden-oficial-embebida>.aom-paper{min-height:0!important;height:auto!important;padding:10mm 12mm 12mm!important}
       @media print{
         .aih-vista-docs .avi-section{box-shadow:none!important}
         .aih-vista-docs .avi-section>summary{break-after:avoid;page-break-after:avoid}
@@ -2446,7 +2449,7 @@
     if(overlay) overlay.style.display = 'none';
   }
 
-  function imprimir(){
+  async function imprimir(){
     if(!state.htmlDocumento || !state.validacion){
       alert('Genere primero la vista previa del Informe Clínico Histórico.');
       return;
@@ -2467,14 +2470,29 @@
     /* 2.5.0: misma plantilla de impresión que la vista integral (iasyn-modulos.js).
        El informe conserva su cabecera y su pie propios; si la plantilla no está, se imprime como antes. */
     if(typeof window.iasynPlantillaImpresion === 'function'){
+      /* 2.6.1: los documentos firmados se imprimen como el PDF real (hoja con QR y firma). */
+      let cuerpo = cuerpoParaImprimir();
+      if(typeof window.iasynFirmadosComoPaginas === 'function'){
+        try{
+          w.document.write('<p style="font-family:Arial;padding:24px;color:#475569">Preparando el informe con los documentos firmados…</p>');
+          const caja = document.createElement('div');
+          caja.innerHTML = cuerpo;
+          await window.iasynFirmadosComoPaginas(caja, Array.isArray(firmadosInforme) ? firmadosInforme : [], '');
+          cuerpo = caja.innerHTML;
+        }catch(e){ console.warn(MODULO,'Firmados como texto en la impresión.',e); }
+        if(w.closed) return;
+      }
       try{
         window.iasynPlantillaImpresion({
           ventana:w, cabecera:false, pie:false,
           tituloVentana:'Informe Clínico Histórico',
-          cuerpo:cuerpoParaImprimir(),
+          cuerpo:cuerpo,
           /* 2.6.0: mismos estilos de la vista integral, de las órdenes y de los sellos, e íconos. */
           estilosIds:['auroVistaIntegralCSS','iasynOrdenMedicaCSS','iasynSellosCSS'], iconos:true,
-          css:cssDocumento() + '.ip-hoja{width:auto!important;max-width:none!important;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}body{font-size:inherit}'
+          css:cssDocumento() + '.ip-hoja{width:auto!important;max-width:none!important;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}body{font-size:inherit}' +
+            (window.iasynCssPdfImpreso || '') +
+            /* 2.6.1: tablas al ancho de la hoja (sin cortes a la derecha). */
+            '.aih-vista-docs .avi-rx-table-wrap,.aih-vista-docs .avi-orden-tabla-wrap{overflow:visible!important}.aih-vista-docs .avi-rx-table,.aih-vista-docs .avi-orden-tabla{width:100%!important;min-width:0!important}.aih-vista-docs .avi-rx-table td,.aih-vista-docs .avi-rx-table th{white-space:normal!important;overflow-wrap:anywhere;font-size:9px!important}'
         });
         return;
       }catch(_e){ /* como antes */ }

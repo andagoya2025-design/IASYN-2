@@ -2282,9 +2282,8 @@
           '<div><b>ID receta:</b> '+esc(r.id_receta||r.id||'—')+'</div>'+
         '</div>'+
         '<div class="avi-rx-head">'+
-          '<div class="avi-rx-heading">'+
-            '<h4><i class="bi bi-prescription2"></i> Receta médica</h4>'+
-          '</div>'+
+          /* 2.6.1: sin el título «Receta médica» repetido (ya está arriba). */
+          '<div class="avi-rx-heading"></div>'+
           '<button type="button" class="avi-btn avi-btn-primary" data-avi-rx="'+esc(r.id_receta || r.id || '')+'">'+
             '<i class="bi bi-eye"></i> Ver receta completa'+
           '</button>'+
@@ -2292,7 +2291,7 @@
         '<div class="avi-rx-meta avi-rx-meta-compact">'+
           dato('Fecha',fechaVisual(r.fecha_receta || r.fecha))+
           dato('Estado',r.estado || 'Emitida')+
-          dato('ID receta',r.id_receta || r.id || '')+
+          /* 2.6.1: el ID de la receta ya sale arriba, junto al paciente. */
         '</div>'+
         '<div class="avi-rx-treatment-title">Tratamiento prescrito</div>'+
         tablaMedicamentosRecetaHTML(r.medicamento || r.medicamentos)+
@@ -2800,7 +2799,7 @@
   }
 
   function instalarEstilos(){
-    const CSS_VERSION = '1.24.8';   /* 2.6.0: botón Cerrar élite y robot oculto con la vista abierta */
+    const CSS_VERSION = '1.24.9';   /* 2.6.0: botón Cerrar élite y robot oculto · 2.6.1: ✕ dibujada */
     const existente = document.getElementById('auroVistaIntegralCSS');
 
     /*
@@ -4094,6 +4093,14 @@
       .avi-overlay .avi-close:hover{background:var(--iasyn-c1,#7a174f);color:#fff;transform:translateY(-1px);box-shadow:0 10px 24px rgba(15,23,42,.2)}
       .avi-overlay .avi-close:hover i{background:#fff;color:var(--iasyn-c1,#7a174f);transform:rotate(90deg)}
       .avi-overlay .avi-close:focus-visible{outline:3px solid rgba(122,23,79,.35);outline-offset:2px}
+      /* 2.6.1 · ✕ dibujada con dos líneas finas (la letra del ícono se veía tosca). */
+      .avi-overlay .avi-close i{position:relative;font-size:0!important}
+      .avi-overlay .avi-close i::before,.avi-overlay .avi-close i::after{
+        content:""!important;position:absolute;left:50%;top:50%;width:14px;height:2px;border-radius:2px;
+        background:currentColor;font-family:inherit!important;
+      }
+      .avi-overlay .avi-close i::before{transform:translate(-50%,-50%) rotate(45deg)}
+      .avi-overlay .avi-close i::after{transform:translate(-50%,-50%) rotate(-45deg)}
       .avi-overlay .avi-toolbar .avi-btn{
         border-radius:999px;border:1.5px solid #e4d6df;background:#fff;color:var(--iasyn-c1,#6c1d52);
         min-height:38px;padding:7px 15px;font-weight:800;box-shadow:0 2px 8px rgba(15,23,42,.05);
@@ -4101,7 +4108,8 @@
       .avi-overlay .avi-toolbar .avi-btn:hover{border-color:var(--iasyn-c1,#7a174f);background:#fdf6fa}
       @media(max-width:760px){
         .avi-overlay .avi-close{min-height:46px;min-width:46px;padding:5px;justify-content:center}
-        .avi-overlay .avi-close i{width:36px;height:36px;font-size:15px}
+        .avi-overlay .avi-close i{width:36px;height:36px;font-size:0!important}
+        .avi-overlay .avi-close i::before,.avi-overlay .avi-close i::after{width:16px}
         .avi-overlay .avi-toolbar .avi-btn{min-height:40px;padding:7px 12px}
       }
       /* El robot asistente (guía) no tapa la vista integral ni el informe mientras están abiertos. */
