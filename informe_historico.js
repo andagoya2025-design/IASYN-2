@@ -98,7 +98,7 @@
     return;
   }
 
-  const VERSION = '2.5.3-CABECERA-LOGO-SCROLLBAR-ANTIRREGRESIVO';
+  const VERSION = '2.6.4-IMPRESION-PROFESIONAL-ANTIRREGRESIVO';
   const MODULO = 'IASYN INFORME HISTÓRICO';
 
   /*
@@ -2515,6 +2515,9 @@
           caja.innerHTML = cuerpo;
           await window.iasynFirmadosComoPaginas(caja, hayFirmados ? firmadosInforme : [], '',
             espera ? {limiteMs:15000, alAvanzar:espera.alAvanzar, sinEsperar:espera.sinEsperar, reloj:espera.reloj} : {limiteMs:15000});
+          /* 2.6.4 · C y B: hojas firmadas sin franjas en blanco y títulos que no quedan solos. */
+          try{ await compactarHojasFirmadas(caja, w); }catch(_eC){}
+          guardarTitulos(caja);
           cuerpo = caja.innerHTML;
         }catch(e){ console.warn(MODULO,'Firmados como texto en la impresión.',e); }
         if(w.closed) return;
@@ -2529,7 +2532,8 @@
           css:cssDocumento() + '.ip-hoja{width:auto!important;max-width:none!important;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}body{font-size:inherit}' +
             (window.iasynCssPdfImpreso || '') +
             /* 2.6.1: tablas al ancho de la hoja (sin cortes a la derecha). */
-            '.aih-vista-docs .avi-rx-table-wrap,.aih-vista-docs .avi-orden-tabla-wrap{overflow:visible!important}.aih-vista-docs .avi-rx-table,.aih-vista-docs .avi-orden-tabla{width:100%!important;min-width:0!important}.aih-vista-docs .avi-rx-table td,.aih-vista-docs .avi-rx-table th{white-space:normal!important;overflow-wrap:anywhere;font-size:9px!important}'
+            '.aih-vista-docs .avi-rx-table-wrap,.aih-vista-docs .avi-orden-tabla-wrap{overflow:visible!important}.aih-vista-docs .avi-rx-table,.aih-vista-docs .avi-orden-tabla{width:100%!important;min-width:0!important}.aih-vista-docs .avi-rx-table td,.aih-vista-docs .avi-rx-table th{white-space:normal!important;overflow-wrap:anywhere;font-size:9px!important}' +
+            cssImpresionProfesional()
         });
         return;
       }catch(_e){ /* como antes */ }
@@ -2537,6 +2541,98 @@
     w.document.open();
     w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Informe Clínico Histórico</title><style>${cssDocumento()}</style></head><body>${state.htmlDocumento}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));<\/script></body></html>`);
     w.document.close();
+  }
+
+  /* ========================================================================
+     2.6.4 · INFORME IMPRESO MÁS PROFESIONAL (solo la hoja impresa del informe;
+     no toca firma, QR, receta, certificado ni el PDF guardado en Drive).
+  ======================================================================== */
+  /* A: la franja del paciente va en el margen de arriba de cada hoja (fuera del
+     contenido, nunca encima). La portada no la lleva. */
+  function cssImpresionProfesional(){
+    const p = state.datos?.paciente || {};
+    const franja = [txt(p.nombre), valorClinico(p.id_historia) ? 'HC ' + txt(p.id_historia) : '', 'Documento clínico confidencial']
+      .filter(Boolean).join(' · ').replace(/[\\"]/g,'').replace(/[\r\n]+/g,' ');
+    return '@page{margin-top:14mm;@top-center{content:"' + franja + '";font:7px Arial,Helvetica,sans-serif;color:#94a3b8;vertical-align:bottom;padding-bottom:2mm;border-bottom:1px solid #dfe4ea}}' +
+      '@page:first{@top-center{content:none;border:0}}' +
+      '@media print{.aih-running-footer{display:none!important}}' +
+      /* B: reserva invisible antes de cada título: si no cabe con algo de texto, pasa a la hoja siguiente. */
+      '.aih-guarda{display:block;height:45mm;margin:0 0 -45mm;break-inside:avoid;page-break-inside:avoid;pointer-events:none}' +
+      '.aih-attention-head,.aih-module-title,.aih-major-heading,.aih-block h3,.aih-ant-group>h3,.ip-pdf-sello{break-after:avoid;page-break-after:avoid}' +
+      /* C: los documentos van seguidos, separados por una línea. */
+      '.aih-vista-docs .avi-section+.avi-section,.ip-pdf-firmado+.ip-pdf-firmado{border-top:1px dashed #cbd5e1;padding-top:6px}' +
+      /* D: borradores sin firmar, pequeños y marcados. */
+      '.aih-vista-docs article.aih-borrador{zoom:.78;border:1px dashed #cbd5e1!important;border-radius:6px;padding:4px 8px!important;margin:6px 0!important;break-inside:auto!important;page-break-inside:auto!important;box-shadow:none!important}' +
+      '.aih-vista-docs article.aih-borrador>.iasyn-sello{display:none!important}' +
+      /* 2.6.4 · Texto justificado (documento clínico legal); títulos, firmas y pies quedan como están. */
+      '.aih-doc p,.aih-doc li,.aih-doc .aih-text,.aih-vista-docs p{text-align:justify!important;text-justify:inter-word;hyphens:manual}' +
+      '.aih-doc [class*="sign"] p,.aih-doc [class*="firma"] p,.aih-doc [class*="footer"] p,.aih-doc [class*="pie"] p,.aih-doc [class*="sign"] li,.aih-doc [class*="title"] p,.aih-doc [class*="heading"] p,.aih-doc header p{text-align:inherit!important}' +
+      '.aih-vista-docs article.aih-borrador::before{content:"Borrador – no firmado";display:block;font:700 11px Arial,Helvetica,sans-serif;color:#92400e;letter-spacing:.06em;text-transform:uppercase;margin:0 0 4px}';
+  }
+  /* B: pone la reserva antes de cada título (en la COPIA que se imprime). */
+  function guardarTitulos(raiz){
+    try{
+      const sel = '.aih-attention-head,.aih-module-title,.aih-major-heading,.aih-block>h3,.aih-ant-group>h3,.aih-vista-docs .avi-section,.ip-pdf-sello';
+      raiz.querySelectorAll(sel).forEach(t=>{
+        const prev = t.previousElementSibling;
+        if(prev && prev.classList.contains('aih-guarda')) return;
+        if(t.parentNode && !(t.tagName === 'SUMMARY')){
+          const g = document.createElement('div'); g.className = 'aih-guarda'; g.setAttribute('aria-hidden','true');
+          t.parentNode.insertBefore(g,t);
+        }
+      });
+    }catch(_e){}
+  }
+  /* C: en la imagen de cada hoja firmada se acortan las franjas en blanco largas
+     (el texto, el QR y la firma quedan iguales, píxel por píxel). Con límite de
+     tiempo; si algo falla, queda la imagen original. */
+  async function compactarHojasFirmadas(raiz, ventana){
+    const imgs = Array.from(raiz.querySelectorAll('img.ip-pdf-pagina'));
+    if(!imgs.length) return;
+    const reloj = (ventana && !ventana.closed && typeof ventana.setTimeout === 'function') ? ventana : window;
+    const tope = new Promise(res=>{ try{ reloj.setTimeout(res,8000); }catch(_e){ setTimeout(res,8000); } });
+    const trabajo = Promise.all(imgs.map(img=>compactarImagen(img).catch(()=>{})));
+    await Promise.race([trabajo,tope]);
+  }
+  async function compactarImagen(img){
+    const src = img.getAttribute('src') || '';
+    if(!/^data:image\//.test(src)) return;
+    const im = new Image();
+    await new Promise((res,rej)=>{ im.onload = res; im.onerror = rej; im.src = src; });
+    const W = im.naturalWidth, H = im.naturalHeight;
+    if(!W || !H || H < W) return;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'); ctx.drawImage(im,0,0);
+    const px = ctx.getImageData(0,0,W,H).data;
+    const maxOscuros = Math.max(4, Math.round(W*0.006));   /* tolera líneas de marco a los lados */
+    const blanca = new Uint8Array(H);
+    for(let y=0;y<H;y++){
+      let oscuros = 0, i = y*W*4;
+      for(let x=0;x<W;x+=2, i+=8){
+        if(px[i] < 235 || px[i+1] < 235 || px[i+2] < 235){ if(++oscuros > maxOscuros) break; }
+      }
+      blanca[y] = oscuros <= maxOscuros ? 1 : 0;
+    }
+    const maxHueco = Math.round(H*0.045), dejar = Math.round(H*0.02);
+    const tramos = [];   /* tramos que se conservan [desde,hasta) */
+    let y = 0, desde = 0;
+    while(y < H){
+      if(!blanca[y]){ y++; continue; }
+      let fin = y; while(fin < H && blanca[fin]) fin++;
+      const largo = fin - y;
+      if(fin === H){ tramos.push([desde, Math.min(H, y + dejar)]); desde = H; break; }
+      if(largo > maxHueco){ tramos.push([desde, y + dejar]); desde = fin - dejar; }
+      y = fin;
+    }
+    if(desde < H) tramos.push([desde,H]);
+    const nuevoH = tramos.reduce((s,t)=>s + (t[1]-t[0]),0);
+    if(nuevoH > H*0.92) return;   /* casi sin blanco: se deja igual */
+    const out = document.createElement('canvas'); out.width = W; out.height = nuevoH;
+    const oc = out.getContext('2d'); oc.fillStyle = '#fff'; oc.fillRect(0,0,W,nuevoH);
+    let dy = 0;
+    tramos.forEach(t=>{ const h = t[1]-t[0]; if(h > 0){ oc.drawImage(cv,0,t[0],W,h,0,dy,W,h); dy += h; } });
+    img.setAttribute('src', out.toDataURL('image/jpeg',0.88));
+    img.classList.add('aih-hoja-compacta');
   }
 
   /* 2.6.0 · Lo que se imprime es lo que se ve (documentos con su sello «Firmado ✓» o
@@ -2549,6 +2645,23 @@
       copia.querySelectorAll('button,script,.iasyn-visor-firmado,.no-print').forEach(x=>x.remove());
       copia.querySelectorAll('.iasyn-con-firmado').forEach(x=>x.classList.remove('iasyn-con-firmado'));
       copia.querySelectorAll('details').forEach(x=>x.setAttribute('open',''));
+      /* 2.6.4 · E: el logo que no cargó en pantalla no se imprime (ni su recuadro ni su texto). */
+      try{
+        const vivas = vivo.querySelectorAll('img'), copias = copia.querySelectorAll('img');
+        copias.forEach((img,i)=>{
+          const v = vivas[i];
+          img.setAttribute('alt','');
+          if(!img.getAttribute('src') || (v && v.complete && !v.naturalWidth)){
+            const marco = img.closest('.ac-logo-wrap');
+            (marco || img).remove();
+          }
+        });
+      }catch(_eL){}
+      /* 2.6.4 · D: los documentos sin firmar salen pequeños, marcados «Borrador – no firmado». */
+      copia.querySelectorAll('article[data-iasyn-doc]').forEach(art=>{
+        const sello = art.querySelector(':scope > .iasyn-sello');
+        if(sello && sello.querySelector('.iasyn-sello-pend')) art.classList.add('aih-borrador');
+      });
       const doc = copia.querySelector('.aih-doc');
       if(doc){ doc.style.transform=''; doc.style.zoom=''; doc.style.margin=''; }
       return copia.innerHTML;
