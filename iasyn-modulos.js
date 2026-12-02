@@ -940,7 +940,9 @@
       var vp = pag.getViewport({ scale: anchoPx / v1.width });
       var cv = d.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       var ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-      await pag.render({ canvasContext: ctx, canvas: cv, viewport: vp, background: '#ffffff' }).promise;
+      /* 2.6.3: intent «print» = no espera al ritmo de la pantalla. Con la ventana de
+         impresión al frente, la pestaña de la vista queda oculta y Chrome pausaba el dibujo. */
+      await pag.render({ canvasContext: ctx, canvas: cv, viewport: vp, background: '#ffffff', intent: 'print' }).promise;
       salida.push({ src: cv.toDataURL('image/jpeg', 0.85), horizontal: v1.width > v1.height });
     }
     try { doc.destroy(); } catch (_e) {}
@@ -954,6 +956,10 @@
   async function firmadosComoPaginas(copia, lista, idAtGeneral, opciones) {
     opciones = opciones || {};
     var limite = Number(opciones.limiteMs) > 0 ? Number(opciones.limiteMs) : 20000;
+    /* 2.6.3: los relojes los lleva la ventana de impresión (visible); los de la pestaña
+       oculta Chrome los frena. */
+    var rel = (opciones.reloj && !opciones.reloj.closed && typeof opciones.reloj.setTimeout === 'function') ? opciones.reloj : w;
+    function enRato(fn, ms) { try { return rel.setTimeout(fn, ms); } catch (_e) { return setTimeout(fn, ms); } }
     var arts = Array.prototype.slice.call(copia.querySelectorAll('article[data-iasyn-doc]')).filter(function (art) {
       var x = firmadoPara(lista || [], art.getAttribute('data-iasyn-doc'));
       return x && txt(x.drive_file_id);
@@ -963,16 +969,17 @@
     avanzar();
     var corte = new Promise(function (res) {
       var t0 = Date.now();
-      var reloj = setInterval(function () {
+      (function vigilar() {
         var parar = false;
         try { parar = typeof opciones.sinEsperar === 'function' && opciones.sinEsperar(); } catch (_e) {}
-        if (parar || Date.now() - t0 > limite + 2000 * total || listos >= total) { clearInterval(reloj); res(); }
-      }, 250);
+        if (parar || Date.now() - t0 > limite + 2000 * total || listos >= total) { res(); return; }
+        enRato(vigilar, 250);
+      })();
     });
     var trabajo = Promise.all(arts.map(async function (art) {
       var x = firmadoPara(lista || [], art.getAttribute('data-iasyn-doc'));
       var hecho = false;
-      var tope = new Promise(function (res) { setTimeout(res, limite); });
+      var tope = new Promise(function (res) { enRato(res, limite); });
       await Promise.race([tope, (async function () { await convertirFirmado(art, x, idAtGeneral); hecho = true; })().catch(function () {})]);
       listos++; avanzar();
       return hecho;
@@ -1014,7 +1021,8 @@
     } catch (_e) {}
     return {
       alAvanzar: function (n, t) { try { var el = v.document.getElementById('ipAvance'); if (el) el.textContent = t ? ('Preparando documento firmado ' + Math.min(n + 1, t) + ' de ' + t + '…') : 'Preparando la hoja…'; } catch (_e) {} },
-      sinEsperar: function () { try { return v.closed || v.__iasynSinEsperar === true; } catch (_e) { return true; } }
+      sinEsperar: function () { try { return v.closed || v.__iasynSinEsperar === true; } catch (_e) { return true; } },
+      reloj: v
     };
   }
   w.iasynPantallaEsperaImpresion = pantallaEspera;
@@ -1349,7 +1357,7 @@
     copia.querySelectorAll('.iasyn-con-firmado').forEach(function (x) { x.classList.remove('iasyn-con-firmado'); });
     /* 2.6.1: los firmados se imprimen como el PDF real (hoja con QR y firma). */
     if (conPdfReal) {
-      try { await firmadosComoPaginas(copia, firmados || [], idAtencionActiva(), { limiteMs: 20000, alAvanzar: espera.alAvanzar, sinEsperar: espera.sinEsperar }); } catch (_eF) {}
+      try { await firmadosComoPaginas(copia, firmados || [], idAtencionActiva(), { limiteMs: 20000, alAvanzar: espera.alAvanzar, sinEsperar: espera.sinEsperar, reloj: espera.reloj }); } catch (_eF) {}
     } else marcarSeccionesJuntas(copia);
     if (v.closed) return;
     var cab = raiz.querySelector('.avi-head-copy');

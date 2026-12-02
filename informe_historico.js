@@ -2514,7 +2514,7 @@
           const caja = document.createElement('div');
           caja.innerHTML = cuerpo;
           await window.iasynFirmadosComoPaginas(caja, hayFirmados ? firmadosInforme : [], '',
-            espera ? {limiteMs:15000, alAvanzar:espera.alAvanzar, sinEsperar:espera.sinEsperar} : {limiteMs:15000});
+            espera ? {limiteMs:15000, alAvanzar:espera.alAvanzar, sinEsperar:espera.sinEsperar, reloj:espera.reloj} : {limiteMs:15000});
           cuerpo = caja.innerHTML;
         }catch(e){ console.warn(MODULO,'Firmados como texto en la impresión.',e); }
         if(w.closed) return;
