@@ -77,7 +77,7 @@
     .status.show{display:block}.status.ok{background:#dcfce7;color:#166534;border:1px solid #bbf7d0}.status.err{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}.status.info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe}
     .field-error{border-color:#dc2626!important;background:#fff5f5!important}.validation-list{margin:0;padding-left:18px}.validation-list li{margin:4px 0}
     .loading{display:none;color:var(--muted);font-weight:800}.loading.show{display:block}
-    .demo{font-size:12px;color:#64748b;font-weight:800;margin-top:14px;text-align:center}
+    .pie-centro{font-size:12px;color:#64748b;font-weight:800;margin-top:14px;text-align:center}
 
     .calendar-toggle-wrap{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
     .calendar-visual-note{background:#f8fafc;border:1px solid #e2e8f0;color:#334155;border-radius:16px;padding:10px 12px;font-size:13px;font-weight:800}
@@ -236,7 +236,7 @@
         <div class="pill"><i class="bi bi-shield-check"></i> Reserva en línea segura</div>
         <div class="steps">
           <div class="step"><i class="bi bi-person-badge"></i><div><b>1. Médico y servicio</b><span>El sistema mostrará disponibilidad según el profesional seleccionado.</span></div></div>
-          <div class="step"><i class="bi bi-calendar2-check"></i><div><b>2. Fecha y hora</b><span>Seleccione la fecha en el campo principal y luego elija una hora disponible.</span></div></div>
+          <div class="step"><i class="bi bi-calendar2-check"></i><div><b>2. Día y hora</b><span>Toque un día con turnos y elija la hora.</span></div></div>
           <div class="step"><i class="bi bi-send-check"></i><div><b>3. Datos y reserva</b><span>Complete sus datos para que Secretaría confirme por WhatsApp.</span></div></div>
         </div>
 
@@ -269,14 +269,14 @@
               <div class="flow-num">1</div>
               <div>
                 <h5>Médico y servicio</h5>
-                <p>Seleccione el profesional y el motivo de atención antes de revisar horarios.</p>
+                <p>Elija qué necesita.</p>
               </div>
             </div>
 
             <div class="row g-3">
               <div class="col-md-6">
                 <label class="form-label">Médico *</label>
-                <select id="id_medico" class="form-select" required onchange="actualizarEspecialidadMedico(); cargarServiciosMedico(); renderCalendarioDisponibilidad(); renderHorasDisponibles(); actualizarResumenSeleccion()">
+                <select id="id_medico" class="form-select" required onchange="actualizarEspecialidadMedico(); cargarServiciosMedico(); renderCalendarioDisponibilidad(); renderHorasDisponibles(); actualizarResumenSeleccion(); iasynIrPrimerDiaConHoras()">
                   <option value="">Cargando médicos...</option>
                 </select>
                 <div id="medicoEspecialidadBox" class="doctor-specialty-card"></div>
@@ -285,6 +285,7 @@
 
               <div class="col-md-6">
                 <label class="form-label">Servicio / motivo *</label>
+                <div id="iasynServiciosChips" class="iasyn-chips" role="group" aria-label="Servicios"></div>
                 <select id="servicio" class="form-select" required onchange="actualizarResumenSeleccion()">
                   <option value="">Seleccione primero un médico</option>
                 </select>
@@ -297,13 +298,13 @@
             <div class="flow-head">
               <div class="flow-num">2</div>
               <div>
-                <h5>Fecha de la cita</h5>
-                <p>El selector de fecha es el campo principal para escoger el día de atención.</p>
+                <h5>Elija el día</h5>
+                <p>Toque un día marcado: tiene turnos libres.</p>
               </div>
             </div>
 
             <div class="date-highlight">
-              <label class="form-label">Seleccione la fecha deseada *</label>
+              <label class="form-label" for="fecha_cita">O escriba la fecha</label>
               <input id="fecha_cita" type="date" class="form-control" required onchange="sincronizarMiniDesdeInput(); renderHorasDisponibles(); actualizarResumenSeleccion()">
               <div class="date-help"><i class="bi bi-calendar-event me-1"></i> Seleccione aquí la fecha. Luego aparecerán las horas disponibles para el médico elegido.</div>
             </div>
@@ -318,7 +319,7 @@
               </button>
             </div>
 
-            <div class="calendar-card" id="calendarPanel">
+            <div class="calendar-card show" id="calendarPanel">
               <div class="reserve-note"><i class="bi bi-info-circle me-1"></i> Referencia visual: los días en verde tienen horarios vigentes para el médico seleccionado. Para elegir el día, use el selector de fecha superior.</div>
               <div class="calendar-top mt-2">
                 <b id="miniCalendarTitle">Mes</b>
@@ -330,9 +331,9 @@
               </div>
               <div id="miniCalendarGrid" class="calendar-grid-mini"></div>
               <div class="calendar-legend">
-                <span><i class="legend-dot dot-ok"></i>Con horarios para el médico seleccionado</span>
+                <span><i class="legend-dot dot-ok"></i>Con turnos</span>
                 <span><i class="legend-dot dot-off"></i>Sin horarios</span>
-                <span><i class="legend-dot dot-sel"></i>Fecha actualmente seleccionada</span>
+                <span><i class="legend-dot dot-sel"></i>Día elegido</span>
               </div>
             </div>
           </div>
@@ -341,8 +342,8 @@
             <div class="flow-head">
               <div class="flow-num">3</div>
               <div>
-                <h5>Hora disponible</h5>
-                <p>Seleccione uno de los horarios vigentes para continuar con la reserva.</p>
+                <h5>Elija la hora</h5>
+                <p>Turnos libres del día elegido.</p>
               </div>
             </div>
 
@@ -412,7 +413,7 @@
           <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 id="privacyTitle" class="modal-title">Aviso de privacidad</h5><button type="button" class="btn-close" aria-label="Cerrar" onclick="cerrarAvisoPrivacidad()"></button></div>
           <div class="modal-body"><p><b>Responsable:</b> <span id="privacyResponsable">Establecimiento de salud</span>.</p><p>Los datos se solicitan exclusivamente para gestionar la reserva, identificar al solicitante y comunicarse sobre la cita. Para consultas sobre sus datos, utilice los canales de contacto oficiales del establecimiento.</p><p>La aceptación no constituye confirmación definitiva de la cita.</p></div><div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="cerrarAvisoPrivacidad()">Cerrar</button></div></div></div>
         </div>
-        <div class="demo" id="pieCentroFormulario">Formulario web de citas</div>
+        <div class="pie-centro" id="pieCentroFormulario">Formulario web de citas</div>
       </main>
     </div>
   </div>
@@ -642,6 +643,7 @@
       const pieEl = document.getElementById('pieCentroFormulario');
 
       if(nombreEl) nombreEl.textContent = nombre;
+      const iniEl = document.getElementById('logoCentroFallback'); if(iniEl) iniEl.textContent = (String(nombre || '').trim().charAt(0) || 'I').toUpperCase();
       if(tituloEl) tituloEl.textContent = 'Agenda tu cita | ' + nombre;
       document.title = 'Agenda tu cita | ' + nombre;
       if(pieEl) pieEl.textContent = nombre + ' · Formulario web de citas';
@@ -657,6 +659,7 @@
       try{
         const r = await apiGet('obtenerConfiguracion');
         configuracionCentro = r && typeof r === 'object' && !Array.isArray(r) ? r : {};
+        iasynMemoriaGuardar('configuracion', configuracionCentro);
       }catch(error){
         console.error('No se pudo cargar la configuración del centro:', error);
         configuracionCentro = {};
@@ -828,7 +831,7 @@
           iso === selected ? 'selected' : '',
           iso === today ? 'today' : ''
         ].join(' ');
-        const texto = disponible ? total + ' hora' + (total === 1 ? '' : 's') : 'sin hora';
+        const texto = disponible ? total + ' turno' + (total === 1 ? '' : 's') : '';
         html += disponible
           ? `<button type="button" class="${css}" aria-label="Seleccionar ${iso}: ${texto}" onclick="seleccionarDiaMini('${iso}')"><span class="num">${day}</span><span class="qty">${texto}</span></button>`
           : `<div class="${css}" aria-disabled="true"><span class="num">${day}</span><span class="qty">${texto}</span></div>`;
@@ -893,6 +896,7 @@
         '<div><span class="muted">Fecha:</span> <b>' + fechaTxt + '</b></div>' +
         '<div><span class="muted">Hora:</span> <b>' + horaTxt + '</b></div>' +
         (mensajeExtra ? '<div class="mt-1">' + mensajeExtra + '</div>' : '');
+      if(typeof iasynPintarChipsServicio === 'function') iasynPintarChipsServicio();
     }
 
     function setStatus(tipo, msg){
@@ -910,6 +914,7 @@
     async function cargarDatosIniciales(conservarMensaje){
       if(!conservarMensaje) limpiarStatus();
       document.getElementById('loadingSlots').classList.add('show');
+      iasynMedicosDesdeMemoria();
       try{
         const resultados = await Promise.allSettled([
           apiGet('listarDisponibilidadActiva'),
@@ -922,6 +927,7 @@
         disponibilidad = resultados[0].value;
         if(resultados[1].status !== 'fulfilled' || !Array.isArray(resultados[1].value)) throw new Error('No se pudo obtener el listado de médicos.');
         medicos = resultados[1].value;
+        iasynMemoriaGuardar('medicos', medicos);
         citas = resultados[2].status === 'fulfilled' && Array.isArray(resultados[2].value) ? resultados[2].value : [];
         pacientes = resultados[3].status === 'fulfilled' && Array.isArray(resultados[3].value) ? resultados[3].value : [];
 
@@ -929,6 +935,7 @@
         await cargarServiciosMedico();
         sincronizarMiniDesdeInput();
         renderHorasDisponibles();
+        iasynIrPrimerDiaConHoras();
       }catch(e){
         console.error(e);
         setStatus('err','<i class="bi bi-exclamation-triangle me-1"></i> No se pudieron cargar los horarios. ' + e.message);
@@ -999,6 +1006,7 @@
       const selServicio = document.getElementById('servicio');
       const idMedico = document.getElementById('id_medico')?.value || '';
       if(!selServicio) return;
+      const servicioPrevio = selServicio.value;
 
       serviciosMedico = [];
       selServicio.disabled = true;
@@ -1010,10 +1018,13 @@
       }
 
       selServicio.innerHTML = '<option value="">Cargando servicios...</option>';
+      iasynServiciosDesdeMemoria(idMedico, servicioPrevio);
 
       try{
         const r = await apiGet('listarServiciosPorMedico', {id_medico: idMedico});
         const lista = Array.isArray(r) ? r : [];
+        if((document.getElementById('id_medico')?.value || '') !== idMedico) return;
+        iasynMemoriaGuardarServicios(idMedico, lista);
 
         serviciosMedico = lista.filter(s => {
           const nombre = nombreServicioVista(s);
@@ -1029,11 +1040,13 @@
           return;
         }
 
+        const elegidoAntes = selServicio.value || servicioPrevio;
         selServicio.innerHTML = '<option value="">Seleccione servicio</option>' + serviciosMedico.map(s => {
           const nombre = nombreServicioVista(s);
           return '<option value="' + escaparHtml(nombre) + '">' + escaparHtml(nombre) + '</option>';
         }).join('');
 
+        if(elegidoAntes && serviciosMedico.some(s => nombreServicioVista(s) === elegidoAntes)) selServicio.value = elegidoAntes;
         selServicio.disabled = false;
         actualizarResumenSeleccion();
       }catch(e){
@@ -1065,7 +1078,7 @@
 
       if(!disponibles.length){
         cont.innerHTML = '<div class="mini-note" style="grid-column:1/-1"><i class="bi bi-calendar-x me-1"></i> No encontramos horarios disponibles vigentes para esta fecha y médico. Pruebe otra fecha o cambie de médico.</div>';
-        actualizarResumenSeleccion('No hay horas vigentes para esta combinación de fecha y médico.');
+        actualizarResumenSeleccion();
         return;
       }
 
@@ -1564,7 +1577,11 @@
         return;
       }
 
-      if(!(await confirmarNuevaReservaConCitaFutura(data))){
+      enviandoCita = true;
+      let continuarReserva = false;
+      try{ continuarReserva = await confirmarNuevaReservaConCitaFutura(data); }catch(errDlg){ continuarReserva = false; }
+      if(!continuarReserva){
+        enviandoCita = false;
         setStatus('info','<i class="bi bi-info-circle me-1"></i> La nueva reserva fue cancelada. La cita futura existente se mantiene sin cambios.');
         return;
       }
@@ -1692,12 +1709,14 @@
       document.getElementById('fecha_cita').value = fechaISO(hoy);
       miniCalendarDate = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
 
-      await cargarConfiguracionCentroFormulario();
+      iasynConfigDesdeMemoria();
+      const pedidoConfig = cargarConfiguracionCentroFormulario();
+      cargarDatosIniciales();
+      await pedidoConfig;
       iasynRecibirPacienteDesdeERP();
 
       actualizarResumenSeleccion();
       actualizarEspecialidadMedico();
-      cargarDatosIniciales();
     });
   </script>
   <!-- ============================================================
@@ -1814,6 +1833,9 @@
 
     function auroMensajeError(mensaje){
       var texto = String(mensaje || '');
+      if(/failed to fetch|networkerror|load failed|network request|timeout|tiempo de espera|aborted|unexpected end of json|json input|is not valid json/i.test(texto)){
+        texto = 'Se perdió la conexión con el sistema. Revise su internet y pulse «Reservar cita» otra vez. Si la cita ya se registró, el sistema se lo indicará.';
+      }
       var esHorario = /horario/i.test(texto) && /(reservad|disponible|ocupad)/i.test(texto);
       if(esHorario){
         return '<span class="auro-msg-titulo"><i class="bi bi-hourglass-bottom me-1"></i> Este horario acaba de ser tomado</span>' +
@@ -1828,6 +1850,306 @@
     function auroAyudaIdentidadV1(){
       return auroAyudaHtml('Hola, intenté agendar una cita en línea con la cédula ' + auroCedulaEscrita() +
         ' y el sistema no pudo confirmar mis datos. ¿Me pueden ayudar?', false);
+    }
+  </script>
+  <!-- ============================================================
+       IASYN2 FORMULARIO | VISTA PREMIUM V1 (adaptado de AUROSANAX, 03/12/2026)
+       - Solo cambia cómo se ve y cómo se elige: tarjeta de servicio con
+         ventana y buscador, calendario que se toca, abre en el primer día
+         con turnos, menos avisos repetidos, botón Reservar fijo en celular.
+       - Usa los colores de cada clínica (iasyn-marca). Nada fijo de AUROSANAX.
+       - NO cambia lectura de horarios, reserva (mismos datos), cédula,
+         privacidad ni WhatsApp. La lista #servicio sigue siendo la que se envía.
+       - Memoria del navegador PROPIA de IASYN y de cada clínica
+         («iasyn_cita_inicio_v1:» + dirección del servidor): solo centro,
+         médicos y servicios; NUNCA horarios ni datos de pacientes. 7 días.
+       ============================================================ -->
+  <style>
+    .ux-guide,.calendar-toggle-wrap,#calendarPanel .reserve-note,.date-help,.section-title p{display:none!important}
+    .flow-head h5{font-weight:800}
+    /* Paso 2: primero el calendario, debajo la fecha escrita */
+    .flow-card:has(#calendarPanel){display:flex;flex-direction:column}
+    .flow-card:has(#calendarPanel) #calendarPanel{order:2;margin-top:0;border:0;box-shadow:none;padding:0;background:none}
+    .flow-card:has(#calendarPanel) .date-highlight{order:3;margin-top:14px}
+    .date-highlight .form-label{font-size:13px;font-weight:600}
+    .calendar-day-mini{min-height:52px;border-color:transparent;background:transparent}
+    .calendar-day-mini.disabled{background:transparent;color:#cbd5e1}
+    .calendar-day-mini.available{background:var(--iasyn-suave,#fdf2f8);border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.22);color:var(--iasyn-c1,#8b1e5a);cursor:pointer}
+    .calendar-day-mini.available:hover{border-color:var(--iasyn-c2,#c23b83);transform:translateY(-1px)}
+    .calendar-day-mini.selected{background:linear-gradient(135deg,var(--iasyn-c1,#8b1e5a),var(--iasyn-c2,#c23b83));color:#fff}
+    .calendar-day-mini .qty{background:transparent;font-weight:700;color:inherit;opacity:.85}
+    .dot-ok{background:var(--iasyn-c2,#c23b83)}.dot-sel{background:var(--iasyn-c1,#8b1e5a)}
+    /* Paso 1: tarjeta de servicio + atajos + ventana con buscador */
+    .iasyn-chips{display:flex;flex-direction:column;gap:10px}
+    .iasyn-chips:empty{display:none}
+    .iasyn-serv-card{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border:1.5px solid rgba(var(--iasyn-c1-rgb,139,30,90),.22);border-radius:16px;background:#fff;cursor:pointer;min-height:60px;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+    .iasyn-serv-card:hover,.iasyn-serv-card:focus-visible{border-color:var(--iasyn-c2,#c23b83);box-shadow:0 8px 20px rgba(var(--iasyn-c1-rgb,139,30,90),.10)}
+    .iasyn-serv-card .ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--iasyn-suave,#fdf2f8);color:var(--iasyn-c1,#8b1e5a);font-size:19px;flex:none}
+    .iasyn-serv-card .txt{flex:1;min-width:0}
+    .iasyn-serv-card small{display:block;font-size:12px;color:#64748b;font-weight:600}
+    .iasyn-serv-card b{display:block;font-size:15px;color:#111827;font-weight:700;line-height:1.3}
+    .iasyn-serv-card .acc{font-size:13px;font-weight:700;color:var(--iasyn-c1,#8b1e5a);white-space:nowrap}
+    .iasyn-serv-card.vacio b{color:#64748b;font-weight:600}
+    .iasyn-rapidos{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    .iasyn-rapidos span{font-size:12px;color:#64748b;font-weight:600;margin-right:2px}
+    .iasyn-rapido{border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.22);background:var(--iasyn-suave,#fdf2f8);color:#374151;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;min-height:36px}
+    .iasyn-rapido.on{background:var(--iasyn-c1,#8b1e5a);border-color:var(--iasyn-c1,#8b1e5a);color:#fff}
+    .iasyn-chips:has(+ #servicio.field-error) .iasyn-serv-card{border-color:#dc2626;background:#fff5f5}
+    .iasyn-velo{position:fixed;inset:0;z-index:2000;background:rgba(15,23,42,.45);opacity:0;pointer-events:none;transition:opacity .2s}
+    .iasyn-hoja{position:fixed;left:0;right:0;bottom:0;z-index:2001;max-height:86vh;display:flex;flex-direction:column;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -16px 40px rgba(15,23,42,.18);transform:translateY(105%);transition:transform .25s ease;padding:8px 18px calc(16px + env(safe-area-inset-bottom))}
+    .iasyn-hoja-abierta .iasyn-velo{opacity:1;pointer-events:auto}
+    .iasyn-hoja-abierta .iasyn-hoja{transform:none}
+    .iasyn-hoja .asa{width:42px;height:4px;border-radius:4px;background:#e5e7eb;margin:2px auto 10px;flex:none}
+    .iasyn-hoja .cab{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none}
+    .iasyn-hoja .cab h4{margin:0;font-size:18px;font-weight:800;color:#111827}
+    .iasyn-hoja .cerrar{width:42px;height:42px;border-radius:50%;border:1px solid #e5e7eb;background:#fff;color:#374151;font-size:18px;display:grid;place-items:center;cursor:pointer}
+    .iasyn-hoja .busca{position:relative;margin:12px 0 4px;flex:none}
+    .iasyn-hoja .busca i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#94a3b8}
+    .iasyn-hoja .busca input{width:100%;height:48px;border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.22);border-radius:14px;padding:0 14px 0 40px;font-size:16px;background:var(--iasyn-suave,#fdf2f8);font-family:inherit}
+    .iasyn-hoja .busca input:focus{outline:0;border-color:var(--iasyn-c2,#c23b83);box-shadow:0 0 0 .2rem rgba(var(--iasyn-c1-rgb,139,30,90),.12)}
+    .iasyn-hoja .lista{overflow:auto;-webkit-overflow-scrolling:touch;padding-bottom:6px}
+    .iasyn-hoja .grupo{font-size:12px;font-weight:800;color:var(--iasyn-c1,#8b1e5a);margin:16px 0 4px;letter-spacing:.02em}
+    .iasyn-hoja .item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:13px 6px;border:0;border-bottom:1px solid #f1f5f9;background:none;text-align:left;font-size:15px;color:#1f2937;font-family:inherit;cursor:pointer;min-height:50px;border-radius:10px}
+    .iasyn-hoja .item:hover{background:var(--iasyn-suave,#fdf2f8)}
+    .iasyn-hoja .item.on{color:var(--iasyn-c1,#8b1e5a);font-weight:700}
+    .iasyn-hoja .item i{color:var(--iasyn-c1,#8b1e5a)}
+    .iasyn-hoja .nada{font-size:14px;color:#64748b;margin:18px 4px}
+    body.iasyn-sin-scroll{overflow:hidden}
+    @media(min-width:768px){
+      .iasyn-hoja{left:50%;right:auto;bottom:auto;top:50%;width:min(560px,92vw);max-height:80vh;border-radius:24px;transform:translate(-50%,-46%);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s}
+      .iasyn-hoja-abierta .iasyn-hoja{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+      .iasyn-hoja .asa{display:none}
+    }
+    .iasyn-oculto{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none;overflow:hidden}
+    .iasyn-chips:not(:empty) ~ .micro-help{display:none}
+    #medicoEspecialidadBox + .micro-help{display:none}
+    @media(min-width:768px){.row > .col-md-6:has(#iasynServiciosChips){flex:0 0 100%;max-width:100%}}
+    /* Espera elegante mientras responde el servidor (quieta con «reducir movimiento») */
+    @keyframes iasynBrillo{0%{background-position:-240px 0}100%{background-position:calc(240px + 100%) 0}}
+    @keyframes iasynLatido{50%{opacity:.25}}
+    body:has(#loadingSlots.show) #id_medico:has(> option:only-child){color:transparent;background:linear-gradient(90deg,var(--iasyn-suave,#fdf2f8) 0,#ffffff 50%,var(--iasyn-suave,#fdf2f8) 100%);background-size:240px 100%;animation:iasynBrillo 1.1s infinite linear}
+    body:has(#loadingSlots.show) #miniCalendarGrid{animation:iasynLatido 1.2s infinite ease-in-out}
+    @media(prefers-reduced-motion:reduce){body:has(#loadingSlots.show) *{animation:none!important}}
+    @media(max-width:920px){
+      .hero{padding:18px 20px}
+      .hero p,.hero .pill,.hero .steps,.hero .center-contact,.hero:after{display:none}
+      .hero .brand{margin-bottom:10px}
+      .hero h2{font-size:26px;margin:0}
+      .slots{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .slot{padding:10px 4px;font-size:15px}
+      /* Botón Reservar siempre a la vista en el celular */
+      #formMainActions{position:sticky;bottom:0;z-index:30;background:#fff;margin:16px -16px 0!important;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.18);box-shadow:0 -10px 24px rgba(var(--iasyn-c1-rgb,139,30,90),.10);flex-wrap:nowrap!important}
+      #formMainActions .btn-auro{flex:1 1 auto;white-space:nowrap}
+      /* «Actualizar horarios» como botón redondo (el texto sigue para lectores de pantalla) */
+      #formMainActions .btn-line{flex:0 0 52px;width:52px;height:52px;padding:0;font-size:0;display:grid;place-items:center;border-radius:999px}
+      #formMainActions .btn-line i{font-size:20px;margin:0!important}
+      .section-title{display:none}
+      .calendar-day-mini{min-height:46px}
+      .calendar-day-mini .qty{font-size:8.5px;white-space:nowrap;letter-spacing:-.2px;padding:0}
+    }
+  </style>
+  <script>
+    /* ---------- Servicio: una tarjeta + 3 atajos; lista completa en ventana con buscador ----------
+       Elegir solo cambia la lista #servicio (la que se envía) y avisa con su evento de siempre.
+       Los atajos son los 3 primeros servicios del médico (nada fijo de ninguna clínica). */
+    function iasynServNorm(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
+    function iasynServGrupo(nombre){
+      const n = iasynServNorm(nombre);
+      if(/seguimiento|post ?cirug|postoperator|retiro de puntos/.test(n)) return 'Seguimiento';
+      if(/estetic|laser|botox|toxina|relleno|rejuvenec|depilaci|peeling|facial/.test(n)) return 'Estética';
+      if(/ecograf|examen|laboratorio|rayos|\brx\b|tomograf|resonan|electrocard|papanicol|biopsia|colposc|endoscop|imagen/.test(n)) return 'Exámenes';
+      if(/procedimiento|cirug|curacion|sutura|infiltraci|drenaje|extracc|inyecci|terapia|tratamiento/.test(n)) return 'Procedimientos';
+      if(/consulta|control|valoraci|chequeo|evaluaci|primera vez/.test(n)) return 'Consultas';
+      return 'Otros servicios';
+    }
+    const IASYN_SERV_ORDEN = ['Consultas','Procedimientos','Exámenes','Estética','Seguimiento','Otros servicios'];
+    function iasynServElegir(valor){
+      const sel = document.getElementById('servicio');
+      if(!sel || sel.disabled) return;
+      if(!Array.from(sel.options).some(o => o.value === valor)) return;
+      sel.value = valor;
+      sel.classList.remove('field-error');
+      sel.dispatchEvent(new Event('change', {bubbles:true}));
+      iasynServCerrar();
+    }
+    function iasynServHoja(){
+      let raiz = document.getElementById('iasynServHoja');
+      if(raiz) return raiz;
+      raiz = document.createElement('div');
+      raiz.id = 'iasynServHoja';
+      raiz.innerHTML = '<div class="iasyn-velo" data-cerrar="1"></div>' +
+        '<div class="iasyn-hoja" role="dialog" aria-modal="true" aria-labelledby="iasynServTitulo">' +
+          '<div class="asa"></div>' +
+          '<div class="cab"><h4 id="iasynServTitulo">Elija el servicio</h4><button type="button" class="cerrar" data-cerrar="1" aria-label="Cerrar"><i class="bi bi-x-lg"></i></button></div>' +
+          '<div class="busca"><i class="bi bi-search"></i><input id="iasynServBuscar" type="search" placeholder="Buscar servicio…" autocomplete="off" aria-label="Buscar servicio"></div>' +
+          '<div class="lista" id="iasynServLista"></div>' +
+        '</div>';
+      document.body.appendChild(raiz);
+      raiz.addEventListener('click', function(e){
+        if(e.target.closest('[data-cerrar]')){ iasynServCerrar(); return; }
+        const b = e.target.closest('[data-v]');
+        if(b) iasynServElegir(b.getAttribute('data-v'));
+      });
+      raiz.querySelector('#iasynServBuscar').addEventListener('input', iasynServPintarLista);
+      document.addEventListener('keydown', function(e){
+        if(e.key === 'Escape' && raiz.classList.contains('iasyn-hoja-abierta')) iasynServCerrar();
+      });
+      return raiz;
+    }
+    function iasynServPintarLista(){
+      const sel = document.getElementById('servicio');
+      const cont = document.getElementById('iasynServLista');
+      const q = iasynServNorm(document.getElementById('iasynServBuscar')?.value || '').trim();
+      if(!sel || !cont) return;
+      const ops = Array.from(sel.options).filter(o => o.value && (!q || iasynServNorm(o.textContent).indexOf(q) >= 0));
+      const boton = o => {
+        const on = o.value === sel.value;
+        return '<button type="button" class="item' + (on ? ' on' : '') + '" data-v="' + escaparHtml(o.value) + '"><span>' + escaparHtml(o.textContent) + '</span>' + (on ? '<i class="bi bi-check2"></i>' : '') + '</button>';
+      };
+      const grupos = {};
+      ops.forEach(o => { const g = iasynServGrupo(o.textContent); (grupos[g] = grupos[g] || []).push(o); });
+      const usados = IASYN_SERV_ORDEN.filter(g => grupos[g]);
+      /* Con un solo grupo, lista simple sin títulos. */
+      const html = usados.length > 1
+        ? usados.map(g => '<div class="grupo">' + escaparHtml(g) + '</div>' + grupos[g].map(boton).join('')).join('')
+        : ops.map(boton).join('');
+      cont.innerHTML = html || '<p class="nada">No encontramos ese servicio. Pruebe con otra palabra o escriba a Secretaría.</p>';
+    }
+    function iasynServAbrir(){
+      const raiz = iasynServHoja();
+      const buscar = raiz.querySelector('#iasynServBuscar');
+      buscar.value = '';
+      iasynServPintarLista();
+      raiz.classList.add('iasyn-hoja-abierta');
+      document.body.classList.add('iasyn-sin-scroll');
+      const cerrar = raiz.querySelector('.cerrar');
+      setTimeout(() => (window.matchMedia('(min-width:768px)').matches ? buscar : cerrar).focus(), 60);
+    }
+    function iasynServCerrar(){
+      const raiz = document.getElementById('iasynServHoja');
+      if(!raiz || !raiz.classList.contains('iasyn-hoja-abierta')) return;
+      raiz.classList.remove('iasyn-hoja-abierta');
+      document.body.classList.remove('iasyn-sin-scroll');
+      document.querySelector('#iasynServiciosChips .iasyn-serv-card')?.focus();
+    }
+    function iasynPintarChipsServicio(){
+      const sel = document.getElementById('servicio');
+      const box = document.getElementById('iasynServiciosChips');
+      if(!sel || !box) return;
+      const ops = Array.from(sel.options).filter(o => o.value);
+      if(!ops.length){ box.innerHTML = ''; sel.classList.remove('iasyn-oculto'); return; }
+      sel.classList.add('iasyn-oculto');
+      const elegido = ops.find(o => o.value === sel.value);
+      const rapidos = ops.slice(0, 3);
+      box.innerHTML =
+        '<button type="button" class="iasyn-serv-card' + (elegido ? '' : ' vacio') + '" data-abrir="1" aria-haspopup="dialog">' +
+          '<span class="ico"><i class="bi bi-heart-pulse"></i></span>' +
+          '<span class="txt"><small>Servicio</small><b>' + (elegido ? escaparHtml(elegido.textContent) : 'Elegir servicio') + '</b></span>' +
+          '<span class="acc">' + (elegido ? 'Cambiar' : 'Ver los ' + ops.length) + ' <i class="bi bi-chevron-right"></i></span>' +
+        '</button>' +
+        (ops.length > 1 ? '<div class="iasyn-rapidos"><span>Más pedidos:</span>' + rapidos.map(o =>
+          '<button type="button" class="iasyn-rapido' + (o === elegido ? ' on' : '') + '" data-v="' + escaparHtml(o.value) + '">' + escaparHtml(o.textContent) + '</button>').join('') + '</div>' : '');
+      const raiz = document.getElementById('iasynServHoja');
+      if(raiz && raiz.classList.contains('iasyn-hoja-abierta')) iasynServPintarLista();
+    }
+    (function(){
+      const box = document.getElementById('iasynServiciosChips');
+      if(!box) return;
+      box.addEventListener('click', function(e){
+        if(e.target.closest('[data-abrir]')){ iasynServAbrir(); return; }
+        const b = e.target.closest('[data-v]');
+        if(b) iasynServElegir(b.getAttribute('data-v'));
+      });
+    })();
+
+    /* ---------- Sin servicio elegido: la lista original está oculta y el aviso del navegador no se vería.
+       Se muestra el aviso del formulario y se marca la tarjeta (el envío sigue detenido como siempre). ---------- */
+    (function(){
+      const sel = document.getElementById('servicio');
+      if(!sel) return;
+      sel.addEventListener('invalid', function(e){
+        if(!sel.classList.contains('iasyn-oculto')) return;
+        e.preventDefault();
+        sel.classList.add('field-error');
+        setStatus('err', '<i class="bi bi-exclamation-circle me-1"></i> Revise la información: elija el servicio que necesita.');
+        document.getElementById('iasynServiciosChips')?.scrollIntoView({behavior:'smooth', block:'center'});
+      });
+    })();
+
+    /* ---------- Memoria del formulario (navegador del paciente) ----------
+       Clave PROPIA de IASYN y de cada clínica (no se cruza con AUROSANAX ni con otra clínica).
+       SOLO configuración del centro, médicos y servicios. NUNCA horarios ni datos de pacientes.
+       Vale 7 días; siempre se reemplaza con la respuesta fresca del servidor. */
+    const IASYN_MEMORIA_CITA = 'iasyn_cita_inicio_v1:' + API_URL;
+    function iasynMemoriaLeer(){
+      try{
+        const m = JSON.parse(localStorage.getItem(IASYN_MEMORIA_CITA) || 'null');
+        if(!m || typeof m !== 'object' || (Date.now() - Number(m.t || 0)) > 7 * 864e5) return null;
+        return m;
+      }catch(e){ return null; }
+    }
+    function iasynMemoriaGuardar(parte, valor){
+      if(!API_URL) return;
+      try{
+        const m = iasynMemoriaLeer() || {servicios:{}};
+        m[parte] = valor;
+        m.t = Date.now();
+        localStorage.setItem(IASYN_MEMORIA_CITA, JSON.stringify(m));
+      }catch(e){}
+    }
+    function iasynMemoriaGuardarServicios(idMedico, lista){
+      const m = iasynMemoriaLeer() || {};
+      const s = m.servicios && typeof m.servicios === 'object' ? m.servicios : {};
+      s[idMedico] = (Array.isArray(lista) ? lista : []).map(x => ({nombre_servicio: nombreServicioVista(x), estado: x.estado || 'Activo'}));
+      iasynMemoriaGuardar('servicios', s);
+    }
+    function iasynConfigDesdeMemoria(){
+      const m = iasynMemoriaLeer();
+      if(!m || !m.configuracion || typeof m.configuracion !== 'object') return;
+      try{
+        configuracionCentro = m.configuracion;
+        aplicarRestriccionesContacto();
+        aplicarConfiguracionCentroFormulario();
+      }catch(e){ console.warn('Memoria del centro no usada.', e); }
+    }
+    function iasynMedicosDesdeMemoria(){
+      if(Array.isArray(medicos) && medicos.length) return;
+      const m = iasynMemoriaLeer();
+      if(!m || !Array.isArray(m.medicos) || !m.medicos.length) return;
+      try{
+        medicos = m.medicos;
+        renderMedicos();
+        actualizarEspecialidadMedico();
+        const idMedico = document.getElementById('id_medico')?.value || '';
+        if(idMedico) iasynServiciosDesdeMemoria(idMedico, '');
+      }catch(e){ console.warn('Memoria de médicos no usada.', e); }
+    }
+    function iasynServiciosDesdeMemoria(idMedico, servicioPrevio){
+      const sel = document.getElementById('servicio');
+      const m = iasynMemoriaLeer();
+      const lista = m && m.servicios && Array.isArray(m.servicios[idMedico]) ? m.servicios[idMedico] : null;
+      if(!sel || !lista || !lista.length) return;
+      const nombres = lista.map(nombreServicioVista).filter(n => n && !servicioEsAdministrativo(n));
+      if(!nombres.length) return;
+      sel.innerHTML = '<option value="">Seleccione servicio</option>' + nombres.map(n => '<option value="' + escaparHtml(n) + '">' + escaparHtml(n) + '</option>').join('');
+      if(servicioPrevio && nombres.indexOf(servicioPrevio) >= 0) sel.value = servicioPrevio;
+      sel.disabled = false;
+      actualizarResumenSeleccion();
+    }
+
+    /* ---------- Si el día elegido no tiene turnos, abre el primer día que sí tiene (desde hoy) ---------- */
+    function iasynIrPrimerDiaConHoras(){
+      const inp = document.getElementById('fecha_cita');
+      const idMedico = document.getElementById('id_medico')?.value || '';
+      if(!inp || !idMedico || !Array.isArray(disponibilidad)) return;
+      if(inp.value && horariosDisponiblesPorFecha(inp.value).length) return;
+      const hoy = fechaISO(new Date());
+      const fechas = Array.from(new Set(disponibilidad.map(d => normalizarFecha(d.fecha)))).filter(f => f && f >= hoy).sort();
+      const primera = fechas.find(f => horariosDisponiblesPorFecha(f).length > 0);
+      if(!primera || primera === inp.value) return;
+      inp.value = primera;
+      sincronizarMiniDesdeInput();
+      renderHorasDisponibles();
     }
   </script>
 </body>
