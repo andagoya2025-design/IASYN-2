@@ -419,7 +419,7 @@
   </div>
 
   <script src="iasyn-config.js?v=1.1.0"></script>
-  <script src="iasyn-capa.js?v=2.5.1"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-capa.js?v=2.9.2"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <script>
     const API_URL = String(
       (window.IASYN_CONFIG &&
@@ -514,7 +514,62 @@
       return {ok:true, id_paciente:String(p.id_paciente).trim()};
     }
 
+    /* IASYN 2.9.2 · FORMULARIO EN 1 CONSULTA (SCRIB 27, 03/12/2026)
+       Al abrir, pide UNA vez «iasynCitaWebInicio» (configuración + horarios +
+       médicos + servicios de cada médico). Cada parte se usa UNA sola vez, en la
+       carga inicial, y solo si tiene menos de 60 s. Todo lo demás (Actualizar
+       horarios, revisión antes de reservar, cambiar de médico otra vez) consulta
+       al servidor como siempre. Si el script es anterior, tarda más de 20 s o
+       responde raro, el formulario usa las 4 consultas de siempre. */
+    const IASYN_INICIO_PARTES = {obtenerConfiguracion:'configuracion', listarDisponibilidadActiva:'disponibilidad', listarMedicosActivos:'medicos', listarServiciosPorMedico:'servicios_por_medico'};
+    let iasynInicioPromesa = null;
+    const iasynInicioUsado = {};
+    function iasynInicioUnico(){
+      if(iasynInicioPromesa) return iasynInicioPromesa;
+      iasynInicioPromesa = (async () => {
+        const marca = 'iasyn_cita_inicio_no:' + API_URL;
+        try{ const n = Number(localStorage.getItem(marca) || 0); if(n && Date.now() - n < 30 * 60000) return null; }catch(_e){}
+        const control = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const reloj = control ? setTimeout(() => control.abort(), 20000) : null;
+        try{
+          const query = new URLSearchParams({accion: 'iasynCitaWebInicio', t: Date.now()});
+          const res = await fetch(API_URL + '?' + query.toString(), control ? {signal: control.signal} : undefined);
+          if(!res.ok) return null;
+          const j = await res.json();
+          if(!j || j.success !== true || !Array.isArray(j.medicos) || !Array.isArray(j.disponibilidad)){
+            try{ if(j && j.success === false && /no v[aá]lida/i.test(String(j.message || ''))) localStorage.setItem(marca, String(Date.now())); }catch(_e){}
+            return null;
+          }
+          return {t: Date.now(), d: j};
+        }catch(_e){ return null; }
+        finally{ if(reloj) clearTimeout(reloj); }
+      })();
+      return iasynInicioPromesa;
+    }
+    async function iasynInicioTomar(accion, params){
+      try{
+        const parte = IASYN_INICIO_PARTES[accion];
+        if(!parte) return undefined;
+        const idMedico = accion === 'listarServiciosPorMedico' ? String((params && params.id_medico) || '') : '';
+        const clave = accion + '|' + idMedico;
+        if(iasynInicioUsado[clave]) return undefined;
+        const r = await iasynInicioUnico();
+        if(!r || Date.now() - r.t > 60000) return undefined;
+        let v = r.d[parte];
+        if(accion === 'listarServiciosPorMedico'){
+          if(!idMedico || !v || typeof v !== 'object' || !Object.prototype.hasOwnProperty.call(v, idMedico)) return undefined;
+          v = v[idMedico];
+        }
+        const valido = accion === 'obtenerConfiguracion' ? (v && typeof v === 'object' && !Array.isArray(v)) : Array.isArray(v);
+        if(!valido) return undefined;
+        iasynInicioUsado[clave] = true;
+        return JSON.parse(JSON.stringify(v));
+      }catch(_e){ return undefined; }
+    }
+
     async function apiGet(accion, params){
+      const atajoInicio = await iasynInicioTomar(accion, params); /* 2.9.2 */
+      if(atajoInicio !== undefined) return atajoInicio;
       const query = new URLSearchParams({accion: accion, t: Date.now()});
       if(params && typeof params === 'object'){
         Object.keys(params).forEach(k => {
@@ -1710,6 +1765,7 @@
       miniCalendarDate = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
 
       iasynConfigDesdeMemoria();
+      iasynInicioUnico(); /* 2.9.2: una sola consulta para todo el inicio */
       const pedidoConfig = cargarConfiguracionCentroFormulario();
       cargarDatosIniciales();
       await pedidoConfig;

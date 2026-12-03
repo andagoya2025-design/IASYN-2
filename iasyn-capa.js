@@ -180,23 +180,38 @@
   try {
     var SP = Storage.prototype;
     var setN = SP.setItem, getN = SP.getItem, remN = SP.removeItem;
+    /* 2.9.2 · MEMORIA PROPIA DE IASYN: en el mismo sitio (github.io) también vive
+       AUROSANAX y usa los MISMOS nombres («aurosanax_…», «auro_…»). IASYN ahora los
+       guarda y los lee con nombre propio («iasyn2__aurosanax_…»): no ve los datos de
+       AUROSANAX ni le borra los suyos. La sesión (aurosanax_seguridad_…) queda igual.
+       Freno: localStorage iasyn_claves_propias = 'no' → como antes. */
+    var PROPIO = 'iasyn2__';
+    var propioApagado = false;
+    try { propioApagado = String(getN.call(w.localStorage, 'iasyn_claves_propias') || '').toLowerCase() === 'no'; } catch (_eP) {}
+    function nombrePropio(k) {
+      var t = String(k);
+      if (propioApagado || t.indexOf(PROPIO) === 0) return t;
+      return (/^(aurosanax|auro)_/.test(t) && !/^aurosanax_seguridad_/.test(t)) ? PROPIO + t : t;
+    }
+    w.iasynNombreMemoria = nombrePropio;
+    function conNombre(args) { var a = Array.prototype.slice.call(args); if (a.length) a[0] = nombrePropio(a[0]); return a; }
     /* Copias antiguas en el navegador: se borran (la fuente real es la hoja del centro). */
-    Object.keys(CLAVES_CLINICAS).forEach(function (k) { try { remN.call(w.localStorage, k); } catch (_e) {} });
+    Object.keys(CLAVES_CLINICAS).forEach(function (k) { try { remN.call(w.localStorage, nombrePropio(k)); } catch (_e) {} });
     SP.setItem = function (k, v) {
-      if (this === w.localStorage && CLAVES_CLINICAS[k]) return setN.call(w.sessionStorage, k, v);
-      return setN.apply(this, arguments);
+      if (this === w.localStorage && CLAVES_CLINICAS[k]) return setN.call(w.sessionStorage, nombrePropio(k), v);
+      return setN.apply(this, conNombre(arguments));
     };
     SP.getItem = function (k) {
-      if (this === w.localStorage && CLAVES_CLINICAS[k]) return getN.call(w.sessionStorage, k);
-      return getN.apply(this, arguments);
+      if (this === w.localStorage && CLAVES_CLINICAS[k]) return getN.call(w.sessionStorage, nombrePropio(k));
+      return getN.apply(this, conNombre(arguments));
     };
     SP.removeItem = function (k) {
-      if (this === w.localStorage && CLAVES_CLINICAS[k]) return remN.call(w.sessionStorage, k);
-      return remN.apply(this, arguments);
+      if (this === w.localStorage && CLAVES_CLINICAS[k]) return remN.call(w.sessionStorage, nombrePropio(k));
+      return remN.apply(this, conNombre(arguments));
     };
     w.iasynBorrarDatosLocales = function () {
-      Object.keys(CLAVES_CLINICAS).forEach(function (k) { try { remN.call(w.sessionStorage, k); remN.call(w.localStorage, k); } catch (_e) {} });
-      try { remN.call(w.localStorage, 'aurosanax_apoyoIA_contexto'); } catch (_e2) {}
+      Object.keys(CLAVES_CLINICAS).forEach(function (k) { try { remN.call(w.sessionStorage, nombrePropio(k)); remN.call(w.localStorage, nombrePropio(k)); } catch (_e) {} });
+      try { remN.call(w.localStorage, nombrePropio('aurosanax_apoyoIA_contexto')); } catch (_e2) {}
     };
     d.addEventListener('click', function (e) {
       if (e.target && e.target.closest && e.target.closest('#auroBtnCerrarSesion,#auroBtnCerrarSesionMobile,#cfgCerrarSesion,#secCerrarSesion,.auro-logout-btn,.auro-session-logout,[data-cerrar-sesion]')) {

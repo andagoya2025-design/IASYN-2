@@ -492,7 +492,7 @@
     if(brandTitulo) brandTitulo.textContent = nombre;
     if(brandSubtitulo) brandSubtitulo.textContent = 'Configuración';
 
-    const banner = document.querySelector('.demo-banner');
+    const banner = document.querySelector('.iasyn-banner');
     if(banner){
       banner.innerHTML =
         '<div><b>CONFIGURACIÓN INSTITUCIONAL</b> — Administración segura del centro médico.</div>' +
