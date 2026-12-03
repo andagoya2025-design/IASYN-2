@@ -23,7 +23,7 @@
   if (w.__iasynCapa) return;
   w.__iasynCapa = '2.3.0';
 
-  var PAGINA = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  var PAGINA = (location.pathname.split('/').pop() || 'index.html').toLowerCase().replace(/^([^.]+)$/, '$1.html'); /* 2.9.3: también sin «.html» (Cloudflare) */
   var PUBLICA = /formulariocitas|resultados|login|instalacion/.test(PAGINA);
   var API = String((w.IASYN_CONFIG && w.IASYN_CONFIG.apiUrl) || '').trim();
   var CLAVE_MARCA = 'iasyn_marca_v1';            /* solo colores/logo/nombre: no hay datos de pacientes */
