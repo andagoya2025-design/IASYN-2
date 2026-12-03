@@ -14570,7 +14570,7 @@ if(typeof showScreen==='function'){
 <script src="iasyn-modulos.js?v=2.6.3"></script> <!-- IASYN 2.3.0: módulos sin pantallas vacías. Para deshacer: quitar esta línea. -->
 
 <script>
-/* IASYN 2.8.0 · TARJETA «ATENCIONES ABIERTAS» (adaptado de AUROSANAX 02/12)
+/* IASYN 2.8.0 · TARJETA «ATENCIONES ABIERTAS» (adaptado de AUROSANAX 02/12) · 2.8.1: solo pacientes de esta clínica y con nombre
    Cuenta las atenciones Abierta / En curso de DÍAS ANTERIORES (las de hoy no).
    Lee la lista que el ERP ya guardó (aurosanax_atenciones_local_v1): 0 pedidos extra.
    Al tocar: ventanita con paciente, consulta y fecha + «Abrir». No finaliza nada:
@@ -14583,12 +14583,22 @@ if(typeof showScreen==='function'){
   function esc(v){ return txt(v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function hoy(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function fechaISO(v){ var m = txt(v).match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return m[0]; m = txt(v).match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
+  /* 2.8.1: la lista de pacientes de ESTA clínica (la que el ERP cargó de su base).
+     Si otro sistema del mismo sitio dejó consultas en la memoria del navegador,
+     no se cuentan: solo valen las de pacientes que existen aquí. */
+  function pacientesClinica(){
+    try{ if(typeof patients !== 'undefined' && Array.isArray(patients)) return patients; }catch(_e){}
+    return Array.isArray(window.patients) ? window.patients : [];
+  }
+  function pacienteDe(a){
+    var id = txt(a && a.id_paciente);
+    if(!id) return null;
+    return pacientesClinica().find(function(x){ return txt(x.id_paciente || x.id) === id; }) || null;
+  }
   function nombre(a){
-    var n = txt(a.nombre_paciente);
-    if(n) return n;
-    try{ var p = (window.patients || []).find(function(x){ return txt(x.id_paciente || x.id) === txt(a.id_paciente); });
-      if(p) return txt(p.nombre_completo || (txt(p.nombres) + ' ' + txt(p.apellidos))); }catch(_e){}
-    return txt(a.id_paciente) || 'Paciente';
+    var p = pacienteDe(a);
+    if(p){ var n1 = txt(p.nombre_completo || (txt(p.nombres) + ' ' + txt(p.apellidos))); if(n1) return n1; }
+    return txt(a.nombre_paciente) || 'Paciente';
   }
   function abiertas(){
     var arr = [];
@@ -14597,7 +14607,7 @@ if(typeof showScreen==='function'){
     var h = hoy();
     return arr.filter(function(a){
       var e = txt(a && a.estado_atencion).toLowerCase(), f = fechaISO(a && a.fecha_atencion);
-      return (e === 'abierta' || e === 'en curso') && f && f < h;
+      return (e === 'abierta' || e === 'en curso') && f && f < h && !!pacienteDe(a);
     }).sort(function(a, b){ return fechaISO(a.fecha_atencion).localeCompare(fechaISO(b.fecha_atencion)); });
   }
   function pintar(){ var el = document.getElementById('stAtencionesAbiertas'); if(el) el.textContent = String(abiertas().length); }
@@ -14643,6 +14653,7 @@ if(typeof showScreen==='function'){
   window.addEventListener('storage', function(e){ if(e.key === 'aurosanax_atenciones_local_v1') pintar(); });
   window.addEventListener('focus', pintar);
   setInterval(pintar, 30000);
+  [3000, 8000, 15000].forEach(function(ms){ setTimeout(pintar, ms); }); /* 2.8.1: cuando ya cargaron los pacientes */
   window.iasynAtencionesAbiertas = { contar: function(){ return abiertas().length; }, pintar: pintar, abrir: abrirVentana };
 })();
 </script>
