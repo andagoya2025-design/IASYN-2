@@ -740,6 +740,17 @@ async function guardar(){
   if(!c.id_paciente)err.push('No existe paciente seleccionada.');
   if(err.length)return notificar(err.join(' '),'error');
 
+  /* IASYN 2.8.0 · CANDADO DE ATENCIÓN (adaptado de AUROSANAX 02/12):
+     si la atención activa ya no es la que muestra la pantalla, NO se guarda
+     (evita escribir los datos de una atención en otra). Avisa y recarga la
+     atención correcta. Misma atención: guarda igual que siempre. */
+  const idPantallaObs=txt(registroActual?.id_atencion)||txt(ultimoIdAtencion);
+  if(idPantallaObs&&idPantallaObs!==c.id_atencion){
+    notificar('La atención cambió. No se guardó para no mezclar datos: se cargó la atención correcta, revise y guarde otra vez.','error');
+    try{cargar(true)}catch(_e){}
+    return{success:false,bloqueado:true,id_atencion:c.id_atencion};
+  }
+
   const firmaActual=auroFirmaFormularioObstetricia();
 
   /*

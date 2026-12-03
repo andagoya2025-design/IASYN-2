@@ -4026,10 +4026,12 @@
       </div>
 
       <div class="row g-3 mb-4">
-        <div class="col-md-3"><div class="cardx stat"><div class="stat-icon"><i class="bi bi-people"></i></div><div><small>Pacientes registrados</small><h3 id="stPacientes">0</h3></div></div></div>
-        <div class="col-md-3"><div class="cardx stat"><div class="stat-icon"><i class="bi bi-calendar2-check"></i></div><div><small>Citas de hoy</small><h3 id="stCitasHoy">0</h3></div></div></div>
-        <div class="col-md-3"><div class="cardx stat"><div class="stat-icon"><i class="bi bi-file-medical"></i></div><div><small>Historias clínicas</small><h3 id="stHistorias">0</h3></div></div></div>
-        <div class="col-md-3"><div class="cardx stat"><div class="stat-icon"><i class="bi bi-check2-circle"></i></div><div><small>Citas atendidas</small><h3 id="stAtendidas">0</h3></div></div></div>
+        <div class="col-md"><div class="cardx stat"><div class="stat-icon"><i class="bi bi-people"></i></div><div><small>Pacientes registrados</small><h3 id="stPacientes">0</h3></div></div></div>
+        <div class="col-md"><div class="cardx stat"><div class="stat-icon"><i class="bi bi-calendar2-check"></i></div><div><small>Citas de hoy</small><h3 id="stCitasHoy">0</h3></div></div></div>
+        <div class="col-md"><div class="cardx stat"><div class="stat-icon"><i class="bi bi-file-medical"></i></div><div><small>Historias clínicas</small><h3 id="stHistorias">0</h3></div></div></div>
+        <div class="col-md"><div class="cardx stat"><div class="stat-icon"><i class="bi bi-check2-circle"></i></div><div><small>Citas atendidas</small><h3 id="stAtendidas">0</h3></div></div></div>
+        <!-- IASYN 2.8.0: atenciones abiertas de días anteriores (adaptado de AUROSANAX). Solo lee la lista ya guardada. -->
+        <div class="col-md"><div class="cardx stat" id="iasynCardAbiertas" role="button" tabindex="0" style="cursor:pointer" title="Ver las consultas que quedaron abiertas"><div class="stat-icon"><i class="bi bi-hourglass-split"></i></div><div><small>Atenciones abiertas</small><h3 id="stAtencionesAbiertas">0</h3></div></div></div>
       </div>
 
       <div class="row g-3 mb-4">
@@ -12640,7 +12642,7 @@ if(typeof showScreen==='function'){
 <script src="ordenes_medicas.js?v=2.5.0"></script>
 
 <!-- AUROSANAX - Módulo Obstetricia por atención -->
-<script src="obstetricia.js?v=2.4.0"></script>
+<script src="obstetricia.js?v=2.8.0"></script>
 
 <!-- AUROSANAX - Centro de integración clínica Diagnósticos
      Carga al final, después de Plan, Atenciones, Ginecología y Obstetricia. -->
@@ -14566,6 +14568,84 @@ if(typeof showScreen==='function'){
 </script>
 
 <script src="iasyn-modulos.js?v=2.6.3"></script> <!-- IASYN 2.3.0: módulos sin pantallas vacías. Para deshacer: quitar esta línea. -->
+
+<script>
+/* IASYN 2.8.0 · TARJETA «ATENCIONES ABIERTAS» (adaptado de AUROSANAX 02/12)
+   Cuenta las atenciones Abierta / En curso de DÍAS ANTERIORES (las de hoy no).
+   Lee la lista que el ERP ya guardó (aurosanax_atenciones_local_v1): 0 pedidos extra.
+   Al tocar: ventanita con paciente, consulta y fecha + «Abrir». No finaliza nada:
+   se finaliza en la consulta con el botón de siempre. Para deshacer: quitar este
+   bloque y la 5.ª tarjeta del Dashboard. */
+(function(){
+  'use strict';
+  if(window.__iasynAbiertasV1) return; window.__iasynAbiertasV1 = true;
+  function txt(v){ return String(v == null ? '' : v).trim(); }
+  function esc(v){ return txt(v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function hoy(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function fechaISO(v){ var m = txt(v).match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return m[0]; m = txt(v).match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
+  function nombre(a){
+    var n = txt(a.nombre_paciente);
+    if(n) return n;
+    try{ var p = (window.patients || []).find(function(x){ return txt(x.id_paciente || x.id) === txt(a.id_paciente); });
+      if(p) return txt(p.nombre_completo || (txt(p.nombres) + ' ' + txt(p.apellidos))); }catch(_e){}
+    return txt(a.id_paciente) || 'Paciente';
+  }
+  function abiertas(){
+    var arr = [];
+    try{ arr = JSON.parse(localStorage.getItem('aurosanax_atenciones_local_v1') || '[]'); }catch(_e){ arr = []; }
+    if(!Array.isArray(arr)) return [];
+    var h = hoy();
+    return arr.filter(function(a){
+      var e = txt(a && a.estado_atencion).toLowerCase(), f = fechaISO(a && a.fecha_atencion);
+      return (e === 'abierta' || e === 'en curso') && f && f < h;
+    }).sort(function(a, b){ return fechaISO(a.fecha_atencion).localeCompare(fechaISO(b.fecha_atencion)); });
+  }
+  function pintar(){ var el = document.getElementById('stAtencionesAbiertas'); if(el) el.textContent = String(abiertas().length); }
+  function cerrar(){ var v = document.getElementById('iasynAbiertasVentana'); if(v) v.remove(); }
+  function abrirVentana(){
+    cerrar();
+    var l = abiertas();
+    var v = document.createElement('div');
+    v.id = 'iasynAbiertasVentana';
+    v.setAttribute('style', 'position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:14px');
+    v.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Atenciones abiertas" style="background:#fff;border-radius:18px;max-width:560px;width:100%;max-height:80vh;overflow:auto;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.25)">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h5 style="margin:0">Atenciones abiertas de días anteriores</h5>' +
+      '<button type="button" data-abiertas-cerrar aria-label="Cerrar" style="border:0;background:#f1f5f9;border-radius:10px;width:40px;height:40px;font-size:18px;cursor:pointer">✕</button></div>' +
+      '<p style="color:#64748b;font-size:13px;margin:6px 0 12px">Ábrala y finalícela en la consulta con el botón de siempre.</p>' +
+      (l.length ? l.map(function(a){
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #eef2f7">' +
+          '<div><b>' + esc(nombre(a)) + '</b><br><small style="color:#64748b">Consulta ' + esc(a.numero_consulta || '—') + ' · ' + esc(fechaISO(a.fecha_atencion)) + '</small></div>' +
+          '<button type="button" class="btn-auro" data-abiertas-abrir="' + esc(a.id_atencion) + '" data-paciente="' + esc(a.id_paciente) + '">Abrir</button></div>';
+      }).join('') : '<p style="margin:0">No hay atenciones abiertas de días anteriores. ✓</p>') +
+      '</div>';
+    v.addEventListener('click', function(ev){
+      if(ev.target === v || ev.target.closest('[data-abiertas-cerrar]')){ cerrar(); return; }
+      var b = ev.target.closest('[data-abiertas-abrir]');
+      if(!b) return;
+      var idA = b.getAttribute('data-abiertas-abrir'), idP = b.getAttribute('data-paciente');
+      cerrar();
+      try{ if(typeof window.abrirHistoriaPaciente === 'function') window.abrirHistoriaPaciente(idP, 'existente'); }catch(_e){}
+      setTimeout(function(){ try{ if(typeof window.seleccionarAtencion === 'function') window.seleccionarAtencion(idA); }catch(_e){} }, 600);
+    });
+    document.body.appendChild(v);
+  }
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') cerrar(); });
+  function enganchar(){
+    var c = document.getElementById('iasynCardAbiertas');
+    if(c && !c.dataset.listo){
+      c.dataset.listo = '1';
+      c.addEventListener('click', abrirVentana);
+      c.addEventListener('keydown', function(e){ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); abrirVentana(); } });
+    }
+    pintar();
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enganchar); else enganchar();
+  window.addEventListener('storage', function(e){ if(e.key === 'aurosanax_atenciones_local_v1') pintar(); });
+  window.addEventListener('focus', pintar);
+  setInterval(pintar, 30000);
+  window.iasynAtencionesAbiertas = { contar: function(){ return abiertas().length; }, pintar: pintar, abrir: abrirVentana };
+})();
+</script>
 </body>
 </html>
 <!--
