@@ -411,7 +411,7 @@
         </form>
         <div id="privacyModal" class="modal" tabindex="-1" aria-labelledby="privacyTitle" aria-hidden="true">
           <div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h5 id="privacyTitle" class="modal-title">Aviso de privacidad</h5><button type="button" class="btn-close" aria-label="Cerrar" onclick="cerrarAvisoPrivacidad()"></button></div>
-          <div class="modal-body"><p><b>Responsable:</b> <span id="privacyResponsable">Establecimiento de salud</span>.</p><p>Los datos se solicitan exclusivamente para gestionar la reserva, identificar al solicitante y comunicarse sobre la cita. Para consultas sobre sus datos, utilice los canales de contacto oficiales del establecimiento.</p><p>La aceptación no constituye confirmación definitiva de la cita.</p></div><div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="cerrarAvisoPrivacidad()">Cerrar</button></div></div></div>
+          <div class="modal-body"><p><b>Responsable:</b> <span id="privacyResponsable">Establecimiento de salud</span>.</p><p>Los datos se solicitan exclusivamente para gestionar la reserva, identificar al solicitante y comunicarse sobre la cita. Para consultas sobre sus datos, utilice los canales de contacto oficiales del establecimiento.</p><p>La aceptación no constituye confirmación definitiva de la cita.</p><p><a href="privacidad.html" target="_blank" rel="noopener">Leer la Política de privacidad completa</a></p></div><div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="cerrarAvisoPrivacidad()">Cerrar</button></div></div></div>
         </div>
         <div class="pie-centro" id="pieCentroFormulario">Formulario web de citas</div>
       </main>
@@ -419,7 +419,7 @@
   </div>
 
   <script src="iasyn-config.js?v=1.1.0"></script>
-  <script src="iasyn-capa.js?v=2.9.3"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-capa.js?v=2.9.4"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <script>
     const API_URL = String(
       (window.IASYN_CONFIG &&

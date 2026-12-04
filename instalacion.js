@@ -666,7 +666,7 @@
   /* ===== 1.3.0 · barra de avance ===== */
   const S26_PASOS = [
     'Revisando el código temporal…',
-    'Creando las pestañas de la hoja (51)…',
+    'Creando las pestañas de la hoja (52)…',
     'Poniendo la hora de Ecuador…',
     'Preparando carpetas en Google Drive…',
     'Creando el administrador…',
@@ -755,7 +755,7 @@
       ['Sitio', location.origin + location.pathname.replace(/[^/]*$/, '')],
       ['Dirección del script (/exec)', texto(refs.webAppUrl.value)],
       ['Hoja de Google', texto(refs.spreadsheetRef.value)],
-      ['Pestañas', (p.pestanas || '—') + ' de 51'],
+      ['Pestañas', (p.pestanas || '—') + ' de 52'],
       ['Usuario administrador', (r.administrador_inicial && r.administrador_inicial.usuario) || 'admin'],
       ['Contraseña', 'No se imprime (la guarda la clínica)'],
       ['Respaldo diario', r.respaldo_diario === 'ACTIVADO' ? 'Encendido' : 'Apagado'],

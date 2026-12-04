@@ -535,7 +535,9 @@
     if (d.getElementById('iasynPieTecnologia') || PAGINA === 'resultados.html') return;
     var p = d.createElement('div');
     p.id = 'iasynPieTecnologia';
-    p.innerHTML = 'Con tecnología <b>IASYN ERP</b>';
+    /* 2.9.4: enlaces a las páginas legales y derechos (los enlaces sí se pueden tocar). */
+    var en = 'style="pointer-events:auto;color:inherit;font-weight:700;text-decoration:none"';
+    p.innerHTML = 'Con tecnología <b>IASYN ERP</b> · <a href="privacidad.html" ' + en + '>Privacidad</a> · <a href="terminos.html" ' + en + '>Términos</a> · © ' + new Date().getFullYear() + ' IASYN';
     d.body.appendChild(p);
   }
   function vigilarTextos() {
