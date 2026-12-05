@@ -202,6 +202,10 @@
 
     /* IASYN 2.7.0 · instalador mejorado */
     .s26-clave{position:relative}
+    /* 1.5.0 · aviso de clave junto a la casilla y botón «Usar la última dirección» */
+    .s31-aviso{font-size:15px;font-weight:700;margin-top:6px;min-height:0}
+    .s31-aviso.mal{color:#b42318}.s31-aviso.bien{color:#067647}
+    .s31-ultima{margin-top:6px;background:none;border:1px dashed #94a3b8;border-radius:8px;padding:5px 10px;font-size:13px;color:#475569;cursor:pointer}
     .s26-clave input{padding-right:56px}
     .s26-ojo{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:40px;width:44px;padding:0;border-radius:10px;background:#fff7fb;border:1px solid #edcade;font-size:18px;line-height:1}
     .s26-check{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:13.5px;color:var(--text);line-height:1.45}
@@ -244,7 +248,7 @@
     @media (max-width:640px){.s30-pasos{grid-template-columns:repeat(2,1fr)}}
   </style>
   <link rel="stylesheet" href="iasyn-marca.css?v=2.4.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
-  <script src="iasyn-capa.js?v=2.9.4"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-capa.js?v=2.12.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 </head>
 <body>
   <main class="wrap">
@@ -308,8 +312,8 @@
         </div>
         <div class="field">
           <label for="codigoLicencia">Código de licencia <span class="s30-opc">(se activará pronto)</span></label>
-          <input id="codigoLicencia" autocomplete="off" spellcheck="false" placeholder="IASYN-LIC-XXXX-XXXX">
-          <div class="s30-ayuda">Lo genera su panel de licencias IASYN. Por ahora puede dejarlo vacío.</div>
+          <input id="codigoLicencia" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="IAS-261205-K7M2Q">
+          <div class="s30-ayuda">Lo da su panel IASYN › 🔑 Licencias (uno por clínica). Por ahora puede dejarlo vacío.</div>
         </div>
         <label class="s26-check"><input id="chkRespaldo" type="checkbox"> <span>Activar respaldo diario (copia de la hoja cada noche). Viene <b>apagado</b>; se puede encender después en Configuración.</span></label>
 
@@ -470,6 +474,6 @@
     </div>
   </div>
 
-  <script src="instalacion.js?v=2.11.0"></script> <!-- IASYN 2.11.0 (fase 3): instalador fácil. Para deshacer: volver a instalacion.js 2.9.4. -->
+  <script src="instalacion.js?v=2.12.0"></script> <!-- IASYN 2.11.0 (fase 3): instalador fácil. Para deshacer: volver a instalacion.js 2.9.4. -->
 </body>
 </html>

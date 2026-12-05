@@ -3,7 +3,7 @@
  * IASYN CLINICAL ERP
  * Archivo: iasyn-config.js
  * ETAPA 3B — BLINDAJE DE INSTALACIÓN / ENDPOINT ÚNICO
- * Versión: 1.1.0
+ * Versión: 1.2.0 (1.2.0: sistema de prueba con ?prueba; trabajo igual)
  * ============================================================
  *
  * OBJETIVO
@@ -45,6 +45,30 @@
   const IASYN_INSTALLATION_WEB_APP_URL =
     'https://script.google.com/macros/s/AKfycbz-Pc74aqgzRU95wyMzLw3UWj4OJtobRLhVfesWgT-WEbOX-JfLmzNpUPZKdNpVJnx8Ng/exec';
 
+  /* 1.2.0 · SISTEMA DE PRUEBA (botón «Pruébalo» de la tienda IASYN).
+   * Misma pantalla, OTRO script y OTRA hoja (pacientes inventados).
+   * Se entra con  …/login.html?prueba  (o …/?prueba). La elección se recuerda
+   * SOLO en esa pestaña (sessionStorage) mientras pasa de pantalla en pantalla.
+   * Salir de la prueba: ?trabajo o cerrar la pestaña.
+   * Si esta dirección está vacía, la prueba NO cae al sistema de trabajo:
+   * muestra «La prueba no está disponible». */
+  const IASYN_PRUEBA_WEB_APP_URL = '';
+  /* Usuario y clave que se muestran en la pantalla de entrada de la prueba
+   * (solo datos inventados). Vacíos = no se muestran. */
+  const IASYN_PRUEBA_USUARIO = 'prueba';
+  const IASYN_PRUEBA_CLAVE = '';
+
+  const MODO_CLAVE_ = 'iasyn_modo_sistema';
+  const modoPrueba = (function () {
+    try {
+      const q = new URLSearchParams(global.location ? global.location.search : '');
+      const ss = global.sessionStorage;
+      if (q.has('trabajo')) { ss.removeItem(MODO_CLAVE_); return false; }
+      if (q.has('prueba')) { ss.setItem(MODO_CLAVE_, 'prueba'); return true; }
+      return ss.getItem(MODO_CLAVE_) === 'prueba';
+    } catch (_e) { return false; }
+  })();
+
   /* Sentinel local. No es una URL HTTP(S) y nunca apunta a una base real. */
   const IASYN_ENDPOINT_BLOQUEADO =
     'iasyn-unconfigured://installation-required';
@@ -67,7 +91,7 @@
     }
   }
 
-  const installationUrl = normalizarUrl_(IASYN_INSTALLATION_WEB_APP_URL);
+  const installationUrl = normalizarUrl_(modoPrueba ? IASYN_PRUEBA_WEB_APP_URL : IASYN_INSTALLATION_WEB_APP_URL);
   const installationConfigured = esWebAppAppsScriptValida_(installationUrl);
   const installationStatus = installationConfigured
     ? 'CONFIGURADA'
@@ -78,6 +102,10 @@
     : IASYN_ENDPOINT_BLOQUEADO;
 
   function mensajeInstalacion_() {
+    if (modoPrueba && !installationConfigured) {
+      return 'La prueba de IASYN Médico no está disponible en este momento. ' +
+        'Escríbanos por WhatsApp y se la activamos.';
+    }
     if (installationStatus === 'URL_INVALIDA') {
       return 'IASYN no puede iniciar: la URL del Web App configurada no es válida. ' +
         'Revise IASYN_INSTALLATION_WEB_APP_URL en iasyn-config.js y use la URL /exec ' +
@@ -149,7 +177,10 @@
   }
 
   global.IASYN_CONFIG = Object.freeze({
-    version: '1.1.0',
+    version: '1.2.0',
+    modoPrueba: modoPrueba,
+    pruebaUsuario: modoPrueba ? IASYN_PRUEBA_USUARIO : '',
+    pruebaClave: modoPrueba ? IASYN_PRUEBA_CLAVE : '',
     installationConfigured: installationConfigured,
     installationStatus: installationStatus,
     connectionBlocked: !installationConfigured,

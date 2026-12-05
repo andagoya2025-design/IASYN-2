@@ -188,8 +188,14 @@
     var PROPIO = 'iasyn2__';
     var propioApagado = false;
     try { propioApagado = String(getN.call(w.localStorage, 'iasyn_claves_propias') || '').toLowerCase() === 'no'; } catch (_eP) {}
+    /* 2.12.0 · SISTEMA DE PRUEBA (?prueba): TODA la memoria del navegador con nombre
+       aparte («iasynprueba__…», también la sesión). Lo del visitante nunca se mezcla
+       con el sistema de trabajo ni al revés. Sin ?prueba: exactamente igual que antes. */
+    var PRUEBA_MEM = !!(w.IASYN_CONFIG && w.IASYN_CONFIG.modoPrueba);
+    var PREF_PRUEBA = 'iasynprueba__';
     function nombrePropio(k) {
       var t = String(k);
+      if (PRUEBA_MEM) return (t === 'iasyn_modo_sistema' || t.indexOf(PREF_PRUEBA) === 0) ? t : PREF_PRUEBA + t;
       if (propioApagado || t.indexOf(PROPIO) === 0) return t;
       return (/^(aurosanax|auro)_/.test(t) && !/^aurosanax_seguridad_/.test(t)) ? PROPIO + t : t;
     }

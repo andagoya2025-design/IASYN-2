@@ -2,7 +2,8 @@
  * IASYN CLINICAL ERP
  * Archivo: instalacion.js
  * Módulo: Instalador técnico independiente
- * Versión: 1.4.0 (IASYN 2.11.0 · FASE 3: pasos, revisión ✅/❌, «¡Listo!», errores simples,
+ * Versión: 1.5.0 (IASYN 2.12.0: caso lento sin «Error» falso, /exec sin relleno automático, aviso de clave junto a la casilla)
+ * Antes: 1.4.0 (IASYN 2.11.0 · FASE 3: pasos, revisión ✅/❌, «¡Listo!», errores simples,
  *          hoja propia de la plantilla, código temporal en un campo, licencia preparada)
  *
  * REGLAS
@@ -33,6 +34,8 @@
   const STORAGE_WEBAPP = 'iasyn_setup_webapp_url_v1';
   const STORAGE_BOOTSTRAP = 'iasyn_setup_bootstrap_session_v1';
   const TIEMPO_ESPERA_MS = 60000;
+  const S31_ESPERA_MS = 6000;
+  let s31UrlTrabajo = ''; /* 1.5.0: cada cuánto se revisa sola si la instalación tarda */
 
   const $ = (id) => document.getElementById(id);
   const refs = {
@@ -604,11 +607,14 @@
 
         const estado = await verificarEstadoActual();
 
+        const esTrabajo = !!(s31UrlTrabajo && s31UrlTrabajo === url);
         setMensaje(
           estado.completo
-            ? 'IASYN ya está instalado. La pantalla quedó en modo diagnóstico y puede verificar la conexión cuando lo necesite.'
+            ? (esTrabajo
+              ? '⚠ Esta dirección es la de su sistema de TRABAJO (ya instalado). Para una clínica nueva pegue la /exec de SU copia.'
+              : '⚠ Este sistema ya está instalado. Si es una clínica nueva, revise la dirección /exec: no es la de su copia. (Modo diagnóstico, no se cambia nada.)')
             : 'Conexión correcta. Puede ejecutar la instalación cuando haya confirmado que este Sheet y este Web App pertenecen a la misma copia.',
-          estado.completo ? 'ok' : ''
+          estado.completo ? 'warn' : ''
         );
         s26AvisoScriptViejo(estado);
 
@@ -687,11 +693,13 @@
     const claveAdmin2 = refs.claveAdmin2 ? String(refs.claveAdmin2.value || '') : '';
     if (claveAdmin || claveAdmin2) {
       if (claveAdmin.length < 8 || !/[A-Za-z]/.test(claveAdmin) || !/[0-9]/.test(claveAdmin)) {
+        s31AvisoClave(true);
         setMensaje('La contraseña del administrador debe tener al menos 8 caracteres, con letras y números.', 'bad');
         refs.claveAdmin.focus();
         return;
       }
       if (claveAdmin !== claveAdmin2) {
+        s31AvisoClave2(true);
         setMensaje('Las dos contraseñas no son iguales. Escríbalas otra vez.', 'bad');
         refs.claveAdmin2.focus();
         return;
@@ -746,7 +754,9 @@
       setMensaje('IASYN está preparando la instalación. No cierre esta página…');
       s26IniciarBarra();
 
-      const r = await apiPost('iasynInstaladorEjecutar', {
+      let r;
+      try {
+      r = await apiPost('iasynInstaladorEjecutar', {
         version_cliente: VERSION,
         web_app_url: webApp,
         spreadsheet_ref: sheet,
@@ -756,8 +766,22 @@
         bootstrap_token: bootstrap,
         clave_admin: claveAdmin,
         activar_respaldo: !!(refs.chkRespaldo && refs.chkRespaldo.checked),
-        licencia_codigo: texto(refs.codigoLicencia ? refs.codigoLicencia.value : '') /* 1.4.0: preparado para el panel de licencias (hoy el servidor no lo usa) */
+        licencia_codigo: texto(refs.codigoLicencia ? refs.codigoLicencia.value : '').toUpperCase() /* 1.4.0: preparado para el panel de licencias (hoy el servidor no lo usa) */
       });
+      } catch (errLento) {
+        /* 1.5.0 · CASO LENTO: Google puede tardar más de 1 minuto en crear todo. Antes salía «Error»
+           aunque el servidor terminaba bien. Ahora: «sigue trabajando» y se revisa sola (solo lectura). */
+        if (!s31EsLento(errLento)) throw errLento;
+        if (refs.claveAdmin) refs.claveAdmin.value = '';
+        if (refs.claveAdmin2) refs.claveAdmin2.value = '';
+        bootstrapMemoria = '';
+        if (refs.codigoTemporal) refs.codigoTemporal.value = '';
+        const terminado = await s31EsperarInstalacion();
+        if (terminado) return;
+        const e2 = new Error('La instalación sigue trabajando en Google. Espere 1 o 2 minutos y toque «Verificar conexión»: se mostrará completa. No vuelva a instalar.');
+        e2.sigue = true;
+        throw e2;
+      }
       if (refs.claveAdmin) refs.claveAdmin.value = '';
       if (refs.claveAdmin2) refs.claveAdmin2.value = '';
       s26TerminarBarra(r && r.success === true);
@@ -788,12 +812,75 @@
         if (refs.codigoTemporal) refs.codigoTemporal.value = '';
       }
       s30PasoSegunCampos();
-      s26TerminarBarra(false);
-      setStatus('stFinal','bad','Instalación no completada');
-      setMensaje(msg, 'bad');
+      if (error && error.sigue) {
+        setStatus('stFinal','warn','Sigue trabajando · revise en un momento');
+        setMensaje(msg, 'warn');
+      } else {
+        s26TerminarBarra(false);
+        setStatus('stFinal','bad','Instalación no completada');
+        setMensaje(msg, 'bad');
+      }
     } finally {
       setLoading(false);
     }
+  }
+
+  /* ===== 1.5.0 · aviso de contraseña JUNTO a la casilla (letra grande) ===== */
+  function s31Falta(c) {
+    const f = [];
+    if (c.length < 8) f.push('mínimo 8 caracteres (lleva ' + c.length + ')');
+    if (!/[A-Za-z]/.test(c)) f.push('al menos una letra');
+    if (!/[0-9]/.test(c)) f.push('al menos un número');
+    return f;
+  }
+  function s31Caja(id) {
+    const inp = $(id); if (!inp) return null;
+    let d = document.getElementById(id + 'Aviso');
+    if (!d) { d = document.createElement('div'); d.id = id + 'Aviso'; d.className = 's31-aviso'; d.setAttribute('role', 'alert'); inp.parentNode.parentNode.insertBefore(d, inp.parentNode.nextSibling); }
+    return d;
+  }
+  function s31AvisoClave(forzar) {
+    const c = refs.claveAdmin ? String(refs.claveAdmin.value || '') : '', d = s31Caja('claveAdmin'); if (!d) return;
+    const f = c ? s31Falta(c) : [];
+    if (!c && !forzar) { d.textContent = ''; d.className = 's31-aviso'; return; }
+    d.textContent = f.length ? '⚠ Falta: ' + f.join(', ') + '.' : '✓ Contraseña válida';
+    d.className = 's31-aviso ' + (f.length ? 'mal' : 'bien');
+    if (refs.claveAdmin) refs.claveAdmin.setAttribute('aria-invalid', f.length ? 'true' : 'false');
+  }
+  function s31AvisoClave2(forzar) {
+    const a = refs.claveAdmin ? String(refs.claveAdmin.value || '') : '', b2 = refs.claveAdmin2 ? String(refs.claveAdmin2.value || '') : '', d = s31Caja('claveAdmin2'); if (!d) return;
+    if (!b2 && !forzar) { d.textContent = ''; d.className = 's31-aviso'; return; }
+    const igual = a === b2 && !!b2;
+    d.textContent = igual ? '✓ Coinciden' : '⚠ Las dos contraseñas no son iguales.';
+    d.className = 's31-aviso ' + (igual ? 'bien' : 'mal');
+  }
+  if (refs.claveAdmin) refs.claveAdmin.addEventListener('input', function () { s31AvisoClave(false); if (refs.claveAdmin2 && refs.claveAdmin2.value) s31AvisoClave2(false); });
+  if (refs.claveAdmin2) refs.claveAdmin2.addEventListener('input', function () { s31AvisoClave2(false); });
+
+  /* ===== 1.5.0 · caso lento: esperar y revisar sola ===== */
+  function s31EsLento(e) {
+    const m = String(e && e.message || e || '');
+    return /tardó demasiado|Failed to fetch|NetworkError|Load failed|network/i.test(m);
+  }
+  async function s31EsperarInstalacion() {
+    const inicio = Date.now(), LIMITE = 4 * 60 * 1000;
+    setStatus('stFinal','warn','Sigue trabajando…');
+    while (Date.now() - inicio < LIMITE) {
+      const seg = Math.round((Date.now() - inicio) / 1000);
+      setMensaje('⏳ Google sigue creando su sistema (' + seg + ' s). No cierre esta página: se revisa sola cada pocos segundos.', 'warn');
+      await new Promise(function (ok) { setTimeout(ok, S31_ESPERA_MS); });
+      try {
+        const estado = await verificarEstadoActual();
+        if (estado && estado.completo === true) {
+          s26TerminarBarra(true);
+          mostrarResultadoInstalacion({ success: true, estado: estado, verificado_despues: true });
+          setStatus('stFinal','ok','Instalación completa');
+          setMensaje('IASYN quedó instalado correctamente (Google tardó un poco más de lo normal). Revise la lista de abajo.', 'ok');
+          return true;
+        }
+      } catch (_e) { /* sin respuesta todavía: se sigue esperando */ }
+    }
+    return false;
   }
 
   /* ===== 1.3.0 · barra de avance ===== */
@@ -1033,38 +1120,20 @@
       .catch(() => {});
   })();
 
+  /* 1.5.0 · LA DIRECCIÓN /exec YA NO SE RELLENA SOLA. Antes se copiaba la de iasyn-config.js (= su sistema de
+     TRABAJO, porque la pantalla es la misma para todas las clínicas) o la última usada: riesgo de instalar en el
+     sistema equivocado. Ahora el campo empieza vacío; la última usada se ofrece en un botón, y se revisa al pegarla. */
+  /* Dirección del sistema de TRABAJO (la de iasyn-config.js): solo para AVISAR si alguien la pega aquí. */
+  fetch('iasyn-config.js?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => (r && r.ok ? r.text() : ''))
+    .then(js => { const m = /IASYN_INSTALLATION_WEB_APP_URL\s*=\s*['"]([^'"]+)['"]/.exec(String(js || '')); s31UrlTrabajo = m ? texto(m[1]) : ''; })
+    .catch(() => {});
   const guardado = texto(localStorage.getItem(STORAGE_WEBAPP));
-  if (webAppValida(guardado)) {
-    refs.webAppUrl.value = guardado;
-    setStatus('stWebApp','ok','Endpoint /exec guardado en este navegador');
-    s30PintarDireccion();
-    s30PasoSegunCampos();
-
-    /*
-     * Recarga como diagnóstico:
-     * es SOLO LECTURA y únicamente se ejecuta cuando existe un /exec válido
-     * guardado previamente por el propio instalador.
-     */
-    setTimeout(() => {
-      verificar();
-    }, 0);
-  } else {
-    /*
-     * IASYN 2.1.0 · DIAGNÓSTICO AUTOMÁTICO EN UNA COPIA YA CONFIGURADA
-     * Si este sitio ya tiene su Web App en iasyn-config.js, se usa esa misma URL
-     * para revisar el estado (solo lectura). No instala nada ni pide código.
-     * En un sitio nuevo sin configurar, la pantalla queda vacía como siempre.
-     */
-    fetch('iasyn-config.js?t=' + Date.now(), { cache: 'no-store' })
-      .then(r => (r && r.ok ? r.text() : ''))
-      .then(js => {
-        const m = /IASYN_INSTALLATION_WEB_APP_URL\s*=\s*['"]([^'"]+)['"]/.exec(String(js || ''));
-        const url = m ? texto(m[1]) : '';
-        if (!webAppValida(url) || texto(refs.webAppUrl.value)) return;
-        refs.webAppUrl.value = url;
-        setStatus('stWebApp','ok','Endpoint /exec de esta copia (iasyn-config.js)');
-        verificar();
-      })
-      .catch(() => {});
+  if (webAppValida(guardado) && refs.webAppUrl && refs.webAppUrl.parentNode) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 's31-ultima';
+    b.textContent = 'Usar la última dirección (…' + guardado.replace(/\/exec\/?$/, '').slice(-6) + ')';
+    b.addEventListener('click', function () { refs.webAppUrl.value = guardado; refs.webAppUrl.dispatchEvent(new Event('input')); b.remove(); });
+    refs.webAppUrl.parentNode.insertBefore(b, refs.webAppUrl.nextSibling);
   }
 })();
