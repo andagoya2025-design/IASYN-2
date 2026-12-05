@@ -676,7 +676,7 @@
 
   <!-- Configuración central de conexión IASYN. -->
   <script src="iasyn-config.js?v=1.2.0"></script>
-  <script src="iasyn-capa.js?v=2.12.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-capa.js?v=2.13.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <!-- Toda la lógica de autenticación se mantiene modularizada aquí. -->
   <script src="seguridad.js?v=2.6.5"></script>
   <!-- 2.12.0 · SISTEMA DE PRUEBA: franja «PRUEBA» y datos de entrada listos (solo con ?prueba). -->
@@ -687,9 +687,11 @@
     var f = document.getElementById('formLogin'); if (!f) return;
     var b = document.createElement('div');
     b.id = 'iasynFranjaPrueba'; b.setAttribute('role', 'note');
-    b.style.cssText = 'margin:0 0 14px;padding:10px 12px;border-radius:12px;border:1.5px solid #d4af37;background:linear-gradient(135deg,#fff8e1,#fdecc8);color:#5a4300;font:600 13.5px/1.45 system-ui,Arial,sans-serif;text-align:left';
-    b.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px"><span style="border:2px solid #c0392b;color:#c0392b;border-radius:6px;padding:0 6px;font-weight:800;letter-spacing:.5px">PRUEBA</span><span>Sistema de prueba de IASYN Médico</span></div>' +
-      '<div style="font-weight:400;font-size:12.5px">Pacientes inventados. Puede tocar todo con confianza: se limpia solo y no firma documentos de verdad.</div>';
+    /* 2.13.0 · estilo premium del ERP: tarjeta blanca, sello con el color de la clínica */
+    b.style.cssText = 'display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 14px;border-radius:16px;background:var(--iasyn-suave,#fdf2f8);border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.18);text-align:left;font-family:var(--iasyn-letra,Inter,system-ui,sans-serif)';
+    b.innerHTML = '<span style="flex:0 0 auto;padding:5px 12px;border-radius:999px;background:var(--iasyn-degradado,linear-gradient(135deg,#8b1e5a,#c23b83));color:#fff;font:600 12px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);letter-spacing:.04em">Prueba</span>' +
+      '<span style="min-width:0"><span style="display:block;font:600 14px/1.35 var(--iasyn-letra-titulo,\'Space Grotesk\',Inter,sans-serif);color:var(--iasyn-c1,#8b1e5a);letter-spacing:-.01em">Sistema de prueba · IASYN Médico</span>' +
+      '<span style="display:block;font:400 12.5px/1.45 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#6b7280">Pacientes inventados. Toque todo con confianza: no firma documentos de verdad.</span></span>';
     f.parentNode.insertBefore(b, f);
     var u = document.getElementById('txtUsuario'), k = document.getElementById('txtClave');
     if (u && C.pruebaUsuario) u.value = C.pruebaUsuario;

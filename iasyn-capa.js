@@ -21,7 +21,7 @@
 (function (w, d) {
   'use strict';
   if (w.__iasynCapa) return;
-  w.__iasynCapa = '2.3.0';
+  w.__iasynCapa = '2.3.0'; /* 2.13.0: + aviso de licencia (iasynLicencia, iasynPanelLicencia) */
 
   var PAGINA = (location.pathname.split('/').pop() || 'index.html').toLowerCase().replace(/^([^.]+)$/, '$1.html'); /* 2.9.3: también sin «.html» (Cloudflare) */
   var PUBLICA = /formulariocitas|resultados|login|instalacion/.test(PAGINA);
@@ -797,9 +797,183 @@
     }).catch(function () {});
   }
 
+  /* ============ 2.13.0 · LICENCIA: aviso premium con los colores de la clínica ============
+     El ERP pregunta a SU script (accion iasynLicenciaEstado); el script pregunta a la tienda IASYN.
+     Sin código de licencia, o con un script que todavía no lo sabe responder: NO se muestra nada
+     y todo sigue igual. Solo AVISA: nunca bloquea desde la pantalla. Verde = sin aviso. */
+  var LIC_CACHE = 'iasyn_licencia_estado_v1';
+  var LIC_CERRADO = 'iasyn_licencia_aviso_cerrado_v1';
+  var LIC_PUNTO = { verde: '#16a34a', amarillo: '#d97706', naranja: '#ea580c', rojo: '#dc2626' };
+  var LIC_BORDE = { verde: '#bbf7d0', amarillo: '#f6d48a', naranja: '#f8c29c', rojo: '#f5b5b5' };
+  var LIC_CODIGO = /^IAS-\d{6}-[A-Z0-9]{5}$/;
+  function licRol() {
+    var leer = function (k) { try { return JSON.parse(sessionStorage.getItem(k) || '{}') || {}; } catch (_e) { return {}; } };
+    var s = leer('iasyn_seguridad_sesion'), u = leer('iasyn_seguridad_usuario');
+    return txt((s.usuario && s.usuario.rol) || s.rol || u.rol || '');
+  }
+  function licValida(r) { return !!(r && !r.sin_soporte && LIC_PUNTO[txt(r.color)]); }
+  function licFecha(v) {
+    var s = txt(v), m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : (s || '—');
+  }
+  function licTexto(r) {
+    if (txt(r.mensaje)) return txt(r.mensaje);
+    var n = Math.max(0, parseInt(r.dias, 10) || 0);
+    switch (txt(r.color)) {
+      case 'verde': return 'Licencia vigente' + (/^\d{4}-/.test(txt(r.vence)) ? ' hasta el ' + licFecha(r.vence) : '');
+      case 'amarillo': return 'Su licencia vence en ' + n + (n === 1 ? ' día' : ' días');
+      case 'naranja': return 'Licencia vencida · le ' + (n === 1 ? 'queda 1 día' : 'quedan ' + n + ' días') + ' de gracia';
+      default: return 'Modo consulta: puede ver y descargar. Renueve para seguir registrando.';
+    }
+  }
+  function licEnlace(r) {
+    var w2 = txt(r && r.whatsapp);
+    if (/^https?:\/\//i.test(w2)) return w2;
+    var num = w2.replace(/\D/g, '');
+    if (!num) return '';
+    var msj = 'Hola, quiero renovar mi licencia de IASYN Médico' + (txt(r.codigo) ? ' (' + txt(r.codigo) + ')' : '') + '.';
+    return 'https://wa.me/' + num + '?text=' + encodeURIComponent(msj);
+  }
+  function licEstilos() {
+    if (d.getElementById('iasynLicEstilos')) return;
+    var s = d.createElement('style');
+    s.id = 'iasynLicEstilos';
+    s.textContent =
+      '.iasyn-lic{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 16px;background:#fff;border:1px solid #e5e7eb;border-radius:18px;' +
+      'box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(var(--iasyn-c1-rgb,139,30,90),.08);font-family:var(--iasyn-letra,Inter,system-ui,sans-serif);color:#1f2937;animation:iasynLicEntra .35s ease both}' +
+      '.iasyn-lic-punto{flex:0 0 10px;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 4px rgba(0,0,0,.04)}' +
+      '.iasyn-lic-texto{flex:1 1 auto;min-width:0;font-size:14.5px;line-height:1.45;font-weight:500;letter-spacing:-.005em}' +
+      '.iasyn-lic-texto small{display:block;font-weight:400;font-size:12.5px;color:#6b7280}' +
+      '.iasyn-lic-btn{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:8px 16px;font:600 13px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#fff;text-decoration:none;cursor:pointer;' +
+      'background:var(--iasyn-degradado,linear-gradient(135deg,#8b1e5a,#c23b83));box-shadow:0 6px 16px rgba(var(--iasyn-c1-rgb,139,30,90),.22);transition:filter .18s ease,transform .18s ease}' +
+      '.iasyn-lic-btn:hover{filter:brightness(1.06);transform:translateY(-1px);color:#fff}' +
+      '.iasyn-lic-btn.es-suave{background:#fff;color:var(--iasyn-c1,#8b1e5a);border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.25);box-shadow:none}' +
+      '.iasyn-lic-cerrar{flex:0 0 auto;border:0;background:none;color:#9ca3af;font-size:20px;line-height:1;width:32px;height:32px;border-radius:50%;cursor:pointer}' +
+      '.iasyn-lic-cerrar:hover{background:#f3f4f6;color:#4b5563}' +
+      '.iasyn-lic-panel{background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:22px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(var(--iasyn-c1-rgb,139,30,90),.08);font-family:var(--iasyn-letra,Inter,system-ui,sans-serif);color:#1f2937}' +
+      '.iasyn-lic-panel h5{font-size:19px !important;font-family:var(--iasyn-letra-titulo,"Space Grotesk",Inter,sans-serif);font-weight:600;letter-spacing:-.01em;color:var(--iasyn-c1,#8b1e5a);margin:0 0 14px}' +
+      '.iasyn-lic-datos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}' +
+      '.iasyn-lic-dato{background:var(--iasyn-suave,#fdf2f8);border-radius:14px;padding:10px 14px}' +
+      '.iasyn-lic-dato span{display:block;font-size:11.5px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em}' +
+      '.iasyn-lic-dato b{display:block;font-weight:600;font-size:15px;margin-top:2px;word-break:break-all}' +
+      '.iasyn-lic-fila{display:flex;gap:10px;flex-wrap:wrap;align-items:center}' +
+      '.iasyn-lic-campo{flex:1 1 220px;min-height:44px;border:1px solid #e5e7eb;border-radius:12px;padding:10px 14px;font:500 15px/1.2 var(--iasyn-letra,Inter,system-ui,sans-serif);letter-spacing:.04em;text-transform:uppercase}' +
+      '.iasyn-lic-campo:focus{outline:none;border-color:var(--iasyn-c1,#8b1e5a);box-shadow:0 0 0 4px rgba(var(--iasyn-c1-rgb,139,30,90),.12)}' +
+      '.iasyn-lic-nota{font-size:13px;color:#6b7280;margin-top:10px;line-height:1.5}' +
+      '.iasyn-lic-nota.bien{color:#15803d}.iasyn-lic-nota.mal{color:#b45309}' +
+      '@keyframes iasynLicEntra{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}' +
+      '@media (prefers-reduced-motion:reduce){.iasyn-lic{animation:none}}' +
+      '@media (max-width:640px){.iasyn-lic{flex-wrap:wrap;padding:12px 14px}.iasyn-lic-texto{flex-basis:calc(100% - 64px)}.iasyn-lic-btn{margin-left:22px}.iasyn-lic-datos{grid-template-columns:1fr}}';
+    (d.head || d.documentElement).appendChild(s);
+  }
+  function licHoy() { var f = new Date(); return f.getFullYear() + '-' + (f.getMonth() + 1) + '-' + f.getDate(); }
+  function licPintar(r) {
+    var viejo = d.getElementById('iasynLicFranja');
+    if (viejo) viejo.remove();
+    if (!licValida(r) || r.color === 'verde') return null;
+    if (r.color === 'amarillo') { try { if (localStorage.getItem(LIC_CERRADO) === licHoy()) return null; } catch (_e) {} }
+    licEstilos();
+    var c = d.createElement('div');
+    c.id = 'iasynLicFranja';
+    c.className = 'iasyn-lic';
+    c.setAttribute('role', r.color === 'rojo' ? 'alert' : 'status');
+    c.style.borderColor = LIC_BORDE[r.color];
+    var enlace = licEnlace(r);
+    c.innerHTML = '<span class="iasyn-lic-punto" style="background:' + LIC_PUNTO[r.color] + '"></span>' +
+      '<div class="iasyn-lic-texto">' + esc(licTexto(r)) + '</div>' +
+      (enlace ? '<a class="iasyn-lic-btn" href="' + esc(enlace) + '" target="_blank" rel="noopener">Renovar</a>' : '') +
+      (r.color === 'amarillo' ? '<button type="button" class="iasyn-lic-cerrar" aria-label="Ocultar por hoy">×</button>' : '');
+    var x = c.querySelector('.iasyn-lic-cerrar');
+    if (x) x.onclick = function () { try { localStorage.setItem(LIC_CERRADO, licHoy()); } catch (_e) {} c.remove(); };
+    var dentro = d.querySelector('.main') || d.querySelector('main') || d.body;
+    dentro.insertBefore(c, dentro.firstChild);
+    return c;
+  }
+  async function licConsultar(forzar) {
+    if (!API || !token()) return null;
+    var guardada = null;
+    try { guardada = JSON.parse(sessionStorage.getItem(LIC_CACHE) || 'null'); } catch (_e) {}
+    if (!forzar && guardada && (Date.now() - guardada.t) < 6 * 3600 * 1000) return guardada.r;
+    var pedir = fetchNativo || w.fetch;
+    var res = await pedir(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, cache: 'no-store',
+      body: JSON.stringify({ accion: 'iasynLicenciaEstado', iasyn_token: token(), data: { forzar: !!forzar } }) });
+    var j = await res.json();
+    var r = (j && j.success === false) ? { sin_soporte: true } : ((j && j.licencia) || j);
+    try { sessionStorage.setItem(LIC_CACHE, JSON.stringify({ t: Date.now(), r: r })); } catch (_e2) {}
+    return r;
+  }
+  w.iasynLicencia = { consultar: licConsultar, pintar: licPintar, texto: licTexto };
+  w.iasynPanelLicencia = function (contenedor) {
+    if (!contenedor) return;
+    licEstilos();
+    if (!/ADMIN/i.test(licRol())) {
+      contenedor.innerHTML = '<div class="iasyn-lic-panel"><h5>Licencia</h5><div class="iasyn-lic-nota">La licencia la maneja el administrador del centro.</div></div>';
+      return;
+    }
+    contenedor.innerHTML = '<div class="iasyn-lic-panel"><h5><i class="bi bi-patch-check me-1"></i> Licencia de IASYN Médico</h5>' +
+      '<div id="ilEstado" class="iasyn-lic" style="margin:0;box-shadow:none"><span class="iasyn-lic-punto" style="background:#d1d5db"></span><div class="iasyn-lic-texto">Consultando su licencia…</div></div>' +
+      '<div id="ilDatos" class="iasyn-lic-datos"></div>' +
+      '<div class="iasyn-lic-fila"><button type="button" class="iasyn-lic-btn" id="ilRevisar"><i class="bi bi-arrow-repeat"></i> Revisar ahora</button><span id="ilRenovar"></span></div>' +
+      '<hr style="border:0;border-top:1px solid #f1f5f9;margin:20px 0 16px">' +
+      '<label for="ilCodigo" style="font-weight:600;font-size:14px;display:block;margin-bottom:8px">Código de licencia</label>' +
+      '<div class="iasyn-lic-fila"><input id="ilCodigo" class="iasyn-lic-campo" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="IAS-261205-K7M2Q">' +
+      '<button type="button" class="iasyn-lic-btn es-suave" id="ilGuardar">Guardar código</button></div>' +
+      '<div id="ilNota" class="iasyn-lic-nota">Lo recibe al comprar en la tienda IASYN. Sin internet, el sistema sigue trabajando con lo último que supo.</div></div>';
+    var est = d.getElementById('ilEstado'), datos = d.getElementById('ilDatos'), nota = d.getElementById('ilNota'), ren = d.getElementById('ilRenovar');
+    function pintarPanel(r) {
+      if (!licValida(r)) {
+        est.style.borderColor = '#e5e7eb';
+        est.innerHTML = '<span class="iasyn-lic-punto" style="background:#d1d5db"></span><div class="iasyn-lic-texto">' +
+          (r && r.sin_soporte ? 'El control de licencia se activa con la próxima actualización del sistema.<small>Todo funciona con normalidad.</small>'
+            : (r && r.estado === 'no_existe' ? 'Este código no está registrado.<small>Revíselo o escríbanos por WhatsApp.</small>' : 'Todavía no hay un código de licencia guardado.<small>Todo funciona con normalidad.</small>')) + '</div>';
+        datos.innerHTML = ''; ren.innerHTML = '';
+        return;
+      }
+      est.style.borderColor = LIC_BORDE[r.color];
+      est.innerHTML = '<span class="iasyn-lic-punto" style="background:' + LIC_PUNTO[r.color] + '"></span><div class="iasyn-lic-texto">' + esc(licTexto(r)) + '</div>';
+      var celda = function (t, v) { return '<div class="iasyn-lic-dato"><span>' + t + '</span><b>' + esc(v) + '</b></div>'; };
+      datos.innerHTML = celda('Código', txt(r.codigo) || '—') + celda('Vence', /^\d{4}-/.test(txt(r.vence)) ? licFecha(r.vence) : (txt(r.vence) || '—')) +
+        celda('Usuarios', txt(r.usuarios) || '—') + celda('Plan', txt(r.nivel) || txt(r.producto) || '—');
+      var enlace = licEnlace(r);
+      ren.innerHTML = enlace ? '<a class="iasyn-lic-btn es-suave" href="' + esc(enlace) + '" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Renovar</a>' : '';
+      if (txt(r.codigo) && !txt(d.getElementById('ilCodigo').value)) d.getElementById('ilCodigo').value = txt(r.codigo);
+    }
+    async function revisar(forzar) {
+      try { var r = await licConsultar(forzar); pintarPanel(r); licPintar(r); }
+      catch (_e) { pintarPanel(null); nota.className = 'iasyn-lic-nota mal'; nota.textContent = 'Sin conexión por ahora. El sistema sigue trabajando con normalidad.'; }
+    }
+    d.getElementById('ilRevisar').onclick = function () { revisar(true); };
+    d.getElementById('ilCodigo').addEventListener('input', function (e) { e.target.value = e.target.value.toUpperCase().replace(/\s+/g, ''); });
+    d.getElementById('ilGuardar').onclick = async function (e) {
+      var b = e.currentTarget, cod = txt(d.getElementById('ilCodigo').value).toUpperCase();
+      if (!LIC_CODIGO.test(cod)) { nota.className = 'iasyn-lic-nota mal'; nota.textContent = 'El código tiene esta forma: IAS-261205-K7M2Q.'; return; }
+      b.disabled = true;
+      try {
+        var res = await (fetchNativo || w.fetch)(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, cache: 'no-store',
+          body: JSON.stringify({ accion: 'iasynLicenciaGuardar', iasyn_token: token(), data: { codigo: cod } }) });
+        var j = await res.json();
+        if (j && j.success === false) {
+          nota.className = 'iasyn-lic-nota mal';
+          nota.textContent = /acci|reconoc/i.test(txt(j.message)) ? 'Se podrá guardar con la próxima actualización del sistema.' : (txt(j.message) || 'No se pudo guardar.');
+        } else {
+          nota.className = 'iasyn-lic-nota bien'; nota.textContent = '✓ Código guardado.';
+          try { sessionStorage.removeItem(LIC_CACHE); } catch (_e) {}
+          revisar(true);
+        }
+      } catch (_e2) { nota.className = 'iasyn-lic-nota mal'; nota.textContent = 'Sin conexión. Intente de nuevo en un momento.'; }
+      finally { b.disabled = false; }
+    };
+    revisar(false);
+  };
+  function iniciarLicencia() {
+    if (PUBLICA || !API) return;
+    licConsultar(false).then(licPintar).catch(function () {});
+  }
+
   /* ============ INICIO ============ */
   listo(function () {
     protegerInstalador();
+    iniciarLicencia();
     asegurarCapaMensajes();
     pieTecnologia();
     vigilarTextos();

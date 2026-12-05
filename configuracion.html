@@ -685,11 +685,13 @@
       <button class="config-tab" data-config-target="auroNotificaciones" data-permiso="configuracion" onclick="showConfig('auroNotificaciones',this)"><i class="bi bi-bell me-1"></i> Notificaciones</button>
       <button class="config-tab" id="iasynTabRespaldo" data-config-target="iasynRespaldo" style="display:none" onclick="showConfig('iasynRespaldo',this);if(window.iasynPanelRespaldo)window.iasynPanelRespaldo(document.getElementById('iasynRespaldoCfg'))"><i class="bi bi-cloud-arrow-down me-1"></i> Respaldo</button>
       <button class="config-tab" id="iasynTabFirma" data-config-target="iasynFirmaPc" style="display:none" onclick="showConfig('iasynFirmaPc',this);if(window.iasynPanelFirma)window.iasynPanelFirma(document.getElementById('iasynFirmaPcCfg'))"><i class="bi bi-pen me-1"></i> Firma</button>
+      <button class="config-tab" id="iasynTabLicencia" data-config-target="iasynLicencia" style="display:none" onclick="showConfig('iasynLicencia',this);if(window.iasynPanelLicencia)window.iasynPanelLicencia(document.getElementById('iasynLicenciaCfg'))"><i class="bi bi-patch-check me-1"></i> Licencia</button>
     </div>
 
     <section class="screen" id="auroNotificaciones" data-permiso="configuracion"><div class="cardx p-4" id="auroNvConfig"></div></section>
     <!-- IASYN 2.5.0: Respaldo también aquí (el mismo panel del ERP), solo para el administrador. -->
     <section class="screen" id="iasynRespaldo"><div id="iasynRespaldoCfg"></div></section>
+    <section class="screen" id="iasynLicencia"><div id="iasynLicenciaCfg"></div></section> <!-- IASYN 2.13.0: licencia (solo administrador) -->
     <!-- IASYN 2.7.0: panel «Firma en esta computadora» (solo administrador, solo lectura). -->
     <section class="screen" id="iasynFirmaPc"><div id="iasynFirmaPcCfg"></div></section>
     <section class="screen active" id="medicos" data-permiso="configuracion_medicos">
@@ -1340,7 +1342,7 @@
 <div class="modalx" id="modalConfig" onclick="cerrarModal(event)"><div class="modal-panel" onclick="event.stopPropagation()"><div class="modal-head"><h5 id="modalTitle">Nuevo registro</h5><button class="modal-close" onclick="cerrarModal()"><i class="bi bi-x-lg"></i></button></div><div class="modal-bodyx" id="modalBody"></div></div></div>
 
 <script src="iasyn-config.js?v=1.2.0"></script>
-<script src="iasyn-capa.js?v=2.12.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.13.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
   const API_URL = String(
     (window.IASYN_CONFIG && window.IASYN_CONFIG.apiUrl) || ''
@@ -2755,6 +2757,9 @@ function showSecurityPanel(id,btn){
   if(tabFirma && /ADMIN/i.test(rol())) tabFirma.style.display = '';
   if(location.hash === '#firma' && tabFirma && tabFirma.style.display !== 'none') tabFirma.click();
   if(location.hash === '#respaldo' && tab && tab.style.display !== 'none') tab.click();
+  const tabLic = document.getElementById('iasynTabLicencia'); /* IASYN 2.13.0 */
+  if(tabLic && /ADMIN/i.test(rol())) tabLic.style.display = '';
+  if(location.hash === '#licencia' && tabLic && tabLic.style.display !== 'none') tabLic.click();
 })();
 </script>
 
