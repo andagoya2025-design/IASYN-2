@@ -2,7 +2,8 @@
  * IASYN CLINICAL ERP
  * Archivo: instalacion.js
  * Módulo: Instalador técnico independiente
- * Versión: 1.2.0
+ * Versión: 1.4.0 (IASYN 2.11.0 · FASE 3: pasos, revisión ✅/❌, «¡Listo!», errores simples,
+ *          hoja propia de la plantilla, código temporal en un campo, licencia preparada)
  *
  * REGLAS
  * - NO depende de iasyn-config.js para poder arrancar una copia nueva.
@@ -28,7 +29,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.3.0'; /* 2.7.0: instalador mejorado (SCRIB 26) */
+  const VERSION = '1.4.0'; /* 2.11.0: instalador fácil (SCRIB 30) */
   const STORAGE_WEBAPP = 'iasyn_setup_webapp_url_v1';
   const STORAGE_BOOTSTRAP = 'iasyn_setup_bootstrap_session_v1';
   const TIEMPO_ESPERA_MS = 60000;
@@ -69,7 +70,15 @@
     btnMiArchivo: $('btnMiArchivo'),
     inpMiArchivo: $('inpMiArchivo'),
     btnResumen: $('btnResumen'),
-    btnLogoColores: $('btnLogoColores')
+    btnLogoColores: $('btnLogoColores'),
+    codigoTemporal: $('codigoTemporal'),
+    codigoLicencia: $('codigoLicencia'),
+    s30AyudaWebApp: $('s30AyudaWebApp'),
+    s30AyudaHoja: $('s30AyudaHoja'),
+    s30HojaOpc: $('s30HojaOpc'),
+    s30Revision: $('s30Revision'),
+    s30Listo: $('s30Listo'),
+    s30Direccion: $('s30Direccion')
   };
 
   const statusIds = [
@@ -85,6 +94,8 @@
   let bootstrapMemoria = ''; /* 1.3.0: el código temporal no se guarda en el navegador */
   let ultimoResultado = null;
   let s26Timer = null;
+  let hojaPropia = false; /* 1.4.0: la copia de la plantilla trae su propia hoja */
+  let ultimoEstado = null;
 
   function texto(v) {
     return String(v === null || v === undefined ? '' : v).trim();
@@ -128,7 +139,115 @@
 
   function setMensaje(msg, tipo) {
     refs.mensaje.className = 'notice' + (tipo ? ' ' + tipo : '');
-    refs.mensaje.textContent = msg || '';
+    refs.mensaje.textContent = tipo === 'bad' ? s30Simple(msg) : (msg || '');
+  }
+
+  /* 1.4.0: errores técnicos → palabras simples (el mensaje original queda al final, entre paréntesis). */
+  function s30Simple(msg) {
+    const m = texto(msg);
+    const reglas = [
+      [/failed to fetch|networkerror|load failed|network request failed/i,
+        'No hubo respuesta del sistema. Revise: 1) que en «Implementar» eligió «Cualquier usuario»; 2) que la dirección termine en /exec; 3) su internet.'],
+      [/HTTP 404/i, 'Esa dirección no existe. Copie otra vez la dirección /exec desde «Implementar → Gestionar implementaciones».'],
+      [/HTTP (401|403)/i, 'Google no dejó entrar. En «Implementar» ponga «Quién tiene acceso: Cualquier usuario» y cree una «Nueva versión».'],
+      [/no devolvi[oó] JSON/i, 'Google respondió con una página en vez del sistema. Casi siempre falta autorizar: en Apps Script toque «Implementar → Nueva implementación», acepte los permisos y copie la dirección /exec nueva.'],
+      [/bootstrap de instalaci[oó]n no preparado/i, 'Falta el código temporal. En Apps Script elija la función iasynPaso2CodigoInstalacion, toque «Ejecutar» y pegue aquí el código que aparece.'],
+      [/expir[oó]/i, 'El código temporal ya venció (dura 30 minutos). Genere otro con iasynPaso2CodigoInstalacion y péguelo.'],
+      [/c[oó]digo temporal.*no es v[aá]lido/i, 'El código temporal no coincide. Cópielo otra vez completo (empieza con IASYN-).'],
+      [/web app no es v[aá]lida|URL v[aá]lida \/exec/i, 'La dirección debe terminar en /exec. Cópiela desde «Implementar».'],
+      [/openById|No se encontr[oó].*hoja|spreadsheet/i, 'No se pudo abrir la hoja. Si usó la plantilla, deje vacío el campo de la hoja; si no, pegue la dirección completa de la hoja.']
+    ];
+    for (let i = 0; i < reglas.length; i++) {
+      if (reglas[i][0].test(m)) return reglas[i][1] + (m && reglas[i][1] !== m ? ' (Detalle: ' + m + ')' : '');
+    }
+    return m;
+  }
+
+  /* 1.4.0: revisa la dirección mientras se escribe y explica qué está mal. */
+  function s30RevisarDireccion(valor) {
+    const v = texto(valor);
+    if (!v) return { ok: false, msg: 'Es la dirección que Google muestra al tocar «Implementar». Debe terminar en /exec.', tipo: '' };
+    if (webAppValida(v)) return { ok: true, msg: '✅ Dirección correcta.', tipo: 'ok' };
+    if (/\/dev\/?$/.test(v)) return { ok: false, msg: 'Esa termina en /dev (es la de prueba de Google). Use la que termina en /exec.', tipo: 'bad' };
+    if (/docs\.google\.com\/spreadsheets/.test(v)) return { ok: false, msg: 'Esa es la dirección de la HOJA. Péguela abajo; aquí va la del sistema (/exec).', tipo: 'bad' };
+    if (/script\.google\.com\/(home|d\/)/.test(v)) return { ok: false, msg: 'Esa es la dirección del editor. Toque «Implementar → Gestionar implementaciones» y copie la que termina en /exec.', tipo: 'bad' };
+    if (/googleusercontent\.com/.test(v)) return { ok: false, msg: 'Esa dirección es temporal de Google. Copie la que empieza con https://script.google.com/macros/s/ y termina en /exec.', tipo: 'bad' };
+    if (/^http:\/\//i.test(v)) return { ok: false, msg: 'Debe empezar con https://', tipo: 'bad' };
+    return { ok: false, msg: 'No parece la dirección del sistema. Debe ser https://script.google.com/macros/s/…/exec', tipo: 'bad' };
+  }
+  function s30PintarDireccion() {
+    const r = s30RevisarDireccion(refs.webAppUrl.value);
+    if (refs.s30AyudaWebApp) {
+      refs.s30AyudaWebApp.className = 's30-ayuda' + (r.tipo ? ' ' + r.tipo : '');
+      refs.s30AyudaWebApp.textContent = r.msg;
+    }
+    return r.ok;
+  }
+
+  /* 1.4.0: pasos de arriba (1 Dirección · 2 Datos · 3 Instalar · 4 ¡Listo!) */
+  function s30Paso(n) {
+    for (let i = 1; i <= 4; i++) {
+      const el = $('s30Paso' + i);
+      if (!el) continue;
+      el.classList.toggle('hecho', i < n || (n === 4 && i === 4));
+      el.classList.toggle('activo', i === n && n !== 4);
+    }
+  }
+  function s30PasoSegunCampos() {
+    if (instalacionCompleta) return;
+    s30Paso(webAppValida(refs.webAppUrl.value) ? 2 : 1);
+  }
+
+  function s30PintarHoja() {
+    if (refs.s30HojaOpc) refs.s30HojaOpc.textContent = hojaPropia ? '(no hace falta)' : '*';
+    if (refs.s30AyudaHoja) {
+      refs.s30AyudaHoja.className = 's30-ayuda' + (hojaPropia ? ' ok' : '');
+      refs.s30AyudaHoja.innerHTML = hojaPropia
+        ? '✅ Esta copia trae su propia hoja (plantilla). Puede dejar este campo vacío.'
+        : 'Si usó la <b>plantilla maestra</b> no hace falta: IASYN usa la hoja de esa copia.';
+    }
+  }
+
+  function s30DireccionSistema() {
+    return location.origin + location.pathname.replace(/[^/]*$/, '') + 'login.html';
+  }
+
+  /* 1.4.0: revisión final ✅/❌ en palabras simples */
+  function s30PintarRevision(r, estado) {
+    const el = refs.s30Revision;
+    if (!el) return;
+    r = r || {};
+    estado = estado || r.estado || ultimoEstado || {};
+    const p = r.prueba_final || null;
+    const drive = estado.drive || {};
+    const seg = estado.seguridad || {};
+    const firma = (r.firma_con_codigo !== undefined) ? r.firma_con_codigo : estado.firma_con_codigo;
+    const items = [];
+    if (p) {
+      items.push([p.pestanas >= 52 && !(p.faltan && p.faltan.length), 'Hoja con ' + (p.pestanas || 0) + ' de 52 pestañas', p.faltan && p.faltan.length ? 'Faltan: ' + p.faltan.join(', ') : '']);
+    } else if (estado.instalacion_base) {
+      items.push([estado.instalacion_base.instalado === true, 'Hoja de la clínica registrada', '']);
+    }
+    items.push([!!(drive.root && drive.root.ok) && !!(drive.documentos_clinicos ? drive.documentos_clinicos.ok : true), 'Carpetas en Google Drive', '']);
+    items.push([p ? p.admin_listo === true : seg.usuarios_configurados === true, 'El administrador puede entrar', '']);
+    if (p) items.push([p.lee_pacientes === true, 'Se leen los pacientes', '']);
+    if (firma !== undefined) {
+      items.push([firma === true, firma === true ? 'Firma: ya tiene código para conectar computadoras' : 'Firma: falta conectar computadoras',
+        firma === true ? '' : 'Entre como administrador → Configuración → Firma → «Código para conectar computadoras».', firma === true ? '' : 'configuracion.html#firma']);
+    }
+    el.innerHTML = items.map(function (it) {
+      return '<div class="s30-item"><span class="ic">' + (it[0] ? '✅' : '❌') + '</span><div>' + s26Esc(it[1]) +
+        (it[2] ? '<small>' + s26Esc(it[2]) + '</small>' : '') + '</div>' +
+        (it[3] ? '<a href="' + s26Esc(it[3]) + '">Cómo</a>' : '') + '</div>';
+    }).join('');
+    el.style.display = items.length ? 'block' : 'none';
+  }
+
+  function s30MostrarListo(mostrar) {
+    if (!refs.s30Listo) return;
+    if (refs.s30Direccion) refs.s30Direccion.textContent = s30DireccionSistema();
+    refs.s30Listo.style.display = mostrar ? 'block' : 'none';
+    if (mostrar) { s30Paso(4); try { refs.s30Listo.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_e) {} }
   }
 
   function setStatus(id, estado, detalle) {
@@ -275,13 +394,13 @@
   }
 
   async function obtenerBootstrapInstalacion_() {
-    let codigo = texto(bootstrapMemoria);
+    let codigo = texto(refs.codigoTemporal ? refs.codigoTemporal.value : '') || texto(bootstrapMemoria);
     if (codigo) return codigo;
 
     codigo = texto(await (window.iasynTextoSN||window.prompt)(
       'Código temporal de instalación IASYN\n\n' +
-      'En el Apps Script de ESTA copia ejecute manualmente:\n' +
-      'iasynInstaladorCrearBootstrapManual()\n\n' +
+      'En el Apps Script de ESTA copia elija la función\n' +
+      'iasynPaso2CodigoInstalacion y toque «Ejecutar».\n\n' +
       'Luego copie aquí el código temporal mostrado.\n' +
       'El código no se guarda en GitHub y caduca automáticamente.'
     ));
@@ -296,6 +415,8 @@
 
   function pintarEstado(data) {
     data = data || {};
+    ultimoEstado = data;
+    if (data.hoja_propia !== undefined) { hojaPropia = data.hoja_propia === true; s30PintarHoja(); }
     const base = data.instalacion_base || {};
     const conn = data.conexion || {};
     const drive = data.drive || {};
@@ -358,6 +479,7 @@
     );
 
     setModoInstalacion(data.completo === true);
+    if (data.completo === true) { s30Paso(4); s30PintarRevision({}, data); }
 
   }
 
@@ -378,6 +500,8 @@
     s26PintarPrueba(r);
     const estado = (r && r.estado) || {};
     pintarEstado(estado);
+    s30PintarRevision(r, estado);
+    s30MostrarListo(!!(r && r.success === true && r.sin_cambios !== true));
 
     if (r && r.administrador_inicial && r.administrador_inicial.creado === true) {
       refs.credUsuario.textContent = r.administrador_inicial.usuario || 'admin';
@@ -426,7 +550,7 @@
       );
     }
 
-    refs.confirmSheet.textContent = texto(refs.spreadsheetRef.value) || '—';
+    refs.confirmSheet.textContent = texto(refs.spreadsheetRef.value) || (hojaPropia ? 'La hoja de esta copia (plantilla)' : '—');
     refs.confirmWebApp.textContent = texto(refs.webAppUrl.value) || '—';
 
     refs.modalConfirmacion.classList.add('show');
@@ -469,6 +593,8 @@
       resetStatus();
       refs.credenciales.style.display = 'none';
       refs.frontendPaso.style.display = 'none';
+      if (refs.s30Revision) refs.s30Revision.style.display = 'none';
+      s30MostrarListo(false);
 
       try {
         const url = endpoint();
@@ -540,14 +666,14 @@
       return;
     }
 
-    if (!sheet) {
-      setStatus('stSheet','bad','Falta URL o ID del Sheet');
-      setMensaje('Pegue la URL o el ID del Google Sheet de esta instalación.', 'bad');
+    if (!sheet && !hojaPropia) {
+      setStatus('stSheet','bad','Falta la hoja');
+      setMensaje('Pegue la dirección de la hoja de Google de esta clínica. (Si usó la plantilla maestra, toque antes «Verificar conexión».)', 'bad');
       refs.spreadsheetRef.focus();
       return;
     }
 
-    if (!spreadsheetRefPareceValida(sheet)) {
+    if (sheet && !spreadsheetRefPareceValida(sheet)) {
       setStatus('stSheet','bad','Referencia del Sheet inválida');
       setMensaje(
         'La referencia del Google Sheet no parece válida. Pegue la URL completa de Sheets o su ID.',
@@ -585,6 +711,9 @@
     }
 
     setLoading(true);
+    s30Paso(3);
+    if (refs.s30Revision) refs.s30Revision.style.display = 'none';
+    s30MostrarListo(false);
 
     try {
       localStorage.setItem(STORAGE_WEBAPP, webApp);
@@ -626,7 +755,8 @@
         crear_administrador_si_vacio: true,
         bootstrap_token: bootstrap,
         clave_admin: claveAdmin,
-        activar_respaldo: !!(refs.chkRespaldo && refs.chkRespaldo.checked)
+        activar_respaldo: !!(refs.chkRespaldo && refs.chkRespaldo.checked),
+        licencia_codigo: texto(refs.codigoLicencia ? refs.codigoLicencia.value : '') /* 1.4.0: preparado para el panel de licencias (hoy el servidor no lo usa) */
       });
       if (refs.claveAdmin) refs.claveAdmin.value = '';
       if (refs.claveAdmin2) refs.claveAdmin2.value = '';
@@ -641,12 +771,13 @@
       }
 
       bootstrapMemoria = '';
+      if (refs.codigoTemporal) refs.codigoTemporal.value = '';
       mostrarResultadoInstalacion(r);
 
       setMensaje(
         r.sin_cambios
           ? 'IASYN ya estaba instalado. El backend confirmó que no se realizaron cambios destructivos.'
-          : 'IASYN quedó instalado correctamente. Revise el último paso del frontend.',
+          : 'IASYN quedó instalado correctamente. Revise la lista de abajo.',
         'ok'
       );
 
@@ -654,7 +785,9 @@
       const msg = error && error.message ? error.message : String(error);
       if (/bootstrap|código temporal|codigo temporal/i.test(msg)) {
         bootstrapMemoria = '';
+        if (refs.codigoTemporal) refs.codigoTemporal.value = '';
       }
+      s30PasoSegunCampos();
       s26TerminarBarra(false);
       setStatus('stFinal','bad','Instalación no completada');
       setMensaje(msg, 'bad');
@@ -752,9 +885,9 @@
     const p = r.prueba_final || {};
     const filas = [
       ['Fecha', new Date().toLocaleString('es-EC')],
-      ['Sitio', location.origin + location.pathname.replace(/[^/]*$/, '')],
+      ['Dirección para entrar', s30DireccionSistema()],
       ['Dirección del script (/exec)', texto(refs.webAppUrl.value)],
-      ['Hoja de Google', texto(refs.spreadsheetRef.value)],
+      ['Hoja de Google', texto(refs.spreadsheetRef.value) || (hojaPropia ? 'La de esta copia (plantilla)' : '—')],
       ['Pestañas', (p.pestanas || '—') + ' de 52'],
       ['Usuario administrador', (r.administrador_inicial && r.administrador_inicial.usuario) || 'admin'],
       ['Contraseña', 'No se imprime (la guarda la clínica)'],
@@ -834,7 +967,17 @@
       ok ? 'ok' : 'pending',
       ok ? 'Endpoint /exec válido' : 'Endpoint propio /exec'
     );
+    s30PintarDireccion();
+    s30PasoSegunCampos();
+    /* 1.4.0: al pegar una dirección correcta se revisa sola (solo lectura). */
+    clearTimeout(s30AutoTimer);
+    if (ok) s30AutoTimer = setTimeout(function () { if (!operacionEnCurso) verificar(); }, 700);
   });
+  let s30AutoTimer = null;
+  const s30Btn = (id, fn) => { const b = $(id); if (b) b.addEventListener('click', fn); };
+  s30Btn('s30Copiar', () => copiarTexto(s30DireccionSistema()));
+  s30Btn('s30Resumen', s26Resumen);
+  s30Btn('s30Login', () => { window.location.href = 'login.html'; });
 
   refs.spreadsheetRef.addEventListener('input', function () {
     if (instalacionCompleta) {
@@ -880,11 +1023,22 @@
   });
 
   setModoInstalacion(false);
+  s30PintarHoja();
+  /* 1.4.0: si este sitio tiene la guía, se abre la de aquí; si no, la central (iasyndigital.fyi). */
+  (function () {
+    const a = $('s30Guia');
+    if (!a) return;
+    fetch('herramientas-proveedor/guia-nueva-clinica.html', { method: 'HEAD', cache: 'no-store' })
+      .then(r => { if (r && r.ok) a.href = 'herramientas-proveedor/guia-nueva-clinica.html#implementar'; })
+      .catch(() => {});
+  })();
 
   const guardado = texto(localStorage.getItem(STORAGE_WEBAPP));
   if (webAppValida(guardado)) {
     refs.webAppUrl.value = guardado;
     setStatus('stWebApp','ok','Endpoint /exec guardado en este navegador');
+    s30PintarDireccion();
+    s30PasoSegunCampos();
 
     /*
      * Recarga como diagnóstico:

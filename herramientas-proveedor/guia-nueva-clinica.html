@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<!-- IASYN 2.11.0 · FASE 3 · Guía con dibujos para el proveedor: plantilla maestra y clínica nueva.
+     Solo es una guía (no guarda ni envía nada). No se copia a las clínicas (carpeta herramientas-proveedor). -->
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#7a174f">
+<title>IASYN · Guía: plantilla maestra y clínica nueva</title>
+<style>
+:root{--c1:#7a174f;--c2:#c23b83;--ok:#166534;--muted:#64748b;--line:#ead8e3}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#172033;background:linear-gradient(160deg,#fff,#fff8fc 50%,#f8fafc)}
+.wrap{width:min(980px,calc(100% - 24px));margin:20px auto 60px}
+.hero{padding:24px;border-radius:26px;color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 20px 50px rgba(122,23,79,.25)}
+.hero h1{margin:0 0 6px;font-size:clamp(26px,5vw,40px);letter-spacing:-.03em}
+.hero p{margin:0;opacity:.92;line-height:1.55}
+.indice{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.indice a{padding:9px 14px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--c1);font-weight:800;text-decoration:none;font-size:14px}
+h2{margin:30px 0 4px;font-size:24px;color:var(--c1)}
+.sub{color:var(--muted);margin:0 0 14px}
+.paso{display:grid;grid-template-columns:1fr 1.1fr;gap:16px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:22px;padding:16px;margin:12px 0;box-shadow:0 10px 28px rgba(15,23,42,.05)}
+.paso h3{margin:0 0 6px;font-size:18px;display:flex;gap:10px;align-items:center}
+.paso h3 b{flex:0 0 34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--c1),var(--c2));font-size:15px}
+.paso p,.paso li{margin:0 0 6px;line-height:1.5;font-size:15px}
+.paso ul{margin:0;padding-left:20px}
+.ojo{display:inline-block;margin-top:6px;padding:8px 12px;border-radius:12px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:13.5px}
+.bien{display:inline-block;margin-top:6px;padding:8px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0;color:var(--ok);font-size:13.5px}
+/* dibujos («fotos» simplificadas de las pantallas de Google) */
+.pant{border-radius:14px;overflow:hidden;border:1px solid #dadce0;background:#fff;font-family:Arial,sans-serif;font-size:13px;box-shadow:0 8px 22px rgba(60,64,67,.15)}
+.barra{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#f1f3f4;border-bottom:1px solid #dadce0;color:#5f6368}
+.barra i{width:10px;height:10px;border-radius:50%;background:#dadce0;display:inline-block}
+.barra span{flex:1;background:#fff;border-radius:999px;padding:3px 10px;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cuerpo{padding:12px;position:relative;min-height:120px}
+.btn-g{display:inline-block;padding:7px 14px;border-radius:6px;background:#1a73e8;color:#fff;font-weight:700}
+.btn-b{display:inline-block;padding:6px 12px;border-radius:6px;border:1px solid #dadce0;color:#1a73e8;font-weight:700;background:#fff}
+.menu{border:1px solid #dadce0;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);background:#fff;display:inline-block;min-width:190px}
+.menu div{padding:7px 12px}
+.sel{background:#e8f0fe;color:#1967d2;font-weight:700}
+.marca{outline:3px solid #e11d74;outline-offset:2px;border-radius:6px}
+.flecha{color:#e11d74;font-weight:900}
+.campo-g{border:1px solid #dadce0;border-radius:6px;padding:7px 10px;margin:5px 0;display:flex;justify-content:space-between}
+.mono{font-family:Consolas,monospace;font-size:12px;background:#f8f9fa;border:1px solid #e8eaed;border-radius:6px;padding:6px 8px;word-break:break-all}
+.cod{font-family:Consolas,monospace;font-size:11.5px;color:#5f6368;line-height:1.5}
+@media(max-width:760px){.paso{grid-template-columns:1fr}}
+@media print{.indice{display:none}.paso{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="hero">
+    <h1>📷 Guía con dibujos</h1>
+    <p>Cómo crear la <b>plantilla maestra</b> (una sola vez) y cómo instalar <b>una clínica nueva</b> en unos 10 minutos, sin pegar código.</p>
+  </section>
+  <nav class="indice">
+    <a href="#plantilla">A · Plantilla maestra</a>
+    <a href="#clinica">B · Clínica nueva</a>
+    <a href="#implementar">«Implementar» paso a paso</a>
+    <a href="#actualizar">C · Cuando hay un script nuevo</a>
+  </nav>
+
+  <!-- ===================================================== A -->
+  <h2 id="plantilla">A · Plantilla maestra (una sola vez)</h2>
+  <p class="sub">Es la «plantilla cero»: limpia, sin pacientes, privada. Nunca se trabaja en ella; de ella salen todas las clínicas.</p>
+
+  <div class="paso">
+    <div><h3><b>1</b> Cree una hoja nueva</h3>
+      <p>En Google Drive (su cuenta): <b>Nuevo → Hojas de cálculo de Google</b>.</p>
+      <p>Póngale de nombre: <b>IASYN-PLANTILLA-MAESTRA</b>.</p></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>drive.google.com</span></div>
+      <div class="cuerpo"><span class="btn-b marca">＋ Nuevo</span>
+        <div class="menu" style="margin:8px 0 0 30px"><div>📁 Carpeta nueva</div><div class="sel">🟩 Hojas de cálculo de Google <span class="flecha">◀</span></div><div>📄 Documentos de Google</div></div></div></div>
+  </div>
+
+  <div class="paso">
+    <div><h3><b>2</b> Abra Apps Script dentro de la hoja</h3>
+      <p>En la hoja: menú <b>Extensiones → Apps Script</b>.</p>
+      <p>Arriba a la izquierda, cambie «Proyecto sin título» por <b>IASYN 2 ERP 2026</b>.</p>
+      <span class="ojo">Tiene que ser desde la hoja (Extensiones). Así, al copiar la hoja se copia también el script.</span></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>docs.google.com/spreadsheets/…</span></div>
+      <div class="cuerpo"><span style="color:#5f6368">Archivo · Editar · Ver · Insertar · Formato · Datos · Herramientas · </span><b class="marca">Extensiones</b>
+        <div class="menu" style="margin:8px 0 0 150px"><div>Complementos</div><div>Macros</div><div class="sel">Apps Script <span class="flecha">◀</span></div></div></div></div>
+  </div>
+
+  <div class="paso">
+    <div><h3><b>3</b> Pegue el script una última vez</h3>
+      <p>Borre lo que trae (<span class="cod">function myFunction() {}</span>), pegue <b>todo</b> el archivo <b>IASYN2__SCRIB_30.txt</b> y toque <b>💾 Guardar</b>.</p>
+      <span class="ojo">En la plantilla <b>NO</b> toque «Implementar» ni abra el instalador. Debe quedar limpia.</span></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>script.google.com/…/edit</span></div>
+      <div class="cuerpo"><div style="display:flex;justify-content:space-between;align-items:center"><b>IASYN 2 ERP 2026</b><span class="marca" style="padding:2px 6px">💾</span></div>
+        <div class="cod" style="margin-top:8px">1 /******************************<br>2 &nbsp;* IASYN ERP 2026 - APPS SCRIPT<br>3 &nbsp;* SCRIB 30 (05/12/2026) …<br>…<br>22344 /* FIN IASYN SCRIB 26 · SCRIB 30 */</div></div></div>
+  </div>
+
+  <div class="paso">
+    <div><h3><b>4</b> Guarde su «enlace para copiar»</h3>
+      <p>Copie la dirección de la hoja y cambie el final <b>/edit…</b> por <b>/copy</b>. Guárdelo en un lugar seguro (no lo publique).</p>
+      <p class="mono">https://docs.google.com/spreadsheets/d/<b>ID-DE-LA-PLANTILLA</b>/copy</p>
+      <span class="bien">✅ La plantilla queda privada: compartida con nadie.</span></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span class="marca">docs.google.com/spreadsheets/d/1AbC…xyz/<b>copy</b></span></div>
+      <div class="cuerpo" style="text-align:center"><b style="font-size:15px">¿Quieres copiar el documento?</b><p style="color:#5f6368">Se copiará también el script adjunto.</p><span class="btn-g">Hacer una copia</span></div></div>
+  </div>
+
+  <!-- ===================================================== B -->
+  <h2 id="clinica">B · Clínica nueva (cada venta)</h2>
+  <p class="sub">Todo queda en el Google de la clínica: su hoja, su script y sus carpetas. Usted nunca pide la contraseña de la clínica: la clínica escribe la suya.</p>
+
+  <div class="paso">
+    <div><h3><b>1</b> Comparta la plantilla por un rato</h3>
+      <p>En la plantilla: <b>Compartir</b> → escriba el correo de Google de la clínica → <b>Lector</b> → Enviar.</p>
+      <span class="ojo">Al terminar la instalación le quita el permiso (paso 7).</span></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>Compartir «IASYN-PLANTILLA-MAESTRA»</span></div>
+      <div class="cuerpo"><div class="campo-g">clinica.ejemplo@gmail.com <b>Lector ▾</b></div><div style="text-align:right;margin-top:8px"><span class="btn-g">Enviar</span></div></div></div>
+  </div>
+
+  <div class="paso">
+    <div><h3><b>2</b> Con el Google de la clínica: «Hacer una copia»</h3>
+      <p>En la computadora de la clínica (o su navegador con la cuenta de la clínica) abra el <b>enlace /copy</b> y toque <b>Hacer una copia</b>.</p>
+      <p>Nombre de la copia: <b>IASYN - Nombre de la clínica</b>.</p></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>docs.google.com/…/copy</span></div>
+      <div class="cuerpo" style="text-align:center"><div class="campo-g">Nombre: <b>IASYN - Clínica San José</b></div><span class="btn-g marca">Hacer una copia</span></div></div>
+  </div>
+
+  <div class="paso" id="implementar">
+    <div><h3><b>3</b> «Implementar» (Google lo pide a mano)</h3>
+      <ul>
+        <li>En la copia: <b>Extensiones → Apps Script</b>.</li>
+        <li>Arriba a la derecha: <b>Implementar → Nueva implementación</b>.</li>
+        <li>Ruedita ⚙ «Seleccionar tipo» → <b>Aplicación web</b>.</li>
+        <li><b>Ejecutar como:</b> Yo (correo de la clínica).</li>
+        <li><b>Quién tiene acceso:</b> Cualquier usuario.</li>
+        <li>Toque <b>Implementar</b>.</li>
+      </ul></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>Nueva implementación</span></div>
+      <div class="cuerpo"><div style="display:flex;justify-content:space-between"><b>Seleccionar tipo ⚙</b><span class="sel" style="padding:3px 8px;border-radius:6px">Aplicación web</span></div>
+        <div class="campo-g">Descripción <span style="color:#5f6368">Clínica San José</span></div>
+        <div class="campo-g marca">Ejecutar como <b>Yo (clinica…@gmail.com) ▾</b></div>
+        <div class="campo-g marca">Quién tiene acceso <b>Cualquier usuario ▾</b></div>
+        <div style="text-align:right;margin-top:8px"><span class="btn-b">Cancelar</span> <span class="btn-g">Implementar</span></div></div></div>
+  </div>
+
+  <div class="paso">
+    <div><h3><b>4</b> Autorice y copie la dirección /exec</h3>
+      <ul>
+        <li>Toque <b>Autorizar acceso</b> y elija la cuenta de la clínica.</li>
+        <li>Si dice «Google no verificó esta app»: <b>Configuración avanzada → Ir a IASYN 2 ERP 2026 (no seguro) → Permitir</b>. Es normal: el script es de la propia clínica.</li>
+        <li>Copie la <b>URL de la aplicación web</b> (termina en <b>/exec</b>).</li>
+      </ul></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>Implementación correcta</span></div>
+      <div class="cuerpo"><b>Aplicación web</b><div class="mono marca" style="margin-top:6px">https://script.google.com/macros/s/AKfy…/<b>exec</b></div>
+        <div style="text-align:right;margin-top:8px"><span class="btn-b">📋 Copiar</span> <span class="btn-g">Listo</span></div></div></div>
+  </div>
+
+  <div class="paso">
+    <div><h3><b>5</b> Saque el código temporal</h3>
+      <p>En la barra de arriba del editor, en la lista de funciones, elija <b>iasynPaso2CodigoInstalacion</b> y toque <b>▶ Ejecutar</b>.</p>
+      <p>Abajo, en «Registro de ejecución», copie el código <b>IASYN-…</b> (dura 30 minutos).</p></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>script.google.com/…/edit</span></div>
+      <div class="cuerpo"><span class="btn-b">↶</span> <span class="btn-b">↷</span> <span class="btn-b">💾</span> <span class="btn-b marca">▶ Ejecutar</span> <span class="campo-g marca" style="display:inline-flex;min-width:190px">iasynPaso2CodigoInstalacion ▾</span>
+        <div class="mono" style="margin-top:10px">Registro de ejecución<br>=== IASYN · CÓDIGO TEMPORAL DE INSTALACIÓN ===<br>Código: <b class="marca">IASYN-3F9A…C21</b></div></div></div>
+  </div>
+
+  <div class="paso">
+    <div><h3><b>6</b> Abra el instalador y toque «Instalar»</h3>
+      <p>Abra <b>instalacion.html</b> de su sistema. Pegue la dirección <b>/exec</b> (se revisa sola ✅), el <b>código temporal</b> y la <b>contraseña del administrador</b> que elige la clínica (con ojito 👁).</p>
+      <p>La hoja no hace falta: viene en la copia. Toque <b>Instalar IASYN</b> → revisión ✅ → <b>🎉 ¡Listo!</b></p></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>…/instalacion.html</span></div>
+      <div class="cuerpo"><div class="campo-g">…/exec <b style="color:#166534">✅</b></div><div class="campo-g">IASYN-3F9A… <b>👁</b></div><div class="campo-g">•••••••••• <b>👁</b></div>
+        <div style="margin-top:6px"><span class="btn-g" style="background:linear-gradient(135deg,#7a174f,#c23b83)">Instalar IASYN</span></div></div></div>
+  </div>
+
+  <div class="paso">
+    <div><h3><b>7</b> Firma y cierre</h3>
+      <ul>
+        <li>Entre como administrador → <b>Configuración → Firma</b> → <b>«Código para conectar computadoras»</b> → copie los 2 datos en IASYN Firma de cada PC.</li>
+        <li>En la plantilla: <b>Compartir</b> → quite el correo de la clínica.</li>
+      </ul>
+      <span class="bien">✅ La clínica queda con su sistema; la plantilla vuelve a ser solo suya.</span></div>
+    <div class="pant"><div class="barra"><i></i><i></i><span>Configuración → Firma</span></div>
+      <div class="cuerpo" style="text-align:center"><span class="btn-g marca" style="background:linear-gradient(135deg,#7a174f,#c23b83)">🔑 Código para conectar computadoras</span>
+        <div class="mono" style="margin-top:10px;text-align:left">1. Dirección: https://script.google.com/…/exec<br>2. Código del motor: 9c1e…b74a</div></div></div>
+  </div>
+
+  <!-- ===================================================== C -->
+  <h2 id="actualizar">C · Cuando hay un script nuevo (SCRIB 31, 32…)</h2>
+  <div class="paso">
+    <div><h3><b>1</b> Plantilla</h3><p>Pegue el script nuevo en la plantilla y Guardar. Así las clínicas nuevas salen ya actualizadas.</p></div>
+    <div><h3><b>2</b> Cada clínica</h3><p>En su Apps Script: pegar → Guardar → <b>Implementar → Gestionar implementaciones → ✏️ → Versión: Nueva versión → Implementar</b>. La dirección /exec <b>no cambia</b>.</p></div>
+  </div>
+  <p class="sub" style="text-align:center;margin-top:24px">IASYN · Guía de instalación 2.11.0</p>
+</main>
+</body>
+</html>

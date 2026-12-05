@@ -1,4 +1,7 @@
-/* IASYN 2.10.0 · Panel «Firma en esta computadora» (Configuración, solo administrador)
+/* IASYN 2.11.0 · Panel «Firma en esta computadora» (Configuración, solo administrador)
+ * FASE 3 · ETAPA 1 (05/12/2026): botón «Código para conectar computadoras» (SCRIB 30).
+ *   Crea un código nuevo, lo muestra UNA sola vez (con Copiar) y el servidor guarda solo su huella.
+ *   Las computadoras ya conectadas siguen funcionando. Reemplaza ejecutar funciones en el editor.
  * FASE 2 (04/12/2026): descarga fácil e instalación guiada del motor IASYN Firma.
  * - Estado de ESTA computadora (el motor responde o no) con aviso de versión nueva.
  * - Botón «Descargar»: baja SIEMPRE la última versión publicada (un solo lugar central
@@ -14,9 +17,9 @@
  */
 (function (w, d) {
   'use strict';
-  if (w.iasynPanelFirma && w.iasynPanelFirma.__v === '2.10.0') return;
+  if (w.iasynPanelFirma && w.iasynPanelFirma.__v === '2.11.0') return;
 
-  var VERSION_PANEL = '2.10.0';
+  var VERSION_PANEL = '2.11.0';
   var MOTOR = 'http://127.0.0.1:48761/iasyn/v3/despertar';
   var MANIFIESTO = 'https://raw.githubusercontent.com/andagoya2025-design/IASYN-2/main/firma-ultima.json';
   var DESCARGA = 'https://raw.githubusercontent.com/andagoya2025-design/IASYN-2/main/descargas/IASYN_Firma_Setup.exe';
@@ -117,12 +120,89 @@
       '.ifp-pc .ifp-mini{position:absolute;top:12px;right:12px;padding:4px 9px;font-size:12px}' +
       '.ifp-meds{display:flex;gap:8px;flex-wrap:wrap}.ifp-med{border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700}.ifp-med.si{background:#e9f7ef;color:#166534}.ifp-med.no{background:#fff4e5;color:#92400e}' +
       '.ifp-pie{font-size:12px;color:#9ca3af;text-align:right}' +
+      /* 2.11.0 · código para conectar */
+      '.ifp-codigo{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.ifp-codigo p{flex:1 1 260px;margin:0}' +
+      '.ifp-llave{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 20px;border:0;border-radius:16px;color:#fff;font-weight:900;font-size:15px;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 12px 26px rgba(var(--rgb),.28);transition:transform .15s}' +
+      '.ifp-llave:hover{transform:translateY(-2px)}.ifp-llave:disabled{opacity:.6;transform:none}' +
+      '.ifp-fondo{position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.55);backdrop-filter:blur(4px)}' +
+      '.ifp-ventana{width:min(560px,100%);max-height:92vh;overflow:auto;background:#fff;border-radius:24px;padding:22px;box-shadow:0 30px 80px rgba(15,23,42,.35);border:2px solid rgba(var(--rgb),.35);animation:ifpEntra .35s ease}' +
+      '@keyframes ifpEntra{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}' +
+      '.ifp-ventana h5{font-weight:900;margin:0 0 4px}.ifp-ventana .ifp-ayuda{color:#6b7280;font-size:13px;margin:0 0 12px}' +
+      '.ifp-dato{margin-top:12px}.ifp-dato b{display:block;font-size:13px;margin-bottom:5px}' +
+      '.ifp-caja{display:flex;gap:8px;align-items:center}.ifp-caja code{flex:1 1 0;min-width:0;display:block;padding:12px;border-radius:14px;border:2px dashed var(--c2);background:#fff7fb;color:#111827;font-size:13.5px;word-break:break-all;white-space:normal}' +
+      '.ifp-alerta{margin-top:14px;padding:12px 14px;border-radius:14px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:13.5px}' +
+      '.ifp-cerrar{margin-top:16px;width:100%;min-height:48px;border:0;border-radius:14px;background:#111827;color:#fff;font-weight:900}' +
       '@media(max-width:576px){.ifp-hero{padding:18px;border-radius:20px}.ifp-titulo{font-size:18px}.ifp-cuerpo{padding-left:14px}.ifp-vidrio{flex:1 1 100%;justify-content:center}}' +
       '@media(prefers-reduced-motion:reduce){.ifp *{animation:none!important;transition:none!important}}';
     d.head.appendChild(st);
   }
 
   /* ---------------------------------------------------------------- vista */
+  /* 2.11.0 · «Código para conectar computadoras» (SCRIB 30). El código se ve UNA sola vez. */
+  function copiarDe(id, boton) {
+    var el = $(id); var t = el ? txt(el.textContent) : '';
+    if (!t) return;
+    var ok = function () { boton.innerHTML = '<i class="bi bi-check2"></i> Copiado'; setTimeout(function () { boton.innerHTML = '<i class="bi bi-clipboard"></i> Copiar'; }, 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { w.prompt('Copie:', t); });
+    else w.prompt('Copie:', t);
+  }
+  function ventanaCodigo(r) {
+    var viejo = $('ifpFondo'); if (viejo) viejo.remove();
+    var f = d.createElement('div');
+    f.className = 'ifp ifp-fondo'; f.id = 'ifpFondo';
+    f.setAttribute('role', 'dialog'); f.setAttribute('aria-modal', 'true'); f.setAttribute('aria-label', 'Código para conectar');
+    var dir = txt(r.direccion) || api();
+    f.innerHTML = '<div class="ifp-ventana">' +
+      '<h5><i class="bi bi-key-fill me-1"></i> Código para conectar</h5>' +
+      '<p class="ifp-ayuda">En la computadora nueva abra <b>IASYN Firma Configuración</b> y pegue estos dos datos.</p>' +
+      '<div class="ifp-dato"><b>1. Dirección de su sistema</b><div class="ifp-caja"><code id="ifpCodDir">' + esc(dir) + '</code>' +
+        '<button type="button" class="ifp-mini" data-copiar="ifpCodDir"><i class="bi bi-clipboard"></i> Copiar</button></div></div>' +
+      '<div class="ifp-dato"><b>2. Código del motor</b><div class="ifp-caja"><code id="ifpCodTok">' + esc(r.token_motor) + '</code>' +
+        '<button type="button" class="ifp-mini" data-copiar="ifpCodTok"><i class="bi bi-clipboard"></i> Copiar</button></div></div>' +
+      (r.codigo_unico ? '<details class="ifp-dato"><summary style="cursor:pointer;font-size:13px;font-weight:800;color:#6b7280">Código único (para la próxima versión de IASYN Firma)</summary>' +
+        '<div class="ifp-caja" style="margin-top:6px"><code id="ifpCodUni">' + esc(r.codigo_unico) + '</code>' +
+        '<button type="button" class="ifp-mini" data-copiar="ifpCodUni"><i class="bi bi-clipboard"></i> Copiar</button></div></details>' : '') +
+      '<div class="ifp-alerta"><i class="bi bi-exclamation-triangle-fill me-1"></i> Se muestra <b>una sola vez</b>. Cópielo ahora. ' +
+        'Las computadoras ya conectadas <b>siguen funcionando</b>. Si lo pierde, cree otro.</div>' +
+      '<button type="button" class="ifp-cerrar" id="ifpCodCerrar">Ya lo copié · Cerrar</button></div>';
+    d.body.appendChild(f);
+    var cerrar = function () { f.remove(); d.removeEventListener('keydown', tecla); };
+    var tecla = function (ev) { if (ev.key === 'Escape') cerrar(); };
+    d.addEventListener('keydown', tecla);
+    f.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-copiar]');
+      if (b) { copiarDe(b.getAttribute('data-copiar'), b); return; }
+      if (ev.target === f || ev.target.id === 'ifpCodCerrar') cerrar();
+    });
+    setTimeout(function () { var b = f.querySelector('[data-copiar="ifpCodTok"]'); if (b) b.focus(); }, 0);
+  }
+  async function crearCodigo() {
+    var boton = $('ifpCodigo');
+    var pedir = w.iasynSiNo
+      ? w.iasynSiNo('¿Crear un código nuevo para conectar computadoras?\n\nSe mostrará una sola vez. Las computadoras ya conectadas siguen funcionando.')
+      : Promise.resolve(w.confirm('¿Crear un código nuevo para conectar computadoras?'));
+    var si = await pedir;
+    if (!si) return;
+    var antes = boton ? boton.innerHTML : '';
+    if (boton) { boton.disabled = true; boton.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Creando código…'; }
+    try {
+      var r = await fetch(api(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'iasynFirmaCodigoConectar', data: {} }) });
+      var j = await r.json();
+      if (!j || j.success === false || !j.token_motor) throw new Error((j && j.message) || 'No se pudo crear el código.');
+      ventanaCodigo(j);
+    } catch (e) {
+      var m = txt(e && e.message);
+      var falta = /acci[oó]n|reconoc|no v[aá]lida/i.test(m);
+      var red = /failed to fetch|networkerror|load failed/i.test(m);
+      var texto = falta ? 'Para crear el código hay que pegar el SCRIB 30 en el script y publicar «Nueva versión».'
+        : red ? 'No hubo respuesta del sistema. Revise su internet e intente otra vez.'
+        : (m || 'No se pudo crear el código.');
+      if (w.iasynAviso) w.iasynAviso(texto, 'aviso'); else w.alert(texto);
+    } finally {
+      if (boton) { boton.disabled = false; boton.innerHTML = antes; }
+    }
+  }
+
   function paso(n, titulo, cuerpo) {
     return '<div class="ifp-paso" id="ifpPaso' + n + '"><button type="button" aria-expanded="false" data-paso="' + n + '">' +
       '<span class="ifp-num">' + n + '</span><span>' + titulo + '</span><i class="bi bi-chevron-down ifp-flecha"></i></button>' +
@@ -141,6 +221,10 @@
         '<div class="ifp-nota" id="ifpNota">Para Windows 10 y 11 · el mismo instalador sirve para instalar y para actualizar.</div>' +
         '<div class="ifp-nueva" id="ifpNueva" hidden></div>' +
       '</div>' +
+
+      '<div class="ifp-card ifp-codigo"><p><b style="font-size:16px"><i class="bi bi-key me-1"></i> Conectar computadoras</b><br>' +
+        '<span class="ifp-ayuda" style="margin:0">Cree un código y péguelo en <b>IASYN Firma Configuración</b> de cada computadora nueva. Las que ya están conectadas siguen funcionando.</span></p>' +
+        '<button type="button" class="ifp-llave" id="ifpCodigo"><i class="bi bi-key-fill"></i> Código para conectar computadoras</button></div>' +
 
       '<div class="ifp-card"><h6><i class="bi bi-magic me-1"></i> Instalar en 4 pasos</h6>' +
         '<p class="ifp-ayuda">Toque cada paso para ver cómo se hace. Se van marcando solos.</p><div class="ifp-pasos">' +
@@ -162,7 +246,7 @@
           '<ol class="mt-2 mb-2"><li><b>Dirección de su sistema</b> (cópiela de aquí):' +
           '<div class="ifp-copia"><code id="ifpDir">' + (dir || 'No disponible en esta pantalla') + '</code>' +
           (dir ? '<button type="button" class="ifp-mini" id="ifpCopiar"><i class="bi bi-clipboard"></i> Copiar</button>' : '') + '</div></li>' +
-          '<li class="mt-2"><b>Código del motor</b> que le entregó su proveedor IASYN (es privado: no lo comparta).</li>' +
+          '<li class="mt-2"><b>Código del motor</b>: tóquelo en <b>«Código para conectar computadoras»</b> (arriba) y péguelo. Es privado: no lo comparta.</li>' +
           '<li class="mt-1"><b>Certificado del médico</b> (archivo <b>.p12</b> o <b>.pfx</b>). La clave la escribe el médico al firmar: IASYN no la guarda.</li></ol>' +
           'Listo: en la lista de abajo la computadora aparecerá <b>«En línea»</b>.') +
       '</div></div>' +
@@ -349,6 +433,7 @@
   function enlazar(c) {
     $('ifpProbar').onclick = function () { probarMotor(false); };
     $('ifpActualizar').onclick = cargarLista;
+    if ($('ifpCodigo')) $('ifpCodigo').onclick = crearCodigo;
     $('ifpBajar').addEventListener('click', function () { marcar(1); abrir(2); vigilar(); });
     var copiar = $('ifpCopiar');
     if (copiar) copiar.onclick = function () {
@@ -381,5 +466,5 @@
   };
   w.iasynPanelFirma.__v = VERSION_PANEL;
   /* Solo para pruebas automáticas (no cambia nada). */
-  w.iasynPanelFirma.__prueba = { comparar: comparar, nombreDeId: nombreDeId, hace: hace, corta: corta };
+  w.iasynPanelFirma.__prueba = { comparar: comparar, nombreDeId: nombreDeId, hace: hace, corta: corta, ventanaCodigo: ventanaCodigo };
 })(window, document);

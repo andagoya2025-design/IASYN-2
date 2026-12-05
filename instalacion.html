@@ -213,6 +213,35 @@
     .s26-panel{display:none;margin-top:16px;padding:14px;border-radius:15px;border:1px solid #bbf7d0;background:var(--okbg);color:var(--ok);font-size:13.5px;line-height:1.5}
     .s26-panel.mal{border-color:#fecdd3;background:var(--dangerbg);color:var(--danger)}
     @media (max-width:640px){ button{min-height:50px} .actions button{flex:1 1 100%} }
+
+    /* IASYN 2.11.0 · FASE 3 · instalador fácil (pasos, revisión ✅/❌ y «¡Listo!») */
+    .s30-pasos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+    .s30-paso{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:16px;background:#fff;border:1px solid var(--line);font-weight:800;font-size:13.5px;color:#94a3b8;transition:all .3s}
+    .s30-paso b{width:28px;height:28px;flex:0 0 28px;border-radius:50%;display:grid;place-items:center;background:#f1f5f9;color:#64748b;font-size:13px}
+    .s30-paso.activo{color:var(--primary);border-color:var(--primary3);box-shadow:0 8px 22px rgba(122,23,79,.12)}
+    .s30-paso.activo b{background:linear-gradient(135deg,var(--primary),var(--primary3));color:#fff}
+    .s30-paso.hecho{color:var(--ok);border-color:#bbf7d0;background:var(--okbg)}
+    .s30-paso.hecho b{background:#16a34a;color:#fff}
+    .s30-ayuda{margin-top:6px;font-size:12.5px;line-height:1.45;color:var(--muted)}
+    .s30-ayuda.ok{color:var(--ok);font-weight:700}
+    .s30-ayuda.bad{color:var(--danger);font-weight:700}
+    .s30-opc{font-weight:600;color:var(--muted)}
+    .s30-guia{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;font-weight:800;color:var(--primary);text-decoration:none;border-bottom:1px dashed var(--primary3)}
+    .s30-revision{display:none;margin-top:16px;border:1px solid var(--line);border-radius:18px;padding:6px 14px;background:#fff}
+    .s30-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:14.5px}
+    .s30-item:last-child{border-bottom:0}
+    .s30-item .ic{font-size:18px;width:24px;text-align:center}
+    .s30-item small{display:block;color:var(--muted);font-size:12px}
+    .s30-item a{margin-left:auto;font-size:12px;font-weight:900;color:var(--primary);background:#fff7fb;border:1px solid #edcade;border-radius:999px;padding:5px 10px;text-decoration:none;white-space:nowrap}
+    .s30-listo{display:none;margin-top:16px;padding:22px 18px;border-radius:22px;text-align:center;background:linear-gradient(160deg,#f0fdf4,#fff);border:1px solid #bbf7d0;animation:s30Entra .5s ease}
+    .s30-listo h3{margin:0 0 6px;font-size:28px;color:var(--ok)}
+    .s30-listo p{margin:0 0 10px;color:#475569}
+    .s30-listo code{font-size:15px;text-align:center;border:2px dashed var(--primary3);background:#fff7fb}
+    .s30-listo .actions{justify-content:center}
+    .s30-tecnico{margin-top:16px}
+    .s30-tecnico summary{cursor:pointer;font-weight:800;color:#475569;font-size:13px}
+    @keyframes s30Entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    @media (max-width:640px){.s30-pasos{grid-template-columns:repeat(2,1fr)}}
   </style>
   <link rel="stylesheet" href="iasyn-marca.css?v=2.4.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
   <script src="iasyn-capa.js?v=2.9.4"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
@@ -220,14 +249,21 @@
 <body>
   <main class="wrap">
     <section class="hero">
-      <small>IASYN Clinical ERP · Setup V1.3</small>
+      <small>IASYN Clinical ERP · Instalador V1.4</small>
       <h1>Instalación del sistema</h1>
       <p>
-        Asistente técnico independiente. Conecta la copia del Google Sheet, prepara
-        Google Drive, registra los IDs propios de esta instalación y valida el backend.
+        Pegue la dirección del sistema, elija la contraseña del administrador y toque «Instalar».
+        IASYN prepara la hoja, las carpetas y el administrador, y al final revisa que todo funcione.
         No modifica pacientes, historias, atenciones, finanzas ni la identidad del centro.
       </p>
     </section>
+
+    <nav class="s30-pasos" aria-label="Pasos de la instalación">
+      <div class="s30-paso activo" id="s30Paso1"><b>1</b><span>Dirección</span></div>
+      <div class="s30-paso" id="s30Paso2"><b>2</b><span>Datos</span></div>
+      <div class="s30-paso" id="s30Paso3"><b>3</b><span>Instalar</span></div>
+      <div class="s30-paso" id="s30Paso4"><b>4</b><span>¡Listo!</span></div>
+    </nav>
 
     <div class="grid">
       <section class="card">
@@ -238,14 +274,15 @@
           <label for="webAppUrl">URL del Web App de esta copia *</label>
           <input id="webAppUrl" type="url" autocomplete="off"
                  placeholder="https://script.google.com/macros/s/XXXXXXXX/exec">
-          <div class="help">Use la URL <b>/exec</b> de la implementación propia de esta instalación.</div>
+          <div class="s30-ayuda" id="s30AyudaWebApp">Es la dirección que Google muestra al tocar <b>Implementar</b>. Debe terminar en <b>/exec</b>.</div>
+          <a class="s30-guia" id="s30Guia" href="https://medico.iasyndigital.fyi/herramientas-proveedor/guia-nueva-clinica.html" target="_blank" rel="noopener">📷 ¿Dónde la encuentro? Ver guía con dibujos</a>
         </div>
 
         <div class="field">
-          <label for="spreadsheetRef">Google Sheet de esta instalación *</label>
+          <label for="spreadsheetRef">Hoja de Google de esta clínica <span class="s30-opc" id="s30HojaOpc"></span></label>
           <input id="spreadsheetRef" autocomplete="off"
-                 placeholder="Pegue URL o ID del Google Sheet">
-          <div class="help">Puede pegar la URL completa de Sheets o solamente su ID.</div>
+                 placeholder="Pegue la dirección o el ID de la hoja">
+          <div class="s30-ayuda" id="s30AyudaHoja">Si usó la <b>plantilla maestra</b> no hace falta: IASYN usa la hoja de esa copia.</div>
         </div>
 
         <div class="field">
@@ -263,6 +300,16 @@
         <div class="field">
           <label for="claveAdmin2">Repetir contraseña</label>
           <div class="s26-clave"><input id="claveAdmin2" type="password" autocomplete="new-password" placeholder="Escríbala otra vez"><button type="button" class="s26-ojo" data-ojo="claveAdmin2" aria-label="Mostrar u ocultar la contraseña" title="Ver / ocultar">👁</button></div>
+        </div>
+        <div class="field">
+          <label for="codigoTemporal">Código temporal de instalación</label>
+          <div class="s26-clave"><input id="codigoTemporal" type="password" autocomplete="off" spellcheck="false" placeholder="IASYN-…"><button type="button" class="s26-ojo" data-ojo="codigoTemporal" aria-label="Mostrar u ocultar el código" title="Ver / ocultar">👁</button></div>
+          <div class="s30-ayuda">En Apps Script elija la función <b>iasynPaso2CodigoInstalacion</b> → <b>Ejecutar</b> → copie el código que aparece abajo. Dura 30 minutos y no se guarda.</div>
+        </div>
+        <div class="field">
+          <label for="codigoLicencia">Código de licencia <span class="s30-opc">(se activará pronto)</span></label>
+          <input id="codigoLicencia" autocomplete="off" spellcheck="false" placeholder="IASYN-LIC-XXXX-XXXX">
+          <div class="s30-ayuda">Lo genera su panel de licencias IASYN. Por ahora puede dejarlo vacío.</div>
         </div>
         <label class="s26-check"><input id="chkRespaldo" type="checkbox"> <span>Activar respaldo diario (copia de la hoja cada noche). Viene <b>apagado</b>; se puede encender después en Configuración.</span></label>
 
@@ -292,6 +339,17 @@
           <small id="s26Paso">Preparando…</small>
         </div>
         <div id="s26Prueba" class="s26-panel"></div>
+        <div id="s30Revision" class="s30-revision" aria-live="polite"></div>
+        <div id="s30Listo" class="s30-listo">
+          <h3>🎉 ¡Listo!</h3>
+          <p>El sistema de la clínica quedó instalado. Esta es la dirección para entrar:</p>
+          <code id="s30Direccion">—</code>
+          <div class="actions">
+            <button id="s30Copiar" class="primary" type="button">Copiar dirección</button>
+            <button id="s30Resumen" class="line" type="button">Imprimir resumen</button>
+            <button id="s30Login" class="line" type="button">Abrir login</button>
+          </div>
+        </div>
 
         <div id="credenciales" class="credentials">
           <h3>Credenciales iniciales de Seguridad</h3>
@@ -309,7 +367,7 @@
         </div>
 
         <div id="frontendPaso" class="frontend">
-          <h3>Último paso del frontend</h3>
+          <h3>Para el sitio de la clínica (técnico)</h3>
           <p>El backend ya quedó instalado. En el archivo central <b>iasyn-config.js</b>, la única línea propia de esta instalación debe usar esta URL:</p>
           <code id="lineaConfig">—</code>
           <div class="actions">
@@ -369,7 +427,7 @@
     </div>
 
     <div class="footer">
-      IASYN Setup V1.3 · El instalador no administra nombre, logo, médicos, servicios,
+      IASYN Instalador V1.4 · El instalador no administra nombre, logo, médicos, servicios,
       finanzas ni permisos cotidianos. Esas funciones permanecen en sus módulos propietarios.
     </div>
   </main>
@@ -412,6 +470,6 @@
     </div>
   </div>
 
-  <script src="instalacion.js?v=2.9.4"></script>
+  <script src="instalacion.js?v=2.11.0"></script> <!-- IASYN 2.11.0 (fase 3): instalador fácil. Para deshacer: volver a instalacion.js 2.9.4. -->
 </body>
 </html>
