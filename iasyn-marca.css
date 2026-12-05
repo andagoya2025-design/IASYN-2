@@ -1,5 +1,5 @@
 /* ============================================================
- * IASYN 2 · iasyn-marca.css · versión 2.3.0 (01/12/2026)
+ * IASYN 2 · iasyn-marca.css · versión 2.3.0 (01/12/2026) · bloque 2.13.1 al final (05/12/2026)
  * DISEÑO ÉLITE UNIFICADO + MARCA BLANCA (lista 1, 2 y 9).
  * SOLO ESTILO. Usa los colores de cada clínica (variables --iasyn-*),
  * que iasyn-capa.js toma del logo / Configuración.
@@ -186,3 +186,29 @@ html.iasyn-con-marca .brand-logo{color:#fff;}
 .iasyn-recuperar summary{cursor:pointer;font-weight:700;color:#334155}
 .iasyn-recuperar ol{margin:8px 0 0;padding-left:20px;font-size:13.5px;color:#475569}
 .iasyn-cons-admin{background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:12px;margin-bottom:14px}
+
+/* ---------- 2.13.1 · Revisión premium (05/12/2026) · SOLO ESTILO ----------
+   Franja de Configuración, etiquetas, avisos flotantes y tarjetas de números
+   en celular con los colores de cada clínica. Para deshacer: borrar este bloque. */
+/* Franja superior de Configuración: clara, con el color de la clínica (antes negra con amarillo). */
+body .iasyn-banner{background:linear-gradient(135deg,#fff,var(--iasyn-suave)) !important;color:var(--iasyn-texto) !important;
+  border:1px solid rgba(var(--iasyn-c1-rgb),.16) !important;border-left:4px solid var(--iasyn-c1) !important;box-shadow:var(--iasyn-sombra) !important;}
+body .iasyn-banner b{color:var(--iasyn-c1) !important;letter-spacing:.02em;}
+body .iasyn-banner small{color:#64748b !important;}
+/* Etiquetas de estado (antes azules): color de la clínica. */
+body .readonly-pill{background:var(--iasyn-suave) !important;border-color:rgba(var(--iasyn-c1-rgb),.22) !important;color:var(--iasyn-c1) !important;
+  box-shadow:0 6px 16px rgba(var(--iasyn-c1-rgb),.08) !important;}
+/* Avisos flotantes en celular: tarjeta ancha abajo (antes se veía como una mancha redonda). */
+@media (max-width:576px){
+  .iasyn-pastilla{left:12px;right:12px;bottom:14px;transform:none;max-width:none;border-radius:16px;padding:12px 14px;font-size:13.5px;line-height:1.4;align-items:flex-start;}
+  .iasyn-pastilla>i{margin-top:2px;flex:0 0 auto;}
+}
+/* Tarjetas de números en celular: 2 por fila, más bajas (inicio, secretaría, configuración). */
+@media (max-width:576px){
+  .row>[class*="col-md"]:has(>.cardx.stat){flex:0 0 50%;max-width:50%;}
+  .row>[class*="col-md"]:has(>.cardx.stat):last-child:nth-child(odd){flex:0 0 100%;max-width:100%;}
+  body .cardx.stat{min-height:0 !important;padding:12px !important;gap:10px !important;flex-direction:column;align-items:flex-start !important;border-radius:20px !important;}
+  body .cardx.stat .stat-icon{width:36px !important;height:36px !important;border-radius:12px !important;font-size:16px;}
+  body .cardx.stat small{font-size:12px !important;line-height:1.25;}
+  body .cardx.stat h3{font-size:22px !important;margin:2px 0 0 !important;overflow-wrap:anywhere;}
+}

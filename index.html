@@ -3843,7 +3843,7 @@
   </style>
 
   <link rel="stylesheet" href="index.css?v=2.1.0"> <!-- IASYN 2.1.0: PREMIUM V1 Plan + Recetas, solo estilo (de AUROSANAX PRUEBA). Para deshacer: quitar esta línea. -->
-  <link rel="stylesheet" href="iasyn-marca.css?v=2.5.1"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
+  <link rel="stylesheet" href="iasyn-marca.css?v=2.13.1"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
 </head>
 
 <body>
@@ -3922,7 +3922,7 @@
 
     <div class="menu">
       <div class="menu-title">Principal</div>
-      <button class="active" onclick="showScreen('dashboard', this)"><i class="bi bi-speedometer2"></i> Dashboard</button>
+      <button class="active" onclick="showScreen('dashboard', this)"><i class="bi bi-speedometer2"></i> Inicio</button>
       <button onclick="showScreen('pacientes', this)"><i class="bi bi-people"></i> Pacientes</button>
       <button onclick="showScreen('agenda', this)"><i class="bi bi-calendar-check"></i> Agenda médica</button>
       <button onclick="showScreen('historia', this)"><i class="bi bi-file-medical"></i> Historia clínica</button>
@@ -3991,7 +3991,7 @@
     <div class="topbar">
       <div>
         <button class="btn-soft mobile-menu mb-2" onclick="toggleSidebar()"><i class="bi bi-list"></i> Menú</button>
-        <h2 id="screenTitle">Dashboard</h2>
+        <h2 id="screenTitle">Inicio</h2>
         <p id="screenSubtitle">Resumen general del centro médico IASYN</p>
       </div>
       <div class="doctor-pill" id="auroUsuarioDesktop">
@@ -5476,7 +5476,7 @@ function showScreen(id, btn){
   if(btn) btn.classList.add('active');
 
   const titles={
-    dashboard:['Dashboard','Resumen general del centro médico ' + (window.auroNombreCentro || 'IASYN')],
+    dashboard:['Inicio','Resumen general del centro médico ' + (window.auroNombreCentro || 'IASYN')],
     pacientes:['Pacientes','Registro, búsqueda y seguimiento de pacientes'],
     agenda:['Agenda médica','Citas por médico y especialidad'],
     historia:['Historia clínica','Datos generales'],

@@ -624,7 +624,7 @@
     }
 
 </style>
-  <link rel="stylesheet" href="iasyn-marca.css?v=2.5.1"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
+  <link rel="stylesheet" href="iasyn-marca.css?v=2.13.1"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
 </head>
 <body style="visibility:hidden;">
 <div class="app">
@@ -632,7 +632,7 @@
     <div class="brand"><div class="brand-logo">I</div><div><h1>IASYN</h1><small>Configuración</small></div></div>
     <div class="menu">
       <div class="menu-title">Gestión</div>
-      <a href="secretaria.html"><i class="bi bi-speedometer2"></i> Dashboard</a>
+      <a href="secretaria.html"><i class="bi bi-speedometer2"></i> Inicio</a>
       <a href="secretaria.html#disponibilidad"><i class="bi bi-calendar-plus"></i> Disponibilidad</a>
       <a href="secretaria.html#agenda"><i class="bi bi-calendar-check"></i> Agenda interna</a>
       <a href="secretaria.html#pacientes"><i class="bi bi-people"></i> Pacientes básicos</a>
@@ -644,7 +644,7 @@
   </aside>
 
   <main class="main">
-    <div class="iasyn-banner"><div><b>Configuración del centro</b> — Datos del centro, médicos, servicios y agenda.</div><small>IASYN 2 · Versión 2.1.0</small></div>
+    <div class="iasyn-banner"><div><b>Configuración del centro</b> — Datos del centro, médicos, servicios y agenda.</div><small>IASYN 2 · Versión 2.13.1</small></div>
     <div class="topbar">
       <div><button class="btn-soft mobile-menu mb-2" onclick="toggleSidebar()"><i class="bi bi-list"></i> Menú</button><h2>Configuración del sistema</h2><p>Parámetros para vender el agendamiento a médicos o centros médicos.</p></div>
       <div class="auro-session-actions">
@@ -664,8 +664,8 @@
 
     <div class="premium-hero">
       <h4><i class="bi bi-gear-fill me-2"></i> Panel de configuración inicial</h4>
-      <p>Módulo conectado para médicos, servicios, plantillas de horario y datos institucionales seguros desde Google Sheets.</p>
-      <div class="mt-3"><span class="readonly-pill"><i class="bi bi-shield-check"></i> Médicos, Servicios, Médico-Servicios y Plantillas de horario conectados a Apps Script</span></div>
+      <p>Médicos, servicios, horarios y datos del centro, guardados de forma segura en la nube de la clínica.</p>
+      <div class="mt-3"><span class="readonly-pill"><i class="bi bi-shield-check"></i> Datos protegidos y siempre al día</span></div>
     </div>
 
     <div class="row g-3 mb-4">
@@ -697,7 +697,7 @@
     <section class="screen active" id="medicos" data-permiso="configuracion_medicos">
       <div class="cardx p-4">
         <div class="section-head"><div><h4>Gestión de médicos</h4><p>Profesionales que aparecerán en disponibilidad y formulario de citas.</p></div><button class="btn-auro" onclick="abrirModal('medico')"><i class="bi bi-plus-circle me-1"></i> Nuevo médico</button></div>
-        <div class="notice mb-3"><i class="bi bi-info-circle me-1"></i> Médicos conectado a Apps Script. Puede crear, editar y asignar servicios a cada profesional.</div>
+        <div class="notice mb-3"><i class="bi bi-info-circle me-1"></i> Aquí puede crear, editar y asignar servicios a cada profesional.</div>
         <div class="table-responsive"><table class="table table-modern"><thead><tr><th>Código</th><th>Médico</th><th>Especialidad</th><th>Teléfono</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="medicosBody"></tbody></table></div>
         <div id="medicosMobile" class="mobile-cards"></div>
       </div>
@@ -706,7 +706,7 @@
     <section class="screen" id="servicios" data-permiso="configuracion_servicios">
       <div class="cardx p-4">
         <div class="section-head"><div><h4>Servicios de agendamiento</h4><p>Servicios que puede seleccionar el paciente o secretaría.</p></div><button class="btn-auro" onclick="abrirModal('servicio')"><i class="bi bi-plus-circle me-1"></i> Nuevo servicio</button></div>
-        <div class="notice mb-3"><i class="bi bi-info-circle me-1"></i> Servicios conectado a Apps Script. Puede crear y editar servicios en la hoja <b>servicios</b>.</div>
+        <div class="notice mb-3"><i class="bi bi-info-circle me-1"></i> Aquí puede crear y editar los servicios de la clínica.</div>
         <div class="table-responsive"><table class="table table-modern"><thead><tr><th>Servicio</th><th>Especialidad</th><th>Duración</th><th>Precio</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="serviciosBody"></tbody></table></div>
         <div id="serviciosMobile" class="mobile-cards"></div>
       </div>
@@ -1847,7 +1847,7 @@ function showSecurityPanel(id,btn){
       document.getElementById('stMedicos').textContent = medicos.length;
     }catch(e){
       console.error(e);
-      medicosBody.innerHTML = '<tr><td colspan="6" class="text-danger fw-bold">Error cargando médicos. Revise Apps Script o la implementación.</td></tr>';
+      medicosBody.innerHTML = '<tr><td colspan="6" class="text-danger fw-bold">No se pudieron cargar los médicos. Revise su internet y pulse «Actualizar vista».</td></tr>';
       medicosMobile.innerHTML = '<div class="mobile-card text-danger fw-bold">Error cargando médicos.</div>';
     }
   }
@@ -1860,7 +1860,7 @@ function showSecurityPanel(id,btn){
       document.getElementById('stServicios').textContent = servicios.length;
     }catch(e){
       console.error(e);
-      serviciosBody.innerHTML = '<tr><td colspan="6" class="text-danger fw-bold">Error cargando servicios. Revise Apps Script o la implementación.</td></tr>';
+      serviciosBody.innerHTML = '<tr><td colspan="6" class="text-danger fw-bold">No se pudieron cargar los servicios. Revise su internet y pulse «Actualizar vista».</td></tr>';
       serviciosMobile.innerHTML = '<div class="mobile-card text-danger fw-bold">Error cargando servicios.</div>';
     }
   }
@@ -1885,7 +1885,7 @@ function showSecurityPanel(id,btn){
     }catch(e){
       console.error(e);
       horarios = [];
-      horariosBody.innerHTML = '<tr><td colspan="7" class="text-danger fw-bold">Error cargando plantillas de horario. Revise Apps Script o la implementación.</td></tr>';
+      horariosBody.innerHTML = '<tr><td colspan="7" class="text-danger fw-bold">No se pudieron cargar los horarios. Revise su internet y pulse «Actualizar vista».</td></tr>';
       horariosMobile.innerHTML = '<div class="mobile-card text-danger fw-bold">Error cargando plantillas de horario.</div>';
       document.getElementById('stPlantillas').textContent = '0';
     }
@@ -2085,7 +2085,7 @@ function showSecurityPanel(id,btn){
         </div>
       </div>
       <div id="horMsg" class="notice mt-3">
-        Plantillas conectadas a la hoja <b>plantillas_horario</b>. Puede crear y editar plantillas sin afectar otras áreas.
+        Aquí puede crear y editar plantillas de horario sin afectar otras áreas.
       </div>
       <div class="d-flex justify-content-end gap-2 mt-3">
         <button class="btn-line" onclick="cerrarModal()">Cancelar</button>
@@ -2345,7 +2345,7 @@ function showSecurityPanel(id,btn){
           <textarea id="servObservacion" class="form-control" rows="2" placeholder="Opcional">${safeText(s.observacion || '')}</textarea>
         </div>
       </div>
-      <div id="servMsg" class="notice mt-3">Este formulario ya guarda en la hoja <b>servicios</b>.</div>
+      <div id="servMsg" class="notice mt-3">Los cambios se guardan de forma segura en la nube de la clínica.</div>
       <div class="d-flex justify-content-end gap-2 mt-3">
         <button class="btn-line" onclick="cerrarModal()">Cancelar</button>
         <button id="btnGuardarServicio" class="btn-auro" onclick="guardarServicioReal('${safeText(id_servicio || '')}')">
