@@ -226,6 +226,55 @@
     }, true);
   } catch (_eS) {}
 
+  /* ============ 2.14.2 · SELLO «PRUEBA» (solo en «Pruébalo», ?prueba) ============
+     Pastilla elegante abajo, en todas las pantallas: «Prueba · datos inventados» y el botón
+     «✨ Quiero IASYN Médico» (lleva a la tienda). Se puede achicar con «–» y queda recordado
+     en esa pestaña. Colores del ERP (blanco + color de la clínica). Sin ?prueba: no aparece. */
+  try {
+    if (w.IASYN_CONFIG && w.IASYN_CONFIG.modoPrueba && !/(?:^|\/)(login|instalacion)(?:\.html)?$/i.test(w.location.pathname || '')) {
+      var pintarSello = function () {
+        if (d.getElementById('iasynSelloPrueba') || !d.body) return;
+        var css = d.createElement('style');
+        css.textContent =
+          '#iasynSelloPrueba{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2147483000;' +
+          'display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:7px 7px 7px 8px;border-radius:999px;' +
+          'background:rgba(255,255,255,.92);-webkit-backdrop-filter:saturate(160%) blur(12px);backdrop-filter:saturate(160%) blur(12px);' +
+          'border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.18);box-shadow:0 14px 40px rgba(17,24,39,.16),0 2px 6px rgba(17,24,39,.06);' +
+          'font-family:var(--iasyn-letra,Inter,system-ui,sans-serif);animation:iasynSelloEntra .45s cubic-bezier(.2,.8,.2,1)}' +
+          '@keyframes iasynSelloEntra{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}' +
+          '#iasynSelloPrueba .is-sello{flex:0 0 auto;padding:6px 12px;border-radius:999px;color:#fff;font:700 11.5px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);letter-spacing:.08em;text-transform:uppercase;' +
+          'background:var(--iasyn-degradado,linear-gradient(135deg,#8b1e5a,#c23b83));box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}' +
+          '#iasynSelloPrueba .is-txt{min-width:0;font:500 12.5px/1.25 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+          '#iasynSelloPrueba .is-quiero{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;text-decoration:none;' +
+          'font:600 12.5px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);color:var(--iasyn-c1,#8b1e5a);background:var(--iasyn-suave,#fdf2f8);border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.22);transition:transform .18s ease,box-shadow .18s ease}' +
+          '#iasynSelloPrueba .is-quiero:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(var(--iasyn-c1-rgb,139,30,90),.18)}' +
+          '#iasynSelloPrueba .is-min{flex:0 0 auto;width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:#94a3b8;font:600 16px/1 system-ui;cursor:pointer}' +
+          '#iasynSelloPrueba.chico .is-txt,#iasynSelloPrueba.chico .is-quiero{display:none}#iasynSelloPrueba.chico{left:auto;right:14px;transform:none;animation:none}' +
+          '#iasynSelloPrueba .is-c{display:none}' +
+          '@media (max-width:520px){#iasynSelloPrueba .is-txt{display:none}}' +
+          '@media (max-width:400px){#iasynSelloPrueba{gap:6px}#iasynSelloPrueba .is-l{display:none}#iasynSelloPrueba .is-c{display:inline}}' +
+          '@media print{#iasynSelloPrueba{display:none!important}}';
+        d.head.appendChild(css);
+        var s = d.createElement('div');
+        s.id = 'iasynSelloPrueba'; s.setAttribute('role', 'note'); s.setAttribute('aria-label', 'Sistema de prueba');
+        s.innerHTML = '<span class="is-sello">Prueba</span><span class="is-txt">Datos inventados · toque todo con confianza</span>' +
+          '<a class="is-quiero" href="https://iasyndigital.fyi/iasyn-medico" target="_blank" rel="noopener">✨ <span class="is-l">Quiero IASYN Médico</span><span class="is-c">Lo quiero</span></a>' +
+          '<button class="is-min" type="button" aria-label="Achicar o agrandar el sello" title="Achicar">–</button>';
+        var chico = false;
+        try { chico = w.sessionStorage.getItem('iasynprueba__sello_chico') === '1'; } catch (_e1) {}
+        if (chico) s.classList.add('chico');
+        s.querySelector('.is-min').addEventListener('click', function () {
+          var c = s.classList.toggle('chico');
+          this.textContent = c ? '+' : '–';
+          try { w.sessionStorage.setItem('iasynprueba__sello_chico', c ? '1' : '0'); } catch (_e2) {}
+        });
+        if (chico) s.querySelector('.is-min').textContent = '+';
+        d.body.appendChild(s);
+      };
+      if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', pintarSello); else pintarSello();
+    }
+  } catch (_eSello) {}
+
   /* ============ 1) 3) 8) 10) PEDIDOS AL SERVIDOR ============ */
   function esApi(url) {
     var u = String(url || '');

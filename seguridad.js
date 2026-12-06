@@ -40,7 +40,7 @@
   const SEGURIDAD_CONFIG = Object.freeze({
     apiUrl: IASYN_SEGURIDAD_ENDPOINT_PROTEGIDO,
     paginaErp: 'index.html',
-    paginaLogin: 'login.html',
+    paginaLogin: (window.IASYN_CONFIG && window.IASYN_CONFIG.modoPrueba) ? 'login.html?prueba' : 'login.html', /* 2.14.2: en «Pruébalo», Salir vuelve a la entrada de prueba */
     claveToken: 'iasyn_seguridad_token',
     claveSesion: 'iasyn_seguridad_sesion',
     claveUsuario: 'iasyn_seguridad_usuario',
@@ -1315,7 +1315,7 @@
                 '<button class="btn-soft btn-sm" type="button" onclick="IASYN_SEGURIDAD.abrirUsuario(\'' +
                   escaparAtributoJs(u.id_usuario || '') + '\')">Editar</button>' +
                 '<button class="btn-line btn-sm" type="button" onclick="IASYN_SEGURIDAD.restablecerClave(\'' +
-                  escaparAtributoJs(u.id_usuario || '') + '\')">Restablecer clave</button>' +
+                  escaparAtributoJs(u.id_usuario || '') + '\')" title="Poner una clave nueva a este usuario">🔑 Cambiar clave</button>' /* 2.14.2: antes «Restablecer clave» */ +
               '</div>' +
             '</td>' +
           '</tr>'
@@ -1338,7 +1338,7 @@
               '<button class="btn-soft" type="button" onclick="IASYN_SEGURIDAD.abrirUsuario(\'' +
                 escaparAtributoJs(u.id_usuario || '') + '\')">Editar usuario</button>' +
               '<button class="btn-line" type="button" onclick="IASYN_SEGURIDAD.restablecerClave(\'' +
-                escaparAtributoJs(u.id_usuario || '') + '\')">Restablecer clave</button>' +
+                escaparAtributoJs(u.id_usuario || '') + '\')" title="Poner una clave nueva a este usuario">🔑 Cambiar clave</button>' /* 2.14.2: antes «Restablecer clave» */ +
             '</div>' +
           '</div>'
         );
@@ -1405,6 +1405,8 @@
           '</div>'
         )
       : (
+          /* 2.14.2: aviso claro: aquí no se cambia la clave */
+          '<div class="col-12"><div class="small text-muted" style="padding:10px 12px;border-radius:12px;background:var(--iasyn-suave,#fdf2f8);border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.15)">🔑 La <b>clave</b> de este usuario se cambia con el botón <b>«🔑 Cambiar clave»</b> de su fila. Aquí solo se editan sus datos, su rol y sus permisos.</div></div>' +
           '<div class="col-md-6">' +
             '<label class="form-label fw-bold">Cambio obligatorio de clave</label>' +
             '<select id="segCambioClave" class="form-select">' +

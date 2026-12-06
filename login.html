@@ -668,7 +668,7 @@
 
       <footer class="footer">
         <strong>IASYN Clinical ERP</strong>
-        IASYN 2 · Versión 2.14.1
+        IASYN 2 · Versión 2.14.2
       </footer>
 
     </section>
@@ -676,9 +676,9 @@
 
   <!-- Configuración central de conexión IASYN. -->
   <script src="iasyn-config.js?v=2.14.1"></script>
-  <script src="iasyn-capa.js?v=2.13.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-capa.js?v=2.14.2"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <!-- Toda la lógica de autenticación se mantiene modularizada aquí. -->
-  <script src="seguridad.js?v=2.14.0"></script>
+  <script src="seguridad.js?v=2.14.2"></script>
   <!-- 2.12.0 · SISTEMA DE PRUEBA: franja «PRUEBA» y datos de entrada listos (solo con ?prueba). -->
   <script>
   (function () {
@@ -694,8 +694,19 @@
       '<span style="display:block;font:400 12.5px/1.45 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#6b7280">Pacientes inventados. Toque todo con confianza: no firma documentos de verdad.</span></span>';
     f.parentNode.insertBefore(b, f);
     var u = document.getElementById('txtUsuario'), k = document.getElementById('txtClave');
-    if (u && C.pruebaUsuario) u.value = C.pruebaUsuario;
-    if (k && C.pruebaClave) { k.value = C.pruebaClave; k.setAttribute('autocomplete', 'off'); }
+    /* 2.14.2 · Chrome a veces pone encima el usuario y la clave que el dueño tiene guardados.
+       En la prueba se le pide no rellenar y, si igual lo hace, se vuelve a poner «prueba»
+       (solo mientras la persona no haya escrito nada ella misma). */
+    var tocado = false;
+    function poner() {
+      if (tocado) return;
+      if (u && C.pruebaUsuario) u.value = C.pruebaUsuario;
+      if (k && C.pruebaClave) k.value = C.pruebaClave;
+    }
+    if (u) { u.setAttribute('autocomplete', 'off'); u.addEventListener('input', function (e) { if (e.isTrusted) tocado = true; }); }
+    if (k) { k.setAttribute('autocomplete', 'new-password'); k.addEventListener('input', function (e) { if (e.isTrusted) tocado = true; }); }
+    poner();
+    [300, 900, 1800, 3000].forEach(function (ms) { setTimeout(poner, ms); });
     var s = document.getElementById('subtituloCentro'); if (s) s.textContent = 'Sistema de prueba · Inicio de sesión';
   })();
   </script>
