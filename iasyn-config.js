@@ -57,7 +57,11 @@
   /* Usuario y clave que se muestran en la pantalla de entrada de la prueba
    * (solo datos inventados). Vacíos = no se muestran. */
   const IASYN_PRUEBA_USUARIO = 'prueba';
-  const IASYN_PRUEBA_CLAVE = 'Prueba2026'; /* 2.14.1 · clave pública de la cuenta de prueba (SCRIB 32, solo datos inventados) */
+  /* 2.16.0 · La clave de prueba YA NO se muestra ni está en este archivo: el interesado la pide
+   * por WhatsApp («🔑 Pedir mi clave de prueba») y el dueño se la responde (queda el contacto).
+   * La clave real vive solo en la hoja «IASYN SISTEMA PRUEBA» (usuario «prueba»). */
+  const IASYN_PRUEBA_CLAVE = '';
+  const IASYN_PRUEBA_WHATSAPP = '593986535080'; /* 2.16.0 · WhatsApp del dueño de IASYN que recibe los pedidos de clave */
 
   const MODO_CLAVE_ = 'iasyn_modo_sistema';
   const modoPrueba = (function () {
@@ -182,6 +186,7 @@
     modoPrueba: modoPrueba,
     pruebaUsuario: modoPrueba ? IASYN_PRUEBA_USUARIO : '',
     pruebaClave: modoPrueba ? IASYN_PRUEBA_CLAVE : '',
+    pruebaWhatsapp: modoPrueba ? IASYN_PRUEBA_WHATSAPP : '',
     installationConfigured: installationConfigured,
     installationStatus: installationStatus,
     connectionBlocked: !installationConfigured,

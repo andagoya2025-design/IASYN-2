@@ -668,15 +668,15 @@
 
       <footer class="footer">
         <strong>IASYN Clinical ERP</strong>
-        IASYN 2 · Versión 2.15.0
+        IASYN 2 · Versión 2.16.0
       </footer>
 
     </section>
   </main>
 
   <!-- Configuración central de conexión IASYN. -->
-  <script src="iasyn-config.js?v=2.14.1"></script>
-  <script src="iasyn-capa.js?v=2.15.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-config.js?v=2.16.0"></script>
+  <script src="iasyn-capa.js?v=2.16.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <!-- Toda la lógica de autenticación se mantiene modularizada aquí. -->
   <script src="seguridad.js?v=2.14.2"></script>
   <!-- 2.12.0 · SISTEMA DE PRUEBA: franja «PRUEBA» y datos de entrada listos (solo con ?prueba). -->
@@ -697,17 +697,65 @@
     /* 2.14.2 · Chrome a veces pone encima el usuario y la clave que el dueño tiene guardados.
        En la prueba se le pide no rellenar y, si igual lo hace, se vuelve a poner «prueba»
        (solo mientras la persona no haya escrito nada ella misma). */
-    var tocado = false;
+    var tocado = false, tocadoK = false;
     function poner() {
-      if (tocado) return;
-      if (u && C.pruebaUsuario) u.value = C.pruebaUsuario;
-      if (k && C.pruebaClave) k.value = C.pruebaClave;
+      if (!tocado && u && C.pruebaUsuario) u.value = C.pruebaUsuario;
+      /* 2.16.0 · la clave ya no viene puesta: se pide por WhatsApp. Si Chrome pone la del dueño, se borra. */
+      if (!tocadoK && k) k.value = C.pruebaClave || '';
     }
     if (u) { u.setAttribute('autocomplete', 'off'); u.addEventListener('input', function (e) { if (e.isTrusted) tocado = true; }); }
-    if (k) { k.setAttribute('autocomplete', 'new-password'); k.addEventListener('input', function (e) { if (e.isTrusted) tocado = true; }); }
+    if (k) { k.setAttribute('autocomplete', 'new-password'); k.addEventListener('input', function (e) { if (e.isTrusted) tocadoK = true; }); }
     poner();
     [300, 900, 1800, 3000].forEach(function (ms) { setTimeout(poner, ms); });
     var s = document.getElementById('subtituloCentro'); if (s) s.textContent = 'Sistema de prueba · Inicio de sesión';
+
+    /* 2.16.0 · «🔑 Pedir mi clave de prueba»: el interesado escribe su nombre y se abre WhatsApp
+       con el mensaje listo para el dueño de IASYN; el dueño responde con la clave (queda el contacto).
+       Fuera del formulario: Enter aquí no intenta iniciar sesión. Colores de la clínica. */
+    if (!C.pruebaClave && C.pruebaWhatsapp) {
+      if (k) k.setAttribute('placeholder', 'Clave que le enviamos');
+      var nota = b.querySelector('span[style*="12.5px"]');
+      if (nota) nota.textContent = 'Pacientes inventados. Pida su clave gratis por WhatsApp y entre en un minuto.';
+      var css = document.createElement('style');
+      css.textContent =
+        '#iasynPedirClave{margin:18px 0 0;padding:16px;border-radius:18px;background:#fff;border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.18);' +
+        'box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 28px rgba(var(--iasyn-c1-rgb,139,30,90),.10);text-align:left;font-family:var(--iasyn-letra,Inter,system-ui,sans-serif)}' +
+        '#iasynPedirClave .pc-t{margin:0 0 4px;font:600 15px/1.3 var(--iasyn-letra-titulo,\'Space Grotesk\',Inter,sans-serif);color:var(--iasyn-c1,#8b1e5a);letter-spacing:-.01em}' +
+        '#iasynPedirClave .pc-s{margin:0 0 12px;font:400 13px/1.45 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#6b7280}' +
+        '#iasynPedirClave input{box-sizing:border-box;width:100%;height:46px;padding:0 14px;border-radius:14px;border:1px solid #e5e7eb;background:#f9fafb;font:500 15px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#111827;outline:none;transition:border-color .18s,box-shadow .18s,background .18s}' +
+        '#iasynPedirClave input:focus{background:#fff;border-color:var(--iasyn-c1,#8b1e5a);box-shadow:0 0 0 4px rgba(var(--iasyn-c1-rgb,139,30,90),.12)}' +
+        '#iasynPedirClave button{margin-top:10px;width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;cursor:pointer;color:#fff;' +
+        'font:600 15px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);background:var(--iasyn-degradado,linear-gradient(135deg,#8b1e5a,#c23b83));box-shadow:0 8px 20px rgba(var(--iasyn-c1-rgb,139,30,90),.25);transition:transform .18s,box-shadow .18s}' +
+        '#iasynPedirClave button:hover{transform:translateY(-1px)}#iasynPedirClave button:active{transform:none}' +
+        '#iasynPedirClave .pc-e{display:none;margin:8px 0 0;font:500 12.5px/1.4 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#b91c1c}' +
+        '#iasynPedirClave .pc-ok{display:none;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--iasyn-suave,#fdf2f8);font:500 13px/1.45 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#374151}' +
+        '#iasynPedirClave.enviado .pc-ok{display:block}';
+      document.head.appendChild(css);
+      var caja = document.createElement('div');
+      caja.id = 'iasynPedirClave';
+      caja.innerHTML = '<p class="pc-t">🔑 ¿Aún no tiene su clave de prueba?</p>' +
+        '<p class="pc-s">Escriba su nombre y se la enviamos por WhatsApp. Es gratis.</p>' +
+        '<label for="pcNombre" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Su nombre</label>' +
+        '<input id="pcNombre" type="text" placeholder="Su nombre · ej. Dra. María López" autocomplete="name" maxlength="80">' +
+        '<div class="pc-e" id="pcError" role="alert">Escriba su nombre, por favor.</div>' +
+        '<button type="button" id="btnPedirClave">🔑 Pedir mi clave de prueba</button>' +
+        '<div class="pc-ok" role="status">✅ Listo. Envíe el mensaje en WhatsApp. Cuando le respondamos, pegue la clave arriba y toque «Iniciar sesión».</div>';
+      f.parentNode.insertBefore(caja, f.nextSibling);
+      var nom = caja.querySelector('#pcNombre'), err = caja.querySelector('#pcError');
+      try { nom.value = sessionStorage.getItem('iasynprueba__nombre') || ''; } catch (_e) {}
+      function pedir() {
+        var n = String(nom.value || '').replace(/\s+/g, ' ').trim();
+        if (n.length < 2) { err.style.display = 'block'; nom.focus(); return; }
+        err.style.display = 'none';
+        try { sessionStorage.setItem('iasynprueba__nombre', n); } catch (_e2) {}
+        var msj = 'Hola IASYN 👋 Soy ' + n + '. Quiero probar IASYN Médico. ¿Me envía mi clave de prueba, por favor?';
+        window.open('https://wa.me/' + String(C.pruebaWhatsapp).replace(/\D/g, '') + '?text=' + encodeURIComponent(msj), '_blank', 'noopener');
+        caja.classList.add('enviado');
+      }
+      caja.querySelector('#btnPedirClave').addEventListener('click', pedir);
+      nom.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pedir(); } });
+      nom.addEventListener('input', function () { err.style.display = 'none'; });
+    }
   })();
   </script>
 </body>

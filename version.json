@@ -1,5 +1,5 @@
 {
- "version": "2.15.0",
+ "version": "2.16.0",
  "fecha": "2026-12-06",
  "nota": "Al subir una versión: cambiar aquí, IASYN_VERSION en iasyn-capa.js y ?v= de iasyn-capa.js en las pantallas."
 }
