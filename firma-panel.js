@@ -19,7 +19,7 @@
   'use strict';
   if (w.iasynPanelFirma && w.iasynPanelFirma.__v === '2.11.0') return;
 
-  var VERSION_PANEL = '2.11.0';
+  var VERSION_PANEL = '2.17.0'; /* 2.17.0 · SCRIB 34: firmas usadas de la licencia + «Quitar» computadora */
   var MOTOR = 'http://127.0.0.1:48761/iasyn/v3/despertar';
   var MANIFIESTO = 'https://raw.githubusercontent.com/andagoya2025-design/IASYN-2/main/firma-ultima.json';
   var DESCARGA = 'https://raw.githubusercontent.com/andagoya2025-design/IASYN-2/main/descargas/IASYN_Firma_Setup.exe';
@@ -118,6 +118,10 @@
       '.p-linea{background:#e7f6ec;color:#166534}.p-apagada{background:#f1f5f9;color:#475569}.p-firma{background:#fdf2f8;color:#9d174d}.p-aldia{background:#eef6ff;color:#1e40af}.p-actual{background:#fff4e5;color:#92400e}' +
       '.ifp-pc-dato{font-size:13px;color:#374151;margin-top:2px}.ifp-pc-dato i{color:#9ca3af;margin-right:4px}' +
       '.ifp-pc .ifp-mini{position:absolute;top:12px;right:12px;padding:4px 9px;font-size:12px}' +
+      '.ifp-quitar{margin-top:10px;border:0;background:transparent;color:#94a3b8;font-weight:700;font-size:12.5px;padding:4px 0;cursor:pointer}.ifp-quitar:hover{color:#b91c1c}' +
+      '.ifp-cupo{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:12px 14px;border-radius:16px;background:#fff;border:1px solid #f1d4e5;box-shadow:0 6px 18px rgba(var(--iasyn-c1-rgb,139,30,90),.07)}' +
+      '.ifp-cupo b{font-size:20px;color:var(--c1);letter-spacing:-.02em}.ifp-cupo small{display:block;color:#64748b;font-size:12.5px;line-height:1.4}.ifp-cupo.lleno{border-color:#fecaca;background:#fff7f7}.ifp-cupo.lleno b{color:#b91c1c}' +
+      '.ifp-cupo .ifp-wa{margin-left:auto;flex:0 0 auto;border:0;border-radius:12px;padding:9px 14px;font-weight:800;font-size:13px;color:#fff;background:#16a34a;text-decoration:none;white-space:nowrap}' +
       '.ifp-meds{display:flex;gap:8px;flex-wrap:wrap}.ifp-med{border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700}.ifp-med.si{background:#e9f7ef;color:#166534}.ifp-med.no{background:#fff4e5;color:#92400e}' +
       '.ifp-pie{font-size:12px;color:#9ca3af;text-align:right}' +
       /* 2.11.0 · código para conectar */
@@ -188,6 +192,7 @@
     try {
       var r = await fetch(api(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'iasynFirmaCodigoConectar', data: {} }) });
       var j = await r.json();
+      if (j && j.limite_firmas) { avisoLleno(j); return; } /* 2.17.0 · SCRIB 34 */
       if (!j || j.success === false || !j.token_motor) throw new Error((j && j.message) || 'No se pudo crear el código.');
       ventanaCodigo(j);
     } catch (e) {
@@ -200,6 +205,52 @@
       if (w.iasynAviso) w.iasynAviso(texto, 'aviso'); else w.alert(texto);
     } finally {
       if (boton) { boton.disabled = false; boton.innerHTML = antes; }
+    }
+  }
+
+  /* 2.17.0 · SCRIB 34: cupo de firmas de la licencia */
+  function enlaceWa(num, n) {
+    var t = txt(num);
+    if (/^https?:\/\//i.test(t)) return t;
+    var d = t.replace(/\D/g, '');
+    if (!d) return '';
+    if (d.length === 10 && d.charAt(0) === '0') d = '593' + d.slice(1);
+    var centro = txt((w.IASYN_CENTRO && w.IASYN_CENTRO.nombre_clinica) || '');
+    return 'https://wa.me/' + d + '?text=' + encodeURIComponent('Hola IASYN 👋 Quiero agregar una firma más' + (n ? ' (hoy tengo ' + n + ')' : '') + (centro ? ' para ' + centro : '') + '.');
+  }
+  async function avisoLleno(j) {
+    var wa = enlaceWa(j.whatsapp, j.limite);
+    var texto = txt(j.message) || 'Su licencia ya usó todas sus firmas.';
+    if (!wa) { if (w.iasynAviso) w.iasynAviso(texto, 'aviso'); else w.alert(texto); return; }
+    var si = w.iasynConfirmar ? await w.iasynConfirmar(texto, { si: 'Pedir otra firma por WhatsApp', no: 'Cerrar' })
+      : w.confirm(texto + '\n\n¿Pedir otra firma por WhatsApp?');
+    if (si) w.open(wa, '_blank', 'noopener');
+    cargarLista();
+  }
+  function pintarCupo(f) {
+    var el = $('ifpCupo');
+    if (!el) return;
+    var lim = f && Number(f.limite) || 0;
+    if (!lim) { el.innerHTML = ''; return; }
+    var usadas = Number(f.usadas) || 0, lleno = usadas >= lim, wa = lleno ? enlaceWa(f.whatsapp, lim) : '';
+    el.innerHTML = '<div class="ifp-cupo' + (lleno ? ' lleno' : '') + '"><i class="bi bi-pen" style="font-size:22px;color:var(--c1)"></i><div><b>' + usadas + ' de ' + lim + '</b>' +
+      '<small>' + (lleno ? 'Firmas usadas. Para otra computadora, quite una que ya no use o pida otra firma.' : (lim - usadas) + (lim - usadas === 1 ? ' firma libre' : ' firmas libres') + ' en su licencia.') + '</small></div>' +
+      (wa ? '<a class="ifp-wa" href="' + esc(wa) + '" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Pedir otra</a>' : '') + '</div>';
+  }
+  async function quitarPc(id, nombre) {
+    var texto = '¿Quitar «' + nombre + '» de la firma?\n\nLibera su lugar para otra computadora. Si esa computadora sigue encendida con IASYN Firma, vuelve a aparecer sola: desinstale la firma de ella primero.';
+    var si = w.iasynConfirmar ? await w.iasynConfirmar(texto, { si: 'Sí, quitar', no: 'Cancelar' }) : w.confirm(texto);
+    if (!si) return;
+    try {
+      var r = await fetch(api(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion: 'iasynFirmaQuitarPc', data: { id_equipo: id } }) });
+      var j = await r.json();
+      if (!j || j.success === false) throw new Error((j && j.message) || 'No se pudo quitar.');
+      if (w.iasynNotificar) w.iasynNotificar('Computadora quitada', 'ok');
+      cargarLista();
+    } catch (e) {
+      var m = txt(e && e.message);
+      var falta = /acci[oó]n|reconoc|no v[aá]lida/i.test(m);
+      if (w.iasynAviso) w.iasynAviso(falta ? 'Para quitar computadoras hay que pegar el SCRIB 34 en el script.' : (m || 'No se pudo quitar.'), 'aviso');
     }
   }
 
@@ -254,7 +305,7 @@
       '<div class="ifp-card"><div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">' +
         '<div><h6><i class="bi bi-pc-display me-1"></i> Computadoras de la clínica</h6><p class="ifp-ayuda">Cada computadora firma solo lo suyo. Toque <b>Nombre</b> para llamarla, por ejemplo, «Consultorio 1».</p></div>' +
         '<button type="button" class="ifp-mini" id="ifpActualizar"><i class="bi bi-arrow-clockwise"></i> Actualizar lista</button></div>' +
-        '<div class="ifp-resumen" id="ifpResumen"></div><div class="ifp-pcs" id="ifpEquipos"><div class="text-muted small">Cargando…</div></div></div>' +
+        '<div id="ifpCupo"></div><div class="ifp-resumen" id="ifpResumen"></div><div class="ifp-pcs" id="ifpEquipos"><div class="text-muted small">Cargando…</div></div></div>' +
 
       '<div class="ifp-card"><h6><i class="bi bi-person-badge me-1"></i> Médicos</h6><p class="ifp-ayuda">Verde: ya tiene una computadora lista para firmar. Naranja: falta cargar su certificado.</p>' +
         '<div class="ifp-meds" id="ifpMedicos"><span class="text-muted small">Cargando…</span></div></div>' +
@@ -376,9 +427,11 @@
       '<div class="ifp-pc-dato"><i class="bi bi-cpu"></i>Motor ' + esc(v) + '</div>' +
       '<div class="ifp-pc-dato"><i class="bi bi-person-badge"></i>' + meds + '</div>' +
       '<div class="ifp-pc-dato"><i class="bi bi-clock-history"></i>Último aviso: ' + esc(cuando || '—') + '</div>' +
+      (id && conQuitar ? '<button type="button" class="ifp-quitar" data-quitar="' + esc(id) + '" data-nombre="' + esc(nombre) + '"><i class="bi bi-x-circle"></i> Quitar esta computadora</button>' : '') +
     '</div>';
   }
 
+  var conQuitar = false; /* 2.17.0: solo con SCRIB 34 (el panel lo dice) */
   async function cargarLista() {
     var eqEl = $('ifpEquipos'), mEl = $('ifpMedicos'), res = $('ifpResumen');
     if (!eqEl) return;
@@ -388,6 +441,8 @@
       var j = await r.json();
       if (!j || j.success === false) throw new Error((j && j.message) || 'No se pudo leer.');
       var eqs = Array.isArray(j.equipos) ? j.equipos : [];
+      conQuitar = Number(j.scrib) >= 34;
+      pintarCupo(j.firmas);
       var enLinea = eqs.filter(function (e) { return e.en_linea; }).length;
       var firmando = eqs.filter(function (e) { return e.firmando; }).length;
       var porActualizar = ultima ? eqs.filter(function (e) { return e.version && comparar(e.version, ultima.version) < 0; }).length : 0;
@@ -401,7 +456,7 @@
             var pcs = Array.isArray(m.computadoras) && m.computadoras.length ? ' · ' + m.computadoras.map(esc).join(', ') : '';
             return '<span class="ifp-med ' + (m.tiene_pc ? 'si' : 'no') + '"><i class="bi ' + (m.tiene_pc ? 'bi-check-circle' : 'bi-exclamation-circle') + ' me-1"></i>' + esc(m.nombre) + pcs + '</span>';
           }).join('');
-      $('ifpPie').textContent = 'Panel ' + VERSION_PANEL + (j.version_servidor ? ' · servidor ' + j.version_servidor : '') + (j.version_panel_servidor ? ' · ' + j.version_panel_servidor : '');
+      $('ifpPie').textContent = 'Panel ' + VERSION_PANEL + (j.version_servidor ? ' · servidor ' + j.version_servidor : '') + (j.version_panel_servidor ? ' · ' + j.version_panel_servidor : '') + (j.scrib ? ' · Script: SCRIB ' + j.scrib : '');
     } catch (err) {
       var m = txt(err && err.message);
       res.innerHTML = '';
@@ -447,7 +502,9 @@
       var b = ev.target.closest('button[data-paso]');
       if (b) { abrir(Number(b.getAttribute('data-paso'))); if (b.getAttribute('data-paso') === '3') vigilar(); return; }
       var a = ev.target.closest('button[data-alias]');
-      if (a) ponerNombre(a.getAttribute('data-alias'), a.getAttribute('data-nombre') || '');
+      if (a) { ponerNombre(a.getAttribute('data-alias'), a.getAttribute('data-nombre') || ''); return; }
+      var q = ev.target.closest('button[data-quitar]');
+      if (q) quitarPc(q.getAttribute('data-quitar'), q.getAttribute('data-nombre') || 'esta computadora');
     });
   }
 
