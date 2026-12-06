@@ -52,7 +52,8 @@
    * Salir de la prueba: ?trabajo o cerrar la pestaña.
    * Si esta dirección está vacía, la prueba NO cae al sistema de trabajo:
    * muestra «La prueba no está disponible». */
-  const IASYN_PRUEBA_WEB_APP_URL = '';
+  const IASYN_PRUEBA_WEB_APP_URL =
+    'https://script.google.com/macros/s/AKfycbwxA8rTohoTroxJvGu_FWuj2-FCRWV5ZBEM6TgbAg5Ul5XQJ1aOa_bqaP5bIzv1R-IP/exec'; /* 2.13.2 · «IASYN SISTEMA PRUEBA» (05/12/2026) */
   /* Usuario y clave que se muestran en la pantalla de entrada de la prueba
    * (solo datos inventados). Vacíos = no se muestran. */
   const IASYN_PRUEBA_USUARIO = 'prueba';
