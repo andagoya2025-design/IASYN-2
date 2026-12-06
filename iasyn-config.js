@@ -57,7 +57,7 @@
   /* Usuario y clave que se muestran en la pantalla de entrada de la prueba
    * (solo datos inventados). Vacíos = no se muestran. */
   const IASYN_PRUEBA_USUARIO = 'prueba';
-  const IASYN_PRUEBA_CLAVE = '';
+  const IASYN_PRUEBA_CLAVE = 'Prueba2026'; /* 2.14.1 · clave pública de la cuenta de prueba (SCRIB 32, solo datos inventados) */
 
   const MODO_CLAVE_ = 'iasyn_modo_sistema';
   const modoPrueba = (function () {
