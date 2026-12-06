@@ -94,7 +94,7 @@
   }
 
   const CATALOGO_PERMISOS = Object.freeze([
-    { clave: 'dashboard', etiqueta: 'Inicio / Dashboard' },
+    { clave: 'dashboard', etiqueta: 'Inicio' }, /* 2.14.0: antes «Inicio / Dashboard» (la clave no cambia) */
     { clave: 'secretaria', etiqueta: 'Secretaría' },
     { clave: 'formulario', etiqueta: 'Formulario interno' },
     { clave: 'agenda', etiqueta: 'Agenda' },
@@ -1044,9 +1044,22 @@
     campo.focus();
   }
 
+  /* 2.14.0 · «Pruébalo»: el usuario de prueba (IASYN_PRUEBA_USUARIO, hoy «prueba») nunca entra a
+     Configuración (Firma, Licencia, Respaldo van dentro), Usuarios ni Bitácora, aunque en la hoja tenga
+     otro rol. Solo en el sistema de PRUEBA (?prueba); el sistema de trabajo queda exactamente igual. */
+  const PRUEBA_SIN_ACCESO_ = /^(configuracion(_.*)?|usuarios|bitacora)$/;
+  function esUsuarioDePrueba_(actual) {
+    try {
+      const C = window.IASYN_CONFIG || {};
+      const nombre = textoSeguro(C.pruebaUsuario).toLowerCase();
+      return !!(C.modoPrueba && nombre && textoSeguro(actual && actual.usuario).toLowerCase() === nombre);
+    } catch (_e) { return false; }
+  }
+
   function tienePermiso(clave, usuario) {
     const actual = usuario || obtenerUsuarioActual() || {};
     const rol = textoSeguro(actual.rol).toUpperCase();
+    if (esUsuarioDePrueba_(actual) && PRUEBA_SIN_ACCESO_.test(textoSeguro(clave))) return false;
     if (rol === 'ADMINISTRADOR') return true;
     const permisos = normalizarPermisos(actual.permisos, rol);
     return permisos[textoSeguro(clave)] === true;

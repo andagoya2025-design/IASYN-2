@@ -249,6 +249,26 @@
     .s30-tecnico summary{cursor:pointer;font-weight:800;color:#475569;font-size:13px}
     @keyframes s30Entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
     @media (max-width:640px){.s30-pasos{grid-template-columns:repeat(2,1fr)}}
+    /* IASYN 2.14.0 · instalador 1.6.0: licencia de la tienda (revisar y amarrar). Para deshacer: quitar este bloque. */
+    .s32-lic input{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;font-weight:800;text-transform:uppercase}
+    .s32-caja{display:none;margin-top:10px;padding:12px 14px;border-radius:16px;font-size:14px;line-height:1.45;animation:s30Entra .35s ease}
+    .s32-caja.ver{display:block}
+    .s32-caja.bien{background:linear-gradient(160deg,#f0fdf4,#fff);border:1px solid #bbf7d0;color:#14532d}
+    .s32-caja.aviso{background:#fffbeb;border:1px solid #fde68a;color:#92400e}
+    .s32-caja.mal{background:var(--dangerbg,#fff1f2);border:1px solid #fecdd3;color:var(--danger,#be123c)}
+    .s32-caja.espera{background:#fff;border:1px dashed var(--primary3,#c0558f);color:var(--muted,#64748b)}
+    .s32-caja b.t{display:block;font-size:15.5px;margin-bottom:6px}
+    .s32-fila{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid rgba(0,0,0,.05)}
+    .s32-fila:first-of-type{border-top:0}
+    .s32-fila span{color:var(--muted,#64748b)}
+    .s32-fila strong{text-align:right;overflow-wrap:anywhere}
+    .s32-listo-lic{margin-top:12px;font-weight:700;font-size:14.5px}
+    .s32-listo-lic.bien{color:var(--ok,#15803d)}
+    .s32-listo-lic.aviso{color:#b45309}
+    /* 2.14.0 · en 320 px la tarjeta se salía 52 px (venía de antes): las columnas pueden encogerse */
+    .grid>*{min-width:0}
+    .card input,.card select,.card code{max-width:100%;min-width:0}
+    .status{grid-template-columns:32px minmax(0,1fr) auto}.status>div{min-width:0;overflow-wrap:anywhere}
   </style>
   <link rel="stylesheet" href="iasyn-marca.css?v=2.4.0"> <!-- IASYN 2.3.0: diseño élite + marca blanca. Para deshacer: quitar esta línea. -->
   <script src="iasyn-capa.js?v=2.13.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
@@ -256,7 +276,7 @@
 <body>
   <main class="wrap">
     <section class="hero">
-      <small>IASYN Clinical ERP · Instalador V1.4</small>
+      <small>IASYN Clinical ERP · Instalador V1.6</small>
       <h1>Instalación del sistema</h1>
       <p>
         Pegue la dirección del sistema, elija la contraseña del administrador y toque «Instalar».
@@ -276,6 +296,13 @@
       <section class="card">
         <h2>Datos técnicos de la instalación</h2>
         <p>Complete únicamente los datos de infraestructura. La identidad del centro continúa en Configuración → Datos del centro.</p>
+
+        <div class="field s32-lic">
+          <label for="codigoLicencia">🔑 Código de licencia</label>
+          <input id="codigoLicencia" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="IAS-261206-K7M2Q">
+          <div class="s30-ayuda" id="s32LicAyuda">Lo da su panel IASYN › 🔑 Licencias (uno por clínica). Si llega con el enlace del panel, se pone solo.</div>
+          <div id="s32LicCaja" class="s32-caja" aria-live="polite"></div>
+        </div>
 
         <div class="field">
           <label for="webAppUrl">URL del Web App de esta copia *</label>
@@ -312,11 +339,6 @@
           <label for="codigoTemporal">Código temporal de instalación</label>
           <div class="s26-clave"><input id="codigoTemporal" type="password" autocomplete="off" spellcheck="false" placeholder="IASYN-…"><button type="button" class="s26-ojo" data-ojo="codigoTemporal" aria-label="Mostrar u ocultar el código" title="Ver / ocultar">👁</button></div>
           <div class="s30-ayuda">En Apps Script elija la función <b>iasynPaso2CodigoInstalacion</b> → <b>Ejecutar</b> → copie el código que aparece abajo. Dura 30 minutos y no se guarda.</div>
-        </div>
-        <div class="field">
-          <label for="codigoLicencia">Código de licencia <span class="s30-opc">(se activará pronto)</span></label>
-          <input id="codigoLicencia" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="IAS-261205-K7M2Q">
-          <div class="s30-ayuda">Lo da su panel IASYN › 🔑 Licencias (uno por clínica). Por ahora puede dejarlo vacío.</div>
         </div>
         <label class="s26-check"><input id="chkRespaldo" type="checkbox"> <span>Activar respaldo diario (copia de la hoja cada noche). Viene <b>apagado</b>; se puede encender después en Configuración.</span></label>
 
@@ -356,6 +378,7 @@
             <button id="s30Resumen" class="line" type="button">Imprimir resumen</button>
             <button id="s30Login" class="line" type="button">Abrir login</button>
           </div>
+          <div id="s32LicListo" class="s32-listo-lic"></div>
         </div>
 
         <div id="credenciales" class="credentials">
@@ -477,6 +500,6 @@
     </div>
   </div>
 
-  <script src="instalacion.js?v=2.12.0"></script> <!-- IASYN 2.11.0 (fase 3): instalador fácil. Para deshacer: volver a instalacion.js 2.9.4. -->
+  <script src="instalacion.js?v=2.14.0"></script> <!-- IASYN 2.14.0: instalador 1.6.0 con licencia de la tienda. Para deshacer: volver a ?v=2.12.0 y al instalacion.js de 2.13.3. -->
 </body>
 </html>

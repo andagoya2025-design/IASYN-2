@@ -30,7 +30,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.4.0'; /* 2.11.0: instalador fácil (SCRIB 30) */
+  const VERSION = '1.6.0'; /* 2.14.0: licencia de la tienda (antes 1.4.0/1.5.0, 2.11.0: instalador fácil SCRIB 30) */
+  /* 1.6.0 · tienda IASYN Digital (panel de licencias). Si algún día cambia, se puede poner window.IASYN_TIENDA_EXEC_URL antes de este archivo. */
+  const S32_TIENDA = 'https://script.google.com/macros/s/AKfycbyUnx0LfnjCrKE5ZJH-EY4_0lsUz__mHtYXLu8nA_-n249VPKFT8SEH6HFQ3inPbtSfHg/exec';
+  const S32_VERSION_ERP = '2.14.0';
+  const S32_FORMATO = /^IAS-\d{6}-[A-Z0-9]{5}$/;
   const STORAGE_WEBAPP = 'iasyn_setup_webapp_url_v1';
   const STORAGE_BOOTSTRAP = 'iasyn_setup_bootstrap_session_v1';
   const TIEMPO_ESPERA_MS = 60000;
@@ -505,6 +509,7 @@
     pintarEstado(estado);
     s30PintarRevision(r, estado);
     s30MostrarListo(!!(r && r.success === true && r.sin_cambios !== true));
+    if (r && r.success === true && r.sin_cambios !== true) s32Amarrar(r); /* 1.6.0 */
 
     if (r && r.administrador_inicial && r.administrador_inicial.creado === true) {
       refs.credUsuario.textContent = r.administrador_inicial.usuario || 'admin';
@@ -706,6 +711,24 @@
       }
     }
 
+    /* 1.6.0 · licencia: si la tienda dijo que el código no sirve, se corrige antes (o se deja vacío).
+       Si la tienda no responde, se instala igual que antes. */
+    const s32Cod = s32CodigoCampo();
+    if (s32Cod) {
+      if (!S32_FORMATO.test(s32Cod)) {
+        s32Pintar('mal', 'El código de licencia no tiene la forma correcta', 'Debe ser así: IAS-261206-K7M2Q. Corríjalo o deje la casilla vacía.');
+        setMensaje('Revise el código de licencia (o deje la casilla vacía).', 'bad');
+        refs.codigoLicencia.focus();
+        return;
+      }
+      if (s32Lic.codigo !== s32Cod) await s32Validar();
+      if (s32Lic.codigo === s32Cod && s32Lic.resultado === 'mal') {
+        setMensaje('La licencia no sirve para instalar: ' + (s32Lic.mensaje || 'revise el código') + ' Corríjala o deje la casilla vacía.', 'bad');
+        refs.codigoLicencia.focus();
+        return;
+      }
+    }
+
     let confirmado = false;
     try {
       confirmado = await solicitarConfirmacionInstalacion();
@@ -766,7 +789,7 @@
         bootstrap_token: bootstrap,
         clave_admin: claveAdmin,
         activar_respaldo: !!(refs.chkRespaldo && refs.chkRespaldo.checked),
-        licencia_codigo: texto(refs.codigoLicencia ? refs.codigoLicencia.value : '').toUpperCase() /* 1.4.0: preparado para el panel de licencias (hoy el servidor no lo usa) */
+        licencia_codigo: texto(refs.codigoLicencia ? refs.codigoLicencia.value : '').toUpperCase() /* 1.4.0 · 1.6.0: el SCRIB 32 lo guarda en la clínica (IASYN_LICENCIA_CODIGO) */
       });
       } catch (errLento) {
         /* 1.5.0 · CASO LENTO: Google puede tardar más de 1 minuto en crear todo. Antes salía «Error»
@@ -978,6 +1001,7 @@
       ['Pestañas', (p.pestanas || '—') + ' de 52'],
       ['Usuario administrador', (r.administrador_inicial && r.administrador_inicial.usuario) || 'admin'],
       ['Contraseña', 'No se imprime (la guarda la clínica)'],
+      ['Licencia', s32Lic.codigo ? s32Lic.codigo + (s32Lic.amarrada ? ' · amarrada a esta clínica' : ' · falta amarrar') : 'Sin licencia'],
       ['Respaldo diario', r.respaldo_diario === 'ACTIVADO' ? 'Encendido' : 'Apagado'],
       ['Prueba final', p.ok === true ? 'Todo funciona ✓' : 'Revisar']
     ];
@@ -1017,6 +1041,122 @@
       copiarTexto(target ? target.textContent : '');
     });
   });
+
+  /* ===== 1.6.0 · LICENCIA DE LA TIENDA (revisar al escribir · amarrar al terminar) =====
+     Contrato: POST validarLicencia {codigo} y amarrarLicencia {codigo, url_exec, gmail, version}.
+     Nunca traba: si la tienda no responde, se instala como antes y se avisa. */
+  const s32Lic = { codigo: '', resultado: '', mensaje: '', datos: null, amarrada: false };
+  let s32Timer = null;
+  let s32Turno = 0;
+  function s32CodigoCampo() {
+    return texto(refs.codigoLicencia ? refs.codigoLicencia.value : '').toUpperCase().replace(/\s+/g, '');
+  }
+  function s32Url() {
+    const u = texto(window.IASYN_TIENDA_EXEC_URL || '');
+    return webAppValida(u) ? u : S32_TIENDA;
+  }
+  async function s32Tienda(datos) {
+    const ctrl = window.AbortController ? new AbortController() : null;
+    const t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+    try {
+      /* texto plano: Google lo acepta sin «preflight» (igual que el panel de la tienda) */
+      const res = await fetch(s32Url(), { method: 'POST', body: JSON.stringify(datos), redirect: 'follow', signal: ctrl ? ctrl.signal : undefined });
+      const j = await res.json();
+      return j && typeof j === 'object' ? j : null;
+    } catch (_e) {
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  function s32Pintar(tipo, titulo, cuerpoHtml, filas) {
+    const c = $('s32LicCaja');
+    if (!c) return;
+    if (!tipo) { c.className = 's32-caja'; c.innerHTML = ''; return; }
+    c.className = 's32-caja ver ' + tipo;
+    c.innerHTML = '<b class="t">' + s26Esc(titulo) + '</b>' +
+      (filas || []).map(function (f) { return '<div class="s32-fila"><span>' + s26Esc(f[0]) + '</span><strong>' + s26Esc(f[1]) + '</strong></div>'; }).join('') +
+      (cuerpoHtml ? '<div>' + cuerpoHtml + '</div>' : '');
+  }
+  async function s32Validar() {
+    const cod = s32CodigoCampo();
+    const turno = ++s32Turno;
+    s32Lic.codigo = cod; s32Lic.resultado = ''; s32Lic.mensaje = ''; s32Lic.datos = null; s32Lic.amarrada = false;
+    if (!cod) { s32Pintar(''); return; }
+    if (!S32_FORMATO.test(cod)) {
+      s32Pintar('aviso', 'Revise el código', 'Debe ser así: <b>IAS-261206-K7M2Q</b>.');
+      s32Lic.resultado = 'formato';
+      return;
+    }
+    s32Pintar('espera', '⏳ Revisando la licencia en IASYN…', '');
+    const r = await s32Tienda({ accion: 'validarLicencia', codigo: cod });
+    if (turno !== s32Turno) return; /* el usuario cambió el código mientras tanto */
+    if (!r) {
+      s32Lic.resultado = 'sin_tienda';
+      s32Pintar('aviso', 'No se pudo revisar la licencia ahora', 'Puede instalar igual. Al terminar se intentará amarrarla otra vez.');
+      return;
+    }
+    if (r.ok !== true) {
+      s32Lic.resultado = 'mal'; s32Lic.mensaje = String(r.mensaje || 'Licencia no válida.');
+      s32Pintar('mal', '❌ ' + s32Lic.mensaje, 'Revise el código en su panel › 🔑 Licencias, o deje la casilla vacía.');
+      return;
+    }
+    s32Lic.resultado = 'bien'; s32Lic.datos = r;
+    const filas = [
+      ['Clínica', r.cliente || '—'],
+      ['Producto', r.producto || '—'],
+      ['Usuarios', r.usuarios ? String(r.usuarios) : 'Sin límite'],
+      ['Vence', r.vence || '—']
+    ];
+    if (r.instalada === true) {
+      s32Pintar('aviso', '⚠ Licencia válida, pero ya está instalada', 'Si es <b>esta misma</b> clínica, siga. Si es otra, primero toque «♻ Liberar instalación» en su panel.', filas);
+    } else if (r.color === 'amarillo' || r.color === 'naranja') {
+      s32Pintar('aviso', '✅ Licencia válida · ' + (r.color === 'naranja' ? 'vencida, en días de gracia' : 'vence pronto'), '', filas);
+    } else {
+      s32Pintar('bien', '✅ Licencia válida', '', filas);
+    }
+  }
+  function s32Listo(tipo, txt) {
+    const el = $('s32LicListo');
+    if (!el) return;
+    el.className = 's32-listo-lic' + (tipo ? ' ' + tipo : '');
+    el.textContent = txt || '';
+  }
+  async function s32Amarrar(r) {
+    const cod = s32CodigoCampo();
+    if (!cod || !S32_FORMATO.test(cod)) { s32Listo('aviso', 'ℹ Instalada sin licencia. Puede ponerla después en Configuración › Licencia.'); return; }
+    if (s32Lic.amarrada && s32Lic.codigo === cod) { s32Listo('bien', '🔑 Licencia ' + cod + ' amarrada a esta clínica.'); return; }
+    s32Listo('', '⏳ Amarrando la licencia a esta clínica…');
+    const info = (r && (r.propietario || r.gmail || (r.estado && r.estado.propietario))) || '';
+    const j = await s32Tienda({ accion: 'amarrarLicencia', codigo: cod, url_exec: texto(refs.webAppUrl.value).replace(/\/+$/, ''), gmail: typeof info === 'string' ? info : '', version: S32_VERSION_ERP });
+    if (j && j.ok === true) {
+      s32Lic.codigo = cod; s32Lic.amarrada = true;
+      s32Listo('bien', '🔑 Licencia ' + cod + ' amarrada a esta clínica.');
+    } else if (j) {
+      s32Listo('aviso', '⚠ La licencia no se amarró: ' + String(j.mensaje || 'revise el panel') + '. El sistema sí quedó instalado.');
+    } else {
+      s32Listo('aviso', '⚠ La tienda no respondió. El sistema sí quedó instalado; vuelva a abrir este instalador con el código para amarrarla.');
+    }
+  }
+  if (refs.codigoLicencia) {
+    refs.codigoLicencia.addEventListener('input', function () {
+      const v = s32CodigoCampo();
+      if (refs.codigoLicencia.value !== v) refs.codigoLicencia.value = v;
+      clearTimeout(s32Timer);
+      if (!v) { s32Turno++; s32Lic.codigo = ''; s32Lic.resultado = ''; s32Pintar(''); return; }
+      if (S32_FORMATO.test(v)) s32Timer = setTimeout(s32Validar, 450);
+      else if (v.length >= 16) s32Pintar('aviso', 'Revise el código', 'Debe ser así: <b>IAS-261206-K7M2Q</b>.');
+      else s32Pintar('');
+    });
+    /* El enlace del panel trae ?lic=IAS-… : se pone solo y se revisa. */
+    try {
+      const deEnlace = texto(new URLSearchParams(location.search).get('lic')).toUpperCase();
+      if (deEnlace) {
+        refs.codigoLicencia.value = deEnlace.replace(/\s+/g, '');
+        if (refs.codigoLicencia.value) s32Validar();
+      }
+    } catch (_e) {}
+  }
 
   /* 1.3.0: ojito para ver / ocultar la contraseña */
   document.querySelectorAll('[data-ojo]').forEach(function (b) {
