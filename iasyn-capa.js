@@ -1048,3 +1048,50 @@
     }, true);
   });
 })(window, document);
+
+/* ============ 2.15.0 · ACTUALIZACIÓN AUTOMÁTICA (módulo aparte) ============
+ * Al abrir, al volver a la pestaña y cada 15 min mira version.json (sin caché).
+ * Si hay una versión más nueva: si en esta pantalla NO se escribió nada → «✨ Actualizando…» y recarga sola (una vez por versión);
+ * si se escribió algo → aviso «Actualizar ahora» (nunca se pierde lo escrito). Color de la clínica (--iasyn-c1).
+ * REGLA al subir cualquier versión: cambiar version.json + IASYN_VERSION (aquí abajo) + ?v= de iasyn-capa.js en las pantallas. */
+(function (w, d) {
+  'use strict';
+  var IASYN_VERSION = '2.15.0';
+  w.IASYN_VERSION = IASYN_VERSION;
+  if (!w.fetch || w.__iasynActualizador) return; w.__iasynActualizador = true;
+  function mayor(a, b) {
+    var x = String(a).split('.'), y = String(b).split('.');
+    for (var i = 0; i < Math.max(x.length, y.length); i++) { var n = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0); if (n) return n > 0; }
+    return false;
+  }
+  var escribio = false;
+  d.addEventListener('input', function (e) { if (e && e.isTrusted !== false) escribio = true; }, true);
+  function irA(v) { try { var u = new URL(w.location.href); u.searchParams.set('v', v); w.location.replace(u.toString()); } catch (e) { w.location.reload(); } }
+  function cinta(txt, boton, v) {
+    var id = 'iasynVerNueva', b = d.getElementById(id);
+    if (!b) {
+      b = d.createElement(boton ? 'button' : 'div'); b.id = id; if (boton) b.type = 'button';
+      b.setAttribute('role', 'status');
+      b.style.cssText = 'position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));margin:0 auto;width:max-content;max-width:94vw;z-index:2147483000;' +
+        'border:0;border-radius:999px;padding:12px 20px;cursor:' + (boton ? 'pointer' : 'default') + ';color:#fff;' +
+        'font:700 14px/1.2 var(--iasyn-letra,Inter,system-ui,sans-serif);background:var(--iasyn-c1,#8b1e5a);' +
+        'box-shadow:0 12px 30px rgba(var(--iasyn-c1-rgb,139,30,90),.35),0 2px 6px rgba(17,24,39,.12)';
+      (d.body || d.documentElement).appendChild(b);
+    }
+    b.textContent = txt;
+    if (boton) b.onclick = function () { b.textContent = '✨ Actualizando…'; irA(v); };
+  }
+  function revisar() {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      var v = j && String(j.version || ''); if (!v || !mayor(v, IASYN_VERSION)) return;
+      var clave = 'iasyn_recargado', ya = '';
+      try { ya = sessionStorage.getItem(clave) || ''; } catch (e) {}
+      if (ya === v || escribio) { cinta('✨ Hay una versión nueva · Actualizar ahora', true, v); return; }
+      try { sessionStorage.setItem(clave, v); } catch (e) {}
+      cinta('✨ Actualizando…', false, v);
+      setTimeout(function () { irA(v); }, 700);
+    }).catch(function () {});
+  }
+  setTimeout(revisar, 3000); setInterval(revisar, 15 * 60000);
+  d.addEventListener('visibilitychange', function () { if (!d.hidden) revisar(); });
+})(window, document);

@@ -61,6 +61,7 @@
   "secretaria.html",
   "seguridad.js",
   "terminos.html",
+  "version.json",
   "vendor/pdfjs/LEEME.txt",
   "vendor/pdfjs/LICENSE",
   "vendor/pdfjs/pdf.min.mjs",
