@@ -2268,11 +2268,22 @@
     }
 
     try{
-      ventana.document.title = 'Cargando receta firmada…';
+      ventana.document.title = 'Abriendo su documento firmado…';
+      /* IASYN 2.18.0: pantalla de espera clara; a los 30 s avisa que Google tarda. */
       ventana.document.body.innerHTML =
-        '<p style="font-family:Arial,sans-serif;padding:20px">Cargando PDF firmado…</p>';
+        '<div style="font-family:Inter,Segoe UI,Arial,sans-serif;max-width:420px;margin:18vh auto;padding:28px;text-align:center;border-radius:20px;box-shadow:0 12px 40px rgba(15,23,42,.12)">' +
+        '<div style="width:44px;height:44px;margin:0 auto 14px;border:4px solid #f1d4e5;border-top-color:#8b1e5a;border-radius:50%;animation:g 1s linear infinite"></div>' +
+        '<div style="font-weight:700;font-size:18px;color:#111827">Abriendo su documento firmado…</div>' +
+        '<div id="iasynEspera" style="margin-top:8px;color:#6b7280;font-size:14px">Lo traemos de Google Drive. Tarda unos segundos.</div>' +
+        '<style>@keyframes g{to{transform:rotate(360deg)}}</style></div>';
+      const avisoLento = setTimeout(function(){
+        try{
+          const e = ventana.document.getElementById('iasynEspera');
+          if(e) e.textContent = 'Google está tardando más de lo normal. Siga esperando, o cierre esta pestaña e intente de nuevo en un momento.';
+        }catch(_e){}
+      }, 30000);
 
-      const r = await obtenerPdfFirmadoPersistente(data);
+      const r = await obtenerPdfFirmadoPersistente(data).finally(function(){ clearTimeout(avisoLento); });
       const b64 = base64Pdf(r);
       if(!b64) throw new Error('El servidor no devolvió el PDF firmado.');
 

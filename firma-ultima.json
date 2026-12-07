@@ -1,21 +1,22 @@
 {
   "producto": "IASYN Firma Universal",
-  "version": "4.1.8.22",
-  "publicado": "04/12/2026",
-  "tamano_mb": 22.5,
-  "sha256": "ed4b8586b5fa63ccc1f9913a1bc3b91ccf4c33ceea65972ac307ec86a297aaa2",
+  "version": "4.1.8.23",
+  "publicado": "07/12/2026",
+  "tamano_mb": 22.6,
+  "sha256": "1cbaa2d7cf8d8311f56f29fb07117a478c80921c17803e2afb30a366d07ee3bb",
   "archivo": "IASYN_Firma_Setup.exe",
   "url": "https://raw.githubusercontent.com/andagoya2025-design/IASYN-2/main/descargas/IASYN_Firma_Setup.exe",
   "notas": [
-    "Ventanas nuevas premium",
-    "Firma automática más rápida",
-    "Aviso «Firmando…» que se cierra solo"
+    "Se actualiza con un clic (detiene y vuelve a encender el motor)",
+    "Todos los avisos en ventanas premium",
+    "Marca «Esta computadora» en Configuración › Firma"
   ],
   "actualiza_desde": [
     "4.1.8.17",
     "4.1.8.18",
     "4.1.8.19",
     "4.1.8.20",
-    "4.1.8.21"
+    "4.1.8.21",
+    "4.1.8.22"
   ]
 }

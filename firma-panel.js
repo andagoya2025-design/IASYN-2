@@ -19,8 +19,10 @@
   'use strict';
   if (w.iasynPanelFirma && w.iasynPanelFirma.__v === '2.11.0') return;
 
-  var VERSION_PANEL = '2.17.0'; /* 2.17.0 · SCRIB 34: firmas usadas de la licencia + «Quitar» computadora */
+  var VERSION_PANEL = '2.18.0'; /* 2.18.0 · motor 4.1.8.23: marca «Esta computadora». 2.17.0 · SCRIB 34: firmas usadas + «Quitar» */
   var MOTOR = 'http://127.0.0.1:48761/iasyn/v3/despertar';
+  var ESTADO = 'http://127.0.0.1:48761/iasyn/v3/estado'; /* 2.18.0 · motor 4.1.8.23+: código de esta computadora */
+  var miPc = '';
   var MANIFIESTO = 'https://raw.githubusercontent.com/andagoya2025-design/IASYN-2/main/firma-ultima.json';
   var DESCARGA = 'https://raw.githubusercontent.com/andagoya2025-design/IASYN-2/main/descargas/IASYN_Firma_Setup.exe';
   var ultima = null;          /* { version, url, tamano_mb, notas[], publicado } */
@@ -118,6 +120,7 @@
       '.p-linea{background:#e7f6ec;color:#166534}.p-apagada{background:#f1f5f9;color:#475569}.p-firma{background:#fdf2f8;color:#9d174d}.p-aldia{background:#eef6ff;color:#1e40af}.p-actual{background:#fff4e5;color:#92400e}' +
       '.ifp-pc-dato{font-size:13px;color:#374151;margin-top:2px}.ifp-pc-dato i{color:#9ca3af;margin-right:4px}' +
       '.ifp-pc .ifp-mini{position:absolute;top:12px;right:12px;padding:4px 9px;font-size:12px}' +
+      '.ifp-pill.p-esta{background:var(--c1);color:#fff;border-color:transparent}.ifp-pc.esta{box-shadow:0 0 0 2px var(--c1),0 10px 26px rgba(var(--iasyn-c1-rgb,139,30,90),.14)}' +
       '.ifp-quitar{margin-top:10px;border:0;background:transparent;color:#94a3b8;font-weight:700;font-size:12.5px;padding:4px 0;cursor:pointer}.ifp-quitar:hover{color:#b91c1c}' +
       '.ifp-cupo{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:12px 14px;border-radius:16px;background:#fff;border:1px solid #f1d4e5;box-shadow:0 6px 18px rgba(var(--iasyn-c1-rgb,139,30,90),.07)}' +
       '.ifp-cupo b{font-size:20px;color:var(--c1);letter-spacing:-.02em}.ifp-cupo small{display:block;color:#64748b;font-size:12.5px;line-height:1.4}.ifp-cupo.lleno{border-color:#fecaca;background:#fff7f7}.ifp-cupo.lleno b{color:#b91c1c}' +
@@ -357,8 +360,21 @@
       if (e) { e.className = 'ifp-espera ok'; e.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>¡Listo! El motor responde en esta computadora.</span>'; }
       if (antes !== 'ok' && silencio && w.iasynNotificar) w.iasynNotificar('¡El motor IASYN Firma ya responde en esta computadora!', 'ok', 3200);
       parar();
+      cualEsEsta(); /* 2.18.0 */
     }
     return estadoPc;
+  }
+
+  /* 2.18.0 · pregunta al motor local (4.1.8.23+) cuál es esta computadora. Un motor anterior
+     responde 404 y todo queda como antes. No despierta al motor ni toca firmas. */
+  async function cualEsEsta() {
+    try {
+      var r = await fetch(ESTADO, { method: 'POST', mode: 'cors', cache: 'no-store' });
+      if (!r.ok) return;
+      var j = await r.json();
+      var id = txt(j && j.id_equipo);
+      if (id && id !== miPc) { miPc = id; cargarLista(); }
+    } catch (_e) {}
   }
 
   function marcar(n) {
@@ -406,10 +422,11 @@
     var id = txt(e.id_equipo);
     var nombre = txt(e.alias) || txt(e.nombre_pc) || (id ? nombreDeId(id) : txt(e.equipo));
     var codigo = id || txt(e.equipo);
-    var clase = e.firmando ? 'firmando' : e.en_linea ? 'linea' : '';
+    var clase = (e.firmando ? 'firmando' : e.en_linea ? 'linea' : '') + (miPc && id === miPc ? ' esta' : '');
     var pills = e.firmando ? '<span class="ifp-pill p-firma"><i class="bi bi-pen"></i> Firmando ahora</span>'
       : e.en_linea ? '<span class="ifp-pill p-linea"><i class="bi bi-circle-fill" style="font-size:8px"></i> En línea</span>'
       : '<span class="ifp-pill p-apagada">Apagada</span>';
+    if (miPc && id === miPc) pills = '<span class="ifp-pill p-esta"><i class="bi bi-laptop"></i> Esta computadora</span>' + pills;
     var v = corta(e.version);
     if (ultima && ultima.version && e.version) {
       pills += comparar(e.version, ultima.version) >= 0 ? '<span class="ifp-pill p-aldia">Al día</span>' : '<span class="ifp-pill p-actual"><i class="bi bi-arrow-up-circle"></i> Actualizar a ' + esc(ultima.version) + '</span>';
@@ -523,5 +540,5 @@
   };
   w.iasynPanelFirma.__v = VERSION_PANEL;
   /* Solo para pruebas automáticas (no cambia nada). */
-  w.iasynPanelFirma.__prueba = { comparar: comparar, nombreDeId: nombreDeId, hace: hace, corta: corta, ventanaCodigo: ventanaCodigo };
+  w.iasynPanelFirma.__prueba = { miPc: function () { return miPc; }, comparar: comparar, nombreDeId: nombreDeId, hace: hace, corta: corta, ventanaCodigo: ventanaCodigo };
 })(window, document);

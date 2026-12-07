@@ -6218,6 +6218,20 @@ window.auroPlanGuardarPlanClinicoConUXPlanJS = guardarPlanClinicoConUX;
 
     async function verFirmadaDesdePlan(){
         const idEsperado = idAtencionActiva();
+        /* IASYN 2.18.0 · Chrome solo deja abrir la pestaña del PDF si se abre
+           enseguida del clic. Antes se consultaba primero al servidor y, si
+           Google tardaba más de ~5 s, Chrome bloqueaba la pestaña en silencio.
+           Si el botón ya dice FIRMADA, se abre de inmediato y el estado se
+           refresca después. */
+        if(texto(estadoActual.estado).toUpperCase() === 'FIRMADA' && estadoActual.id_receta && texto(estadoActual.id_atencion) === texto(idEsperado)){
+            const apiRapida = apiRecetas();
+            if(apiRapida && typeof apiRapida.abrirDocumentoFirmado === 'function'){
+                const abriendo = apiRapida.abrirDocumentoFirmado(estadoActual.id_receta);
+                sincronizar(false);
+                try{ await abriendo; }catch(error){ console.warn('IASYN PLAN FIRMA RECETA: no se pudo abrir el documento firmado.',error); }
+                return;
+            }
+        }
         const estado = await sincronizar(true);
         if(!estado || idAtencionActiva() !== idEsperado) return;
         if(texto(estado.estado).toUpperCase() !== 'FIRMADA' || !estado.id_receta) return;
