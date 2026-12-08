@@ -212,3 +212,20 @@ body .readonly-pill{background:var(--iasyn-suave) !important;border-color:rgba(v
   body .cardx.stat small{font-size:12px !important;line-height:1.25;}
   body .cardx.stat h3{font-size:22px !important;margin:2px 0 0 !important;overflow-wrap:anywhere;}
 }
+/* 2.21.0 · Tarjetas de números de Inicio alineadas (igual que AUROSANAX 1.9.0 + misma altura):
+   todos los números a la MISMA altura (unos títulos ocupan 2 líneas y otros 1) y tarjetas del mismo alto en cada fila. */
+.row:has(>[class*="col-md"]>.cardx.stat){display:flex;flex-wrap:wrap;}
+.row>[class*="col-md"]:has(>.cardx.stat){display:flex;}
+.row>[class*="col-md"]>.cardx.stat{flex:1 1 auto;width:100%;}
+@media (min-width:577px){
+  body .cardx.stat{align-items:flex-start !important;}
+  body .cardx.stat .stat-icon{margin-top:2px;}
+  body .cardx.stat small{display:block;min-height:2.7em;line-height:1.35;}
+  body .cardx.stat h3{margin:4px 0 0 !important;line-height:1.1;}
+}
+@media (min-width:577px) and (max-width:991px){
+  .row>[class*="col-md"]:has(>.cardx.stat){flex:1 0 30%;max-width:none;}
+}
+@media (max-width:576px){
+  body .cardx.stat small{min-height:2.5em;}
+}
