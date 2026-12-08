@@ -1342,7 +1342,7 @@
 <div class="modalx" id="modalConfig" onclick="cerrarModal(event)"><div class="modal-panel" onclick="event.stopPropagation()"><div class="modal-head"><h5 id="modalTitle">Nuevo registro</h5><button class="modal-close" onclick="cerrarModal()"><i class="bi bi-x-lg"></i></button></div><div class="modal-bodyx" id="modalBody"></div></div></div>
 
 <script src="iasyn-config.js?v=2.16.0"></script>
-<script src="iasyn-capa.js?v=2.19.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.20.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
   const API_URL = String(
     (window.IASYN_CONFIG && window.IASYN_CONFIG.apiUrl) || ''
@@ -2316,7 +2316,21 @@ function showSecurityPanel(id,btn){
         </div>
         <div class="col-md-4">
           <label class="form-label fw-bold">Precio</label>
-          <input id="servPrecio" class="form-control" value="${safeText(s.precio || '')}" placeholder="Opcional">
+          <input id="servPrecio" class="form-control" value="${safeText(s.precio || '')}" placeholder="Opcional" oninput="servCalcularGanancia()">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-bold">¿Cuánto gastas en materiales?</label>
+          <input id="servCostoInsumos" type="number" min="0" step="0.01" inputmode="decimal" class="form-control" value="${safeText(s.costo_insumos ?? '')}" placeholder="0.00" oninput="servCalcularGanancia()">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-bold">Otros costos <span class="text-muted fw-normal">(opcional)</span></label>
+          <input id="servOtrosCostos" type="number" min="0" step="0.01" inputmode="decimal" class="form-control" value="${safeText(s.otros_costos ?? '')}" placeholder="0.00" oninput="servCalcularGanancia()">
+        </div>
+        <div class="col-md-4 d-flex align-items-end">
+          <div id="servGanancia" class="serv-ganancia" aria-live="polite"></div>
+        </div>
+        <div class="col-12" style="margin-top:4px">
+          <small class="text-muted">Insumos que usas en cada servicio (guantes, gel, material). La comisión del médico se calcula sola con su condición en Finanzas. Vacío = 0.</small>
         </div>
         <div class="col-md-4">
           <label class="form-label fw-bold">Estado</label>
@@ -2345,6 +2359,7 @@ function showSecurityPanel(id,btn){
           <textarea id="servObservacion" class="form-control" rows="2" placeholder="Opcional">${safeText(s.observacion || '')}</textarea>
         </div>
       </div>
+      <style>.serv-ganancia{width:100%;min-height:44px;display:flex;flex-direction:column;justify-content:center;padding:8px 14px;border-radius:14px;background:var(--iasyn-suave,#f0fdf4);font-family:var(--iasyn-letra,Inter,system-ui,sans-serif)}.serv-ganancia span{font-size:11.5px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em}.serv-ganancia b{font-size:18px;font-weight:700;letter-spacing:-.01em}.serv-ganancia.bien b{color:#15803d}.serv-ganancia.mal{background:#fef2f2}.serv-ganancia.mal b{color:#dc2626}</style>
       <div id="servMsg" class="notice mt-3">Los cambios se guardan de forma segura en la nube de la clínica.</div>
       <div class="d-flex justify-content-end gap-2 mt-3">
         <button class="btn-line" onclick="cerrarModal()">Cancelar</button>
@@ -2354,6 +2369,19 @@ function showSecurityPanel(id,btn){
       </div>
     `;
     modalConfig.classList.add('show');
+    servCalcularGanancia();
+  }
+
+  /* 2.20.0: «Te queda» = precio − materiales − otros costos (antes de la comisión del médico). */
+  function servCalcularGanancia(){
+    const caja = document.getElementById('servGanancia');
+    if(!caja) return;
+    const num = id => { const v = parseFloat(String(document.getElementById(id)?.value || '').replace('$','').replace(',','.')); return isFinite(v) ? v : 0; };
+    const precio = num('servPrecio'), costo = num('servCostoInsumos') + num('servOtrosCostos');
+    if(!precio && !costo){ caja.className = 'serv-ganancia'; caja.innerHTML = '<span>Te queda</span><b style="color:#9ca3af">—</b>'; return; }
+    const queda = Math.round((precio - costo) * 100) / 100;
+    caja.className = 'serv-ganancia ' + (queda >= 0 ? 'bien' : 'mal');
+    caja.innerHTML = '<span>' + (queda >= 0 ? 'Te queda por servicio' : 'Pierdes por servicio') + '</span><b>' + (queda < 0 ? '−' : '') + '$' + Math.abs(queda).toFixed(2) + '</b>';
   }
 
   async function guardarServiciosMedico(id_medico){
@@ -2458,6 +2486,8 @@ function showSecurityPanel(id,btn){
       descripcion: document.getElementById('servDescripcion').value.trim(),
       duracion_minutos: document.getElementById('servDuracion').value,
       precio: document.getElementById('servPrecio').value.trim(),
+      costo_insumos: (document.getElementById('servCostoInsumos')?.value || '').trim(),
+      otros_costos: (document.getElementById('servOtrosCostos')?.value || '').trim(),
       estado: document.getElementById('servEstado').value || 'Activo',
       orden: document.getElementById('servOrden').value.trim(),
       requiere_consentimiento: document.getElementById('servConsentimiento').value || 'No',
