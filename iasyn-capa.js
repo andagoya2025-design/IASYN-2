@@ -1479,7 +1479,7 @@
  * REGLA al subir cualquier versión: cambiar version.json + IASYN_VERSION (aquí abajo) + ?v= de iasyn-capa.js en las pantallas. */
 (function (w, d) {
   'use strict';
-  var IASYN_VERSION = '2.23.0';
+  var IASYN_VERSION = '2.23.1';
   w.IASYN_VERSION = IASYN_VERSION;
   if (!w.fetch || w.__iasynActualizador) return; w.__iasynActualizador = true;
   function mayor(a, b) {
@@ -1543,17 +1543,23 @@
     if (rol !== 'ADMINISTRADOR') return;
     var clave = 'iasyn_scrib_numero';
     function pintar(n) { if (n) { v.textContent = 'v' + IASYN_VERSION + ' · Cloud ' + n; v.title = 'Versión del sistema IASYN · Cloud ' + n; } }
-    try { var g = sessionStorage.getItem(clave); if (g) { pintar(g); return; } } catch (_e) {}
-    setTimeout(function () {
+    /* 2.23.1 · muestra al instante el último número conocido y SIEMPRE vuelve a preguntar (al abrir, al recargar
+       y al volver a la pestaña, máx. 1 vez por minuto): al pegar un SCRIB nuevo el número cambia solo. */
+    try { var g = sessionStorage.getItem(clave); if (g) pintar(g); } catch (_e) {}
+    var ultima = 0;
+    function preguntar() {
+      if (Date.now() - ultima < 60000) return; ultima = Date.now();
       var api = String((w.IASYN_CONFIG && w.IASYN_CONFIG.apiUrl) || w.API_URL || '').trim();
       if (!api) return;
-      fetch(api + (api.indexOf('?') === -1 ? '?' : '&') + 'accion=iasynInstaladorEstado&t=' + Date.now()).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      fetch(api + (api.indexOf('?') === -1 ? '?' : '&') + 'accion=iasynInstaladorEstado&t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         var n = j && parseInt(j.scrib, 10);
         if (!n) return;
         try { sessionStorage.setItem(clave, String(n)); } catch (_e) {}
         pintar(String(n));
       }).catch(function () {});
-    }, 2500);
+    }
+    setTimeout(preguntar, 2500);
+    d.addEventListener('visibilitychange', function () { if (!d.hidden) preguntar(); });
   }
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', ponerVersion); else ponerVersion();
 })(window, document);
