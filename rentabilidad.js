@@ -1,5 +1,9 @@
 /* ============================================================
- * IASYN 2 · 2.22.0 · FINANZAS ÉLITE (08/12/2026; 2.21.0 fue la primera versión)
+ * IASYN 2 · 2.23.0 · FINANZAS COMPLETAS (08/12/2026; 2.21.0 primera versión, 2.22.0 élite)
+ * 2.23.0: no dice «pérdida» en un periodo que no terminó; ganancia real vs. lo que queda en caja (depreciación = no sale de caja);
+ * «aún sin datos para comparar»; equilibrio con precios de lista; costo por hora abierta; 12 meses; gastos por categoría;
+ * meta mensual; avisos con botón; pago a médicos con ejemplo en vivo; calculadora de depreciación; resumen viejo escondido;
+ * fechas «1 ago 2026» en la tabla de gastos. Lo nuevo usa «iasynFinanzasPanorama» (SCRIB 38); sin él, todo lo de 2.22.0 sigue igual.
  * «💰 Rentabilidad» (Configuración › Finanzas) y «🧾 Cierre de caja» (Finanzas y Secretaría › Caja).
  * Interactivo: periodo con un toque (Hoy · Semana · Mes · Año · Más) y flechas ‹ ›, tarjetas que se abren,
  * pestañas Servicios · Médicos · Caja · Costos, filas que se despliegan, accesos para configurar.
@@ -10,7 +14,7 @@
 (function (w, d) {
   'use strict';
   if (w.__iasynRentabilidad) return;
-  w.__iasynRentabilidad = '2.22.0';
+  w.__iasynRentabilidad = '2.23.0';
 
   /* ---------- utilidades ---------- */
   function $(id) { return d.getElementById(id); }
@@ -171,6 +175,42 @@
       '.irt-modal>.irt-card{width:100%;max-width:760px;max-height:94vh;overflow:auto;margin:0;border-radius:26px 26px 0 0;padding-bottom:calc(22px + env(safe-area-inset-bottom));animation:irtUp .25s ease}',
       '@keyframes irtUp{from{transform:translateY(40px);opacity:.5}to{transform:none;opacity:1}}',
       '@media (min-width:760px){.irt-modal{align-items:center}.irt-modal>.irt-card{border-radius:26px}}',
+      '.irt-hero.falta{background:linear-gradient(135deg,#b45309,#f59e0b);box-shadow:0 18px 40px rgba(217,119,6,.25)}',
+      '.irt-hero-sub{position:relative;z-index:1;margin-top:10px;font-size:13.5px;font-weight:650;opacity:.95;line-height:1.45}',
+      '.irt-hero-caja{position:relative;z-index:1;margin-top:14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:10px 12px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}',
+      '.irt-hero-caja span{font-weight:800;font-size:13.5px}.irt-hero-caja b{font-size:20px;font-variant-numeric:tabular-nums}.irt-hero-caja small{grid-column:1/-1;opacity:.85;font-size:12px}',
+      '.irt-hora{display:flex;gap:10px;align-items:flex-start;background:#f8fafc;border:1px solid #eef2f7;border-radius:18px;padding:12px 14px;margin:-4px 0 14px;font-size:13.5px;font-weight:650;line-height:1.45}',
+      '.irt-hora i{font-style:normal;font-size:18px}.irt-hora small{color:#94a3b8;font-weight:700}',
+      '.irt-avisos{display:grid;gap:8px;margin-top:14px}',
+      '.irt-aviso{display:flex;gap:10px;align-items:center;background:#fffbeb;border:1px solid #fde68a;border-radius:18px;padding:10px 12px;font-size:13.5px;font-weight:700;line-height:1.4}',
+      '.irt-aviso i{font-style:normal;font-size:18px}.irt-aviso span{flex:1}.irt-aviso .irt-btn{flex:0 0 auto}',
+      '.irt-gs{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;margin-top:16px}',
+      '.irt-g{border:1px solid #eef2f7;border-radius:22px;padding:14px;background:#fff}',
+      '.irt-g-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.irt-g-h h6{margin:0;font-weight:900;font-size:14.5px}',
+      '.irt-g-h span{font-size:12px;color:#64748b;font-weight:750;display:flex;align-items:center;gap:6px}',
+      '.irt-g-k1,.irt-g-k2{display:inline-block;width:12px;height:12px;border-radius:4px}.irt-g-k1{background:' + C1 + '}.irt-g-k2{background:#e11d48;height:3px;border-radius:2px;margin-left:8px}',
+      '.irt-g svg{width:100%;height:auto;display:block}',
+      '.irt-g-bar{fill:' + C1 + ';opacity:.85}.irt-g-ln{fill:none;stroke:#e11d48;stroke-width:2.5;stroke-linejoin:round}.irt-g-pt{fill:#fff;stroke:#e11d48;stroke-width:2}',
+      '.irt-g-ax{stroke:#e2e8f0}.irt-g-lb{font-size:11px;fill:#94a3b8;font-weight:700}',
+      '.irt-dona{display:flex;gap:14px;align-items:center}.irt-dona svg{width:150px;flex:0 0 150px}',
+      '.irt-d-t{font-size:15px;font-weight:900;fill:#0f172a}.irt-d-s{font-size:10px;fill:#94a3b8;font-weight:700}',
+      '.irt-leys{flex:1;min-width:0;display:grid;gap:6px}',
+      '.irt-ley{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;gap:8px;align-items:center;font-size:12.5px}',
+      '.irt-ley i{width:10px;height:10px;border-radius:3px}.irt-ley span{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.irt-ley em{font-style:normal;font-size:10.5px;background:#eef2ff;color:#4338ca;border-radius:99px;padding:1px 6px;margin-left:4px}',
+      '.irt-ley b{font-variant-numeric:tabular-nums}.irt-ley small{color:#94a3b8;font-weight:750;min-width:34px;text-align:right}',
+      '.irt-como{margin-top:12px;border:1px solid #eef2f7;border-radius:16px;padding:10px 14px;background:#fff}',
+      '.irt-como summary{cursor:pointer;font-weight:850;color:' + C1 + ';font-size:13.5px}.irt-como ul{margin:10px 0 2px;padding-left:18px;font-size:13px;line-height:1.55;color:#334155}',
+      '.irt-meds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}',
+      '.irt-med{border:1px solid #eef2f7;border-radius:20px;padding:14px;background:#fff}.irt-med.sin{border-color:#fde68a;background:#fffdf5}',
+      '.irt-med strong{display:block;font-size:15px}.irt-med p{margin:4px 0 10px;color:#64748b;font-weight:700;font-size:13px}',
+      '.irt-ej{background:rgba(' + RGB + ',.06);border-radius:14px;padding:10px 12px;font-size:13px;font-weight:700;line-height:1.45;margin-bottom:10px}',
+      '.irt-calc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:10px;align-items:end}',
+      '.irt-calc label{display:block;font-weight:800;font-size:12.5px;color:#64748b;margin:0}',
+      '.irt-calc input{width:100%;border:1.5px solid #cbd5e1;border-radius:14px;padding:10px 12px;font:inherit;font-weight:800;min-height:46px}',
+      '.irt-calc-r{margin-top:10px;font-size:14px;font-weight:800}',
+      '#finanzas td{white-space:nowrap}#finanzas td:nth-child(1),#finanzas td:nth-child(2){white-space:normal}',
+      '.irt-clasico{display:flex;justify-content:center;margin:-6px 0 20px}',
+      '@media (max-width:767px){.irt-gs,.irt-meds{grid-template-columns:1fr}.irt-dona{flex-direction:column}.irt-calc{grid-template-columns:1fr}.irt-aviso{flex-wrap:wrap}.irt-aviso .irt-btn{width:100%}}',
       '@media (max-width:767px){.irt-card{padding:16px;border-radius:22px}.irt-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.irt-kpi b{font-size:19px}',
       '.irt-hero{padding:18px}.irt-hero .big{font-size:32px}.irt-ideas{grid-template-columns:1fr}.irt-seg button{font-size:12.5px;padding:9px 2px}',
       '.irt-formas{grid-template-columns:1fr}.irt-total b{font-size:16px}.irt-mini{grid-template-columns:repeat(2,minmax(0,1fr))}}'
@@ -232,8 +272,9 @@
     else return true;
     return iso(sig) > h;
   }
-  function chipVar(pct, sobreFondo) {
-    if (pct === null || pct === undefined || pct === '') return sobreFondo ? '' : '<span class="irt-var irt-eq">sin comparación</span>';
+  function chipVar(pct, sobreFondo, antes) {
+    if (antes !== undefined && !num(antes)) return sobreFondo ? '' : '<span class="irt-var irt-eq">aún sin datos para comparar</span>';
+    if (pct === null || pct === undefined || pct === '') return sobreFondo ? '' : '<span class="irt-var irt-eq">aún sin datos para comparar</span>';
     var p = num(pct);
     if (sobreFondo) return '<span class="irt-pill">' + (p > 0 ? '▲ +' : (p < 0 ? '▼ ' : '= ')) + pctTxt(p) + ' vs. periodo anterior</span>';
     if (p === 0) return '<span class="irt-var irt-eq">= igual</span>';
@@ -243,12 +284,13 @@
     var a = j.actual || {}, c = j.comparacion || {}, out = [];
     var serv = (a.por_servicio || []).filter(function (s) { return num(s.cobras) > 0; });
     if (!num(a.numero_atenciones)) return [['📭', 'No hay atenciones en este periodo. Prueba con otro con las flechas ‹ ›.', '']];
-    if (c.facturacion_pct !== null && c.facturacion_pct !== undefined) {
+    var antI = j.anterior || {};
+    if (c.facturacion_pct !== null && c.facturacion_pct !== undefined && num(antI.facturacion)) {
       var f = num(c.facturacion_pct);
       if (f > 0) out.push(['📈', 'Facturaste ' + pctTxt(f) + ' más que en el periodo anterior.', 'bien']);
       else if (f < 0) out.push(['📉', 'Facturaste ' + pctTxt(Math.abs(f)) + ' menos que en el periodo anterior.', 'mal']);
     }
-    if (c.utilidad_pct !== null && c.utilidad_pct !== undefined && num(c.utilidad_pct) !== 0) {
+    if (c.utilidad_pct !== null && c.utilidad_pct !== undefined && num(c.utilidad_pct) !== 0 && num(antI.facturacion)) {
       var u = num(c.utilidad_pct);
       out.push(u > 0 ? ['💚', 'Tu ganancia subió ' + pctTxt(u) + '.', 'bien'] : ['⚠️', 'Tu ganancia bajó ' + pctTxt(Math.abs(u)) + '.', 'mal']);
     }
@@ -265,18 +307,97 @@
     if (med.length > 1) out.push(['🩺', txt(med[0].nombre) + ' es quien más facturó (' + plata(med[0].cobras) + ').', '']);
     return out.slice(0, 6);
   }
+  function abierto(j) { var h = hoyISO(); return txt(j.desde) <= h && h <= txt(j.hasta); }
+  /* Equilibrio: con los cobros del periodo (SCRIB 37) o, si no hay, con los precios de lista de Servicios (SCRIB 38). */
+  function equilibrio(j) {
+    var a = j.actual || {}, need = num(a.consultas_para_cubrir_gastos);
+    if (need > 0) return { n: need, base: 'tus cobros' };
+    var sv = ((R.pan && R.pan.servicios) || []).filter(function (x) { return num(x.precio) > 0; });
+    if (!sv.length) return null;
+    var contrib = sv.reduce(function (t, x) { return t + num(x.precio) - num(x.costo); }, 0) / sv.length;
+    var precio = sv.reduce(function (t, x) { return t + num(x.precio); }, 0) / sv.length;
+    var gf = num(a.gastos_fijos) + num(a.gastos_periodicos);
+    if (contrib <= 0 || gf <= 0) return null;
+    return { n: Math.ceil(gf / contrib), base: 'consultas de ' + plata(precio) + ' (precio de lista)' };
+  }
   function hero(j) {
-    var a = j.actual || {}, c = j.comparacion || {}, u = num(a.utilidad), et = etiqueta(j);
-    var titulo = u >= 0 ? 'Ganancia de ' + et : 'Pérdida de ' + et;
-    var meta = '';
-    var need = num(a.consultas_para_cubrir_gastos), at = num(a.numero_atenciones);
-    if (need > 0) {
-      var pc = Math.max(4, Math.min(100, Math.round(at / need * 100)));
-      meta = '<div class="irt-meta"><div class="irt-meta-t"><span>' + at + ' de ' + need + ' consultas para cubrir tus gastos fijos</span><span>' + (at >= need ? '✔ Cubiertos' : 'Faltan ' + (need - at)) + '</span></div><div class="irt-barra"><i style="width:' + pc + '%"></i></div></div>';
-    } else if (at) {
-      meta = '<div class="irt-meta"><div class="irt-meta-t"><span>' + at + ' atenciones · margen ' + pctTxt(a.margen_pct) + '</span></div></div>';
+    var a = j.actual || {}, c = j.comparacion || {}, u = num(a.utilidad), et = etiqueta(j), ab = abierto(j);
+    var nc = num(R.pan && R.pan.no_caja_periodo), caja = u + nc;
+    var cls = '', titulo, grande, sub = '';
+    if (u >= 0) { titulo = (ab ? 'Vas ganando · ' : 'Ganancia de ') + et; grande = plata(u); }
+    else if (ab) {
+      cls = ' falta'; titulo = 'Te falta cubrir los gastos de ' + et; grande = plata(-u);
+      sub = '<div class="irt-hero-sub">' + (num(a.facturacion) ? 'Llevas facturado ' + plata(a.facturacion) + ' de ' + plata(a.total_costos) + ' que cuestan tus gastos.' : 'Gastos de ' + et + ': ' + plata(a.total_costos) + '. Todavía no hay cobros.') + ' El periodo no ha terminado.</div>';
+    } else { cls = ' mal'; titulo = 'Pérdida de ' + et; grande = plata(-u); }
+    var ant = j.anterior || {}, pill = chipVar(c.utilidad_pct, true, ant.facturacion);
+    var cajaTxt = nc > 0 ? '<div class="irt-hero-caja"><span>💵 Lo que queda en caja</span><b>' + plata(caja) + '</b><small>sin ' + plata(nc) + ' de depreciación (no sale de caja)</small></div>' : '';
+    var meta = '', eq = equilibrio(j), at = num(a.numero_atenciones);
+    if (eq) {
+      var pc = Math.max(3, Math.min(100, Math.round(at / eq.n * 100)));
+      meta = '<div class="irt-meta"><div class="irt-meta-t"><span>' + at + ' de ' + eq.n + ' ' + (eq.base === 'tus cobros' ? 'consultas' : esc(eq.base)) + ' para cubrir tus gastos fijos</span><span>' + (at >= eq.n ? '✔ Cubiertos' : 'Faltan ' + (eq.n - at)) + '</span></div><div class="irt-barra"><i style="width:' + pc + '%"></i></div></div>';
     }
-    return '<div class="irt-hero' + (u < 0 ? ' mal' : '') + '"><small>' + esc(cap(titulo)) + '</small><span class="big">' + plata(Math.abs(u)) + '</span>' + chipVar(c.utilidad_pct, true) + meta + '</div>';
+    var mm = num(R.pan && R.pan.meta_mensual);
+    if (mm > 0 && R.tipo === 'mes') {
+      var pm = Math.max(3, Math.min(100, Math.round(Math.max(0, u) / mm * 100)));
+      meta += '<div class="irt-meta"><div class="irt-meta-t"><span>🎯 Meta del mes ' + plata(mm) + '</span><span>' + (u >= mm ? '✔ Lograda' : pm + ' %') + '</span></div><div class="irt-barra"><i style="width:' + pm + '%"></i></div></div>';
+    }
+    return '<div class="irt-hero' + cls + '"><small>' + esc(cap(titulo)) + '</small><span class="big">' + grande + '</span>' + pill + sub + cajaTxt + meta + '</div>';
+  }
+  /* Costo de tener abierto: gastos fijos del mes ÷ horas abiertas del mes. */
+  function costoHora() {
+    var p = R.pan; if (!p) return '';
+    var gf = (p.gastos_mes || []).filter(function (g) { return /fijo|peri/i.test(g.tipo); }).reduce(function (t, g) { return t + num(g.mensual); }, 0);
+    var h = num(p.horas_mes);
+    if (!gf) return '';
+    if (!h) return '<div class="irt-hora"><i>⏱️</i><span>Para saber cuánto te cuesta cada hora abierta, carga tus horarios en <b>Disponibilidad</b> o las «horas al mes» en Parámetros.</span></div>';
+    var ch = gf / h, sv = ((p.servicios || []).filter(function (x) { return num(x.minutos) > 0; })[0]) || null;
+    return '<div class="irt-hora"><i>⏱️</i><span>Cada hora abierta te cuesta <b>' + plata(ch) + '</b>' + (sv ? ' · una ' + esc(sv.nombre.toLowerCase()) + ' de ' + num(sv.minutos) + ' min, <b>' + plata(ch * num(sv.minutos) / 60) + '</b>' : '') + '. <small>(' + plata(gf) + ' de gastos ÷ ' + num(h).toLocaleString('es-EC') + ' h abiertas en ' + MESES[+p.mes.slice(5, 7) - 1] + ')</small></span></div>';
+  }
+  function avisos() {
+    var p = R.pan; if (!p) return '';
+    var out = [];
+    var sinCond = (p.medicos || []).filter(function (m) { return !m.condicion; });
+    if (sinCond.length) out.push(['👩‍⚕️', 'Falta la forma de pago de ' + sinCond.length + (sinCond.length === 1 ? ' médico' : ' médicos') + ': sin eso la ganancia sale más alta.', 'Ponerla', 'data-ir-medcard="1"']);
+    var sinPrecio = (p.servicios || []).filter(function (x) { return !num(x.precio); });
+    if (sinPrecio.length) out.push(['🏷️', sinPrecio.length + (sinPrecio.length === 1 ? ' servicio no tiene precio' : ' servicios no tienen precio') + ': ' + sinPrecio.map(function (x) { return x.nombre; }).slice(0, 4).join(', ') + '.', 'Poner precio', 'data-ir="servicios"']);
+    var sim = (p.gastos_mes || []).filter(function (g) { return g.simulacro && num(g.mensual); });
+    if (sim.length) out.push(['🧪', sim.length + ' gastos dicen «simulacro» o «prueba» y suman ' + plata(sim.reduce(function (t, g) { return t + num(g.mensual); }, 0)) + ' al mes. Si no son reales, pausa (⏸) esos gastos.', 'Ver gastos', 'data-ir-gastos="1"']);
+    if (!out.length) return '';
+    return '<div class="irt-avisos">' + out.map(function (x) { return '<div class="irt-aviso"><i>' + x[0] + '</i><span>' + esc(x[1]) + '</span><button type="button" class="irt-btn ln sm" ' + x[3] + '>' + x[2] + '</button></div>'; }).join('') + '</div>';
+  }
+  var MES3U = MES3;
+  function grafico12() {
+    var p = R.pan; if (!p || !(p.meses || []).length) return '';
+    var ms = p.meses, W = 640, H = 200, pad = 26, n = ms.length, bw = (W - pad * 2) / n;
+    var max = Math.max.apply(null, ms.map(function (m) { return Math.max(num(m.facturacion), num(m.costos)); }).concat([1]));
+    var y = function (v) { return H - 24 - (num(v) / max) * (H - 44); };
+    var barras = ms.map(function (m, i) { var x = pad + i * bw + bw * .18, h = H - 24 - y(m.facturacion); return '<rect x="' + x.toFixed(1) + '" y="' + y(m.facturacion).toFixed(1) + '" width="' + (bw * .64).toFixed(1) + '" height="' + Math.max(0, h).toFixed(1) + '" rx="5" class="irt-g-bar"><title>' + esc(MES3U[+m.mes.slice(5, 7) - 1] + ' ' + m.mes.slice(0, 4)) + ': facturado ' + plata(m.facturacion) + ' · gastos ' + plata(m.costos) + '</title></rect>'; }).join('');
+    var linea = ms.map(function (m, i) { return (i ? 'L' : 'M') + (pad + i * bw + bw / 2).toFixed(1) + ' ' + y(m.costos).toFixed(1); }).join(' ');
+    var puntos = ms.map(function (m, i) { return '<circle cx="' + (pad + i * bw + bw / 2).toFixed(1) + '" cy="' + y(m.costos).toFixed(1) + '" r="3" class="irt-g-pt"/>'; }).join('');
+    var labels = ms.map(function (m, i) { return '<text x="' + (pad + i * bw + bw / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" class="irt-g-lb">' + MES3U[+m.mes.slice(5, 7) - 1] + '</text>'; }).join('');
+    return '<div class="irt-g"><div class="irt-g-h"><h6>📈 Últimos 12 meses</h6><span><i class="irt-g-k1"></i>Facturado <i class="irt-g-k2"></i>Gastos</span></div><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Facturado y gastos de los últimos 12 meses">' +
+      '<line x1="' + pad + '" x2="' + (W - pad) + '" y1="' + (H - 24) + '" y2="' + (H - 24) + '" class="irt-g-ax"/>' + barras + '<path d="' + linea + '" class="irt-g-ln"/>' + puntos + labels + '</svg></div>';
+  }
+  var PALETA = ['var(--iasyn-c1,var(--primary,#8b1e5a))', '#0ea5e9', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#64748b', '#14b8a6', '#eab308', '#ec4899'];
+  function dona() {
+    var p = R.pan; if (!p || !(p.gastos_categoria || []).length) return '';
+    var cats = p.gastos_categoria, tot = cats.reduce(function (t, c) { return t + num(c.mensual); }, 0); if (!tot) return '';
+    var r = 62, C = 2 * Math.PI * r, off = 0;
+    var arcos = cats.map(function (c, i) { var l = num(c.mensual) / tot * C, s = '<circle r="' + r + '" cx="80" cy="80" fill="none" stroke="' + PALETA[i % PALETA.length] + '" stroke-width="24" stroke-dasharray="' + l.toFixed(2) + ' ' + (C - l).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 80 80)"><title>' + esc(c.categoria) + ': ' + plata(c.mensual) + '</title></circle>'; off += l; return s; }).join('');
+    var nc = {}; (p.gastos_mes || []).forEach(function (g) { if (g.no_caja) nc[g.categoria] = 1; });
+    var ley = cats.map(function (c, i) { return '<div class="irt-ley"><i style="background:' + PALETA[i % PALETA.length] + '"></i><span>' + esc(c.categoria) + (nc[c.categoria] ? ' <em>no sale de caja</em>' : '') + '</span><b>' + plata(c.mensual) + '</b><small>' + Math.round(num(c.mensual) / tot * 100) + ' %</small></div>'; }).join('');
+    return '<div class="irt-g"><div class="irt-g-h"><h6>🧾 Tus gastos del mes por categoría</h6></div><div class="irt-dona"><svg viewBox="0 0 160 160" role="img" aria-label="Gastos por categoría">' + arcos + '<text x="80" y="76" text-anchor="middle" class="irt-d-t">' + plata(tot) + '</text><text x="80" y="94" text-anchor="middle" class="irt-d-s">al mes</text></svg><div class="irt-leys">' + ley + '</div></div></div>';
+  }
+  function comoSeCalcula() {
+    return '<details class="irt-como"><summary>¿Cómo se calcula?</summary><ul>' +
+      '<li><b>Facturado:</b> lo que se cobró por las atenciones del periodo (por fecha de atención), aunque te lo paguen después.</li>' +
+      '<li><b>Dinero que entró:</b> lo que de verdad entró a caja en esas fechas (por fecha de pago).</li>' +
+      '<li><b>Te costó todo:</b> materiales y otros costos de cada servicio + pago a médicos + comisión a referidos + gastos fijos y periódicos repartidos por día + gastos variables de esas fechas.</li>' +
+      '<li><b>Ganancia real:</b> facturado − todo lo que te costó (incluye la depreciación de equipos).</li>' +
+      '<li><b>Lo que queda en caja:</b> la ganancia real sin la depreciación, porque esa plata no sale de tu bolsillo cada mes.</li>' +
+      '<li><b>Consultas para cubrir gastos:</b> gastos fijos ÷ lo que te deja cada consulta (precio − costo − pago al médico). Sin cobros, usa tus precios de lista.</li>' +
+      '<li><b>Costo por hora:</b> gastos fijos del mes ÷ horas abiertas del mes (Disponibilidad).</li>' +
+      '<li>Es contabilidad de gestión: no reemplaza la contabilidad tributaria del contador (SRI).</li></ul></details>';
   }
   var KPIS = [
     ['facturado', '🧾', 'Facturado', function (a) { return plata(a.facturacion); }, 'facturacion_pct'],
@@ -289,7 +410,8 @@
   function kpis(j) {
     var a = j.actual || {}, c = j.comparacion || {};
     return '<div class="irt-kpis">' + KPIS.map(function (k) {
-      return '<button type="button" class="irt-kpi' + (R.kpi === k[0] ? ' on' : '') + '" data-kpi="' + k[0] + '"><span class="irt-mas-i">' + (R.kpi === k[0] ? '▲' : '▼') + '</span><small>' + k[1] + ' ' + k[2] + '</small><b>' + k[3](a) + '</b>' + (k[4] ? chipVar(c[k[4]]) : '') + '</button>';
+      var ant = j.anterior || {}, campo = { facturacion_pct: 'facturacion', caja_pct: 'caja_entro', atenciones_pct: 'numero_atenciones' }[k[4]];
+      return '<button type="button" class="irt-kpi' + (R.kpi === k[0] ? ' on' : '') + '" data-kpi="' + k[0] + '"><span class="irt-mas-i">' + (R.kpi === k[0] ? '▲' : '▼') + '</span><small>' + k[1] + ' ' + k[2] + '</small><b>' + k[3](a) + '</b>' + (k[4] ? chipVar(c[k[4]], false, ant[campo]) : '') + '</button>';
     }).join('') + '</div>' + panelKpi(j);
   }
   function lineas(items, total) {
@@ -379,11 +501,12 @@
     else {
       var a = j.actual || {};
       var tabs = [['servicios', '🩺 Servicios', (a.por_servicio || []).length], ['medicos', '👩‍⚕️ Médicos', (a.por_medico || []).length], ['caja', '💵 Caja', ''], ['costos', '📦 Costos', '']];
-      cuerpo = hero(j) + kpis(j) +
+      cuerpo = hero(j) + costoHora() + kpis(j) + avisos() +
         '<div class="irt-ideas">' + ideas(j).map(function (t) { return '<div class="irt-idea ' + t[2] + '"><i>' + t[0] + '</i><span>' + esc(t[1]) + '</span></div>'; }).join('') + '</div>' +
+        (R.pan ? '<div class="irt-gs">' + grafico12() + dona() + '</div>' : (R.panCargando ? '<div class="irt-sk" style="height:150px;border-radius:20px"></div>' : '')) +
         '<div class="irt-tabs">' + tabs.map(function (t) { return '<button type="button" class="' + (R.tab === t[0] ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + (t[2] !== '' ? '<em>' + t[2] + '</em>' : '') + '</button>'; }).join('') + '</div>' +
         '<div>' + contenidoTab(j) + '</div>' +
-        '<div class="irt-nota">ℹ️ ' + esc(txt(j.nota) || 'Contabilidad de gestión (rentabilidad). No reemplaza la contabilidad tributaria del contador (SRI).') + ' Todo cuenta por fecha de atención; «Dinero que entró», por fecha de pago.</div>';
+        '<div class="irt-nota">ℹ️ ' + esc(txt(j.nota) || 'Contabilidad de gestión (rentabilidad). No reemplaza la contabilidad tributaria del contador (SRI).') + ' Todo cuenta por fecha de atención; «Dinero que entró», por fecha de pago.</div>' + comoSeCalcula();
     }
     cont.innerHTML = '<div class="irt-card irt" id="irtRent"><div class="irt-top"><div><h4>💰 Rentabilidad</h4><p>Cuánto cobras, cuánto te cuesta y cuánto ganas</p></div>' +
       '<div style="display:flex;gap:8px"><button type="button" class="irt-ico" id="irtRecargar" title="Actualizar" aria-label="Actualizar">↻</button><button type="button" class="irt-ico" id="irtPdf" title="Descargar PDF" aria-label="PDF"' + (j && !R.cargando ? '' : ' disabled') + '>📄</button></div></div>' +
@@ -399,9 +522,15 @@
     } else p = { tipo: R.tipo, fecha: R.fecha || hoyISO() };
     var n = ++pedidoN;
     R.cargando = true; R.error = ''; R.kpi = ''; R.abiertos = {}; pintarRent(cont);
+    R.pan = null; R.panCargando = false;
     try { var j = await pedir('iasynResumenRango', p); if (n !== pedidoN) return; R.datos = j; }
     catch (e) { if (n !== pedidoN) return; R.datos = null; R.error = txt(e && e.message) || 'No se pudo calcular.'; }
-    R.cargando = false; pintarRent(cont);
+    R.cargando = false; R.panCargando = !!R.datos; pintarRent(cont);
+    if (!R.datos) return;
+    /* 2.23.0 · SCRIB 38: 12 meses, gastos por categoría, depreciación, horas, servicios y médicos. Sin SCRIB 38: se queda como 2.22.0. */
+    try { var pan = await pedir('iasynFinanzasPanorama', { desde: R.datos.desde, hasta: R.datos.hasta }); if (n !== pedidoN) return; R.pan = pan; }
+    catch (_p) { if (n !== pedidoN) return; R.pan = null; }
+    R.panCargando = false; pintarRent(cont); pintarMedicos();
   }
   function montarRent(cont) {
     if (!cont || cont.__irt) return; cont.__irt = 1;
@@ -427,6 +556,7 @@
       var tb = t.closest('[data-tab]');
       if (tb) { R.tab = tb.getAttribute('data-tab'); pintarRent(cont); return; }
       if (t.closest('[data-ir]')) { irA(t.closest('[data-ir]').getAttribute('data-ir')); return; }
+      if (t.closest('[data-ir-medcard]')) { var mc = $('irtMedCont'); if (mc) mc.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       if (t.closest('[data-ir-gastos]')) { var g = $('finGastoNombre'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       var im = t.closest('[data-ir-medico]');
       if (im) {
@@ -630,16 +760,130 @@
   }
   w.iasynAbrirCierreCaja = abrirCierreModal;
 
+  /* ============================================================
+   * 3) PAGO A LOS MÉDICOS (tarjetas) + EJEMPLO EN VIVO
+   * ============================================================ */
+  function precioRef() {
+    var sv = ((R.pan && R.pan.servicios) || []).filter(function (x) { return num(x.precio) > 0; });
+    return sv.length ? num(sv[0].precio) : 40;
+  }
+  function ejemplo(tipo, pct, fijo, hora, precio, minutos) {
+    tipo = String(tipo || '').toLowerCase(); precio = num(precio) || 40; minutos = num(minutos) || 30;
+    var paga = /porc/.test(tipo) ? precio * num(pct) / 100 : (/fijo/.test(tipo) ? num(fijo) : (/hora/.test(tipo) ? num(hora) * minutos / 60 : 0));
+    if (!paga) return '';
+    return 'Si cobras ' + plata(precio) + ', el médico recibe ' + plata(paga) + ' y a ti te quedan ' + plata(precio - paga) + '.';
+  }
+  function textoCond(c) {
+    if (!c) return 'Sin forma de pago';
+    var t = String(c.tipo || '').toLowerCase();
+    if (/porc/.test(t)) return num(c.porcentaje).toLocaleString('es-EC') + ' % de cada cobro';
+    if (/fijo/.test(t)) return plata(c.valor_fijo) + ' por cada servicio';
+    if (/hora/.test(t)) return plata(c.valor_hora) + ' por hora';
+    return c.tipo || 'Configurada';
+  }
+  function pintarMedicos() {
+    var cont = $('irtMedCont'); if (!cont) return;
+    var p = R.pan;
+    if (!p) { cont.style.display = 'none'; return; }
+    cont.style.display = '';
+    var meds = p.medicos || [], sv = ((p.servicios || []).filter(function (x) { return num(x.precio) > 0; })[0]) || {};
+    var cards = meds.length ? meds.map(function (m) {
+      var c = m.condicion, ej = c ? ejemplo(c.tipo, c.porcentaje, c.valor_fijo, c.valor_hora, sv.precio, sv.minutos) : '';
+      return '<div class="irt-med' + (c ? '' : ' sin') + '"><strong>' + esc(m.nombre) + '</strong><p>' + (c ? '✅ ' : '⚠️ ') + esc(textoCond(c)) + '</p>' + (ej ? '<div class="irt-ej">💡 ' + esc(ej) + '</div>' : '') +
+        '<button type="button" class="irt-btn ' + (c ? 'ln ' : '') + 'sm" data-ir-medico="' + esc(m.id_medico) + '">' + (c ? '✏️ Cambiar' : '➕ Poner su forma de pago') + '</button></div>';
+    }).join('') : '<div class="irt-vacio">No hay médicos activos.</div>';
+    cont.innerHTML = '<div class="irt-top"><div><h4>👩‍⚕️ Pago a los médicos</h4><p>Cuánto recibe cada médico por lo que atiende</p></div></div><div class="irt-meds">' + cards + '</div>';
+  }
+  /* Formulario viejo de condición: solo se ve la casilla del tipo elegido + ejemplo en vivo. */
+  function mejorarFormMedico() {
+    var tipo = $('finMedicoTipoPago'); if (!tipo || tipo.__irt) return; tipo.__irt = 1;
+    var cajas = { porcentaje: $('finMedicoPorcentaje'), fijo: $('finMedicoValorFijo'), hora: $('finMedicoValorHora') };
+    var ej = d.createElement('div'); ej.className = 'irt-ej irt'; ej.id = 'irtMedEj'; ej.style.marginTop = '12px';
+    var ancla = cajas.hora && cajas.hora.closest('[class*="col-"]');
+    if (ancla && ancla.parentNode) ancla.parentNode.insertBefore(ej, ancla.nextSibling);
+    var col = function (el) { return el && el.closest('[class*="col-"]'); };
+    var actualizar = function () {
+      var t = String(tipo.value || '').toLowerCase();
+      Object.keys(cajas).forEach(function (k) { var c = col(cajas[k]); if (c) c.style.display = t.indexOf(k) >= 0 || (k === 'hora' && /hora/.test(t)) ? '' : 'none'; });
+      var sv = ((R.pan && R.pan.servicios) || []).filter(function (x) { return num(x.precio) > 0; })[0] || {};
+      var tx = ejemplo(t, cajas.porcentaje && cajas.porcentaje.value, cajas.fijo && cajas.fijo.value, cajas.hora && cajas.hora.value, sv.precio || precioRef(), sv.minutos);
+      ej.textContent = tx ? '💡 ' + tx : '💡 Escribe el valor y aquí verás cuánto recibe el médico y cuánto te queda.';
+    };
+    ['change', 'input'].forEach(function (ev) { d.addEventListener(ev, function (e) { if (e.target && /^finMedico(TipoPago|Porcentaje|ValorFijo|ValorHora)$/.test(e.target.id)) actualizar(); }, true); });
+    actualizar();
+  }
+  /* Calculadora de depreciación (encima del formulario de gastos). */
+  function montarCalculadora() {
+    var g = $('finGastoNombre'); if (!g || $('irtCalc')) return;
+    var card = g.closest('.cardx'); if (!card) return;
+    var c = d.createElement('div'); c.id = 'irtCalc'; c.className = 'irt-card irt';
+    c.innerHTML = '<div class="irt-top"><div><h4>🧮 Calculadora de depreciación</h4><p>Los equipos pierden valor cada mes. No sale de caja, pero es un costo real.</p></div></div>' +
+      '<div class="irt-calc"><div><label for="irtCalcV">Valor de los equipos ($)</label><input id="irtCalcV" type="number" inputmode="decimal" min="0" step="0.01" placeholder="40000"></div>' +
+      '<div><label for="irtCalcA">Años que duran</label><input id="irtCalcA" type="number" inputmode="numeric" min="1" step="1" value="10"></div>' +
+      '<button type="button" class="irt-btn sm" id="irtCalcUsar" disabled>Usar este valor</button></div><div class="irt-calc-r" id="irtCalcR">Escribe el valor de tus equipos.</div>';
+    card.parentNode.insertBefore(c, card);
+    var calc = function () {
+      var v = num($('irtCalcV').value), a = num($('irtCalcA').value) || 10, m = v / a / 12;
+      $('irtCalcR').textContent = v ? 'Cada mes tus equipos pierden ' + plata(m) + ' (' + plata(v / a) + ' al año).' : 'Escribe el valor de tus equipos.';
+      $('irtCalcUsar').disabled = !v; return m;
+    };
+    c.addEventListener('input', calc);
+    c.addEventListener('click', function (e) {
+      if (!e.target.closest('#irtCalcUsar')) return;
+      var m = Math.round(calc() * 100) / 100, val = $('finGastoValor'), per = $('finGastoPeriodicidad');
+      if (val) { val.value = m.toFixed(2); val.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (per) { var op = [].slice.call(per.options).filter(function (o) { return /mensual/i.test(o.value + o.text); })[0]; if (op) { per.value = op.value; per.dispatchEvent(new Event('change', { bubbles: true })); } }
+      if (val) val.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      aviso('Valor listo. Ponle de nombre «Depreciación de equipos» y guarda el gasto.', 'info');
+    });
+  }
+  /* Resumen gerencial viejo: escondido detrás de «Ver resumen clásico» (no se borra). */
+  function esconderClasico() {
+    var per = $('finResumenPeriodo'); if (!per || $('irtBtnClasico')) return;
+    var card = per.closest('.cardx'); if (!card) return;
+    card.style.display = 'none';
+    var b = d.createElement('div'); b.className = 'irt-clasico irt';
+    b.innerHTML = '<button type="button" class="irt-btn ln sm" id="irtBtnClasico">📋 Ver resumen clásico</button>';
+    card.parentNode.insertBefore(b, card);
+    b.addEventListener('click', function () {
+      var ver = card.style.display === 'none'; card.style.display = ver ? '' : 'none';
+      $('irtBtnClasico').textContent = ver ? '📋 Esconder resumen clásico' : '📋 Ver resumen clásico';
+    });
+  }
+  /* Fechas «2026-08-01» → «1 ago 2026» en la tabla y tarjetas de gastos (solo cómo se ven). */
+  function fechasBonitas() {
+    var re = /^(\d{4})-(\d{2})-(\d{2})(?:[T ][\d:.]+Z?)?$/;
+    var arreglar = function (raiz) {
+      if (!raiz) return;
+      var w2 = d.createTreeWalker(raiz, NodeFilter.SHOW_TEXT), n, cambios = [];
+      while ((n = w2.nextNode())) { var t = n.nodeValue.trim(), m = t.match(re); if (m) cambios.push([n, (+m[3]) + ' ' + MES3[+m[2] - 1] + ' ' + m[1]]); }
+      cambios.forEach(function (c) { c[0].nodeValue = c[1]; });
+    };
+    ['finGastosTbody', 'finGastosMobile', 'finMedicosTbody', 'finMedicosMobile'].forEach(function (id) {
+      var el = $(id); if (!el || el.__irtF) return; el.__irtF = 1; arreglar(el);
+      if (w.MutationObserver) new MutationObserver(function () { arreglar(el); }).observe(el, { childList: true, subtree: true });
+    });
+  }
+
   /* ---------- montaje en cada pantalla ---------- */
   function iniciar() {
     /* Configuración › Finanzas: Rentabilidad + Cierre de caja arriba de todo (se cargan al entrar) */
     var fin = $('finanzas');
     if (fin && !$('irtRaiz')) {
       var raiz = d.createElement('div'); raiz.id = 'irtRaiz';
-      raiz.innerHTML = '<div id="irtRentCont"></div><div class="irt-card irt" id="irtCierreCont"></div>';
+      raiz.innerHTML = '<div id="irtRentCont"></div><div class="irt-card irt" id="irtMedCont" style="display:none"></div><div class="irt-card irt" id="irtCierreCont"></div>';
       fin.insertBefore(raiz, fin.firstChild);
       var montado = false;
-      var montar = function () { if (montado || !fin.classList.contains('active')) return; montado = true; montarRent($('irtRentCont')); montarCierre($('irtCierreCont')); };
+      var montar = function () {
+        if (montado || !fin.classList.contains('active')) return; montado = true;
+        montarRent($('irtRentCont')); montarCierre($('irtCierreCont'));
+        try { esconderClasico(); montarCalculadora(); mejorarFormMedico(); fechasBonitas(); } catch (_m) {}
+        $('irtMedCont').addEventListener('click', function (e) {
+          var im = e.target.closest('[data-ir-medico]'); if (!im) return;
+          var sel = $('finMedicoId');
+          if (sel) { sel.value = im.getAttribute('data-ir-medico'); sel.dispatchEvent(new Event('change', { bubbles: true })); sel.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        });
+      };
       montar();
       if (!montado && w.MutationObserver) new MutationObserver(montar).observe(fin, { attributes: true, attributeFilter: ['class'] });
     }
