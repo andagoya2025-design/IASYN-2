@@ -224,7 +224,8 @@ body .readonly-pill{background:var(--iasyn-suave) !important;border-color:rgba(v
   body .cardx.stat h3{margin:4px 0 0 !important;line-height:1.1;}
 }
 @media (min-width:577px) and (max-width:991px){
-  .row>[class*="col-md"]:has(>.cardx.stat){flex:1 0 30%;max-width:none;}
+  .row>[class*="col-md"]:has(>.cardx.stat){flex:1 1 45%;width:auto;max-width:none;}
+  .row:has(>:nth-child(5)>.cardx.stat)>[class*="col-md"]{flex:1 0 30%;}
 }
 @media (max-width:576px){
   body .cardx.stat small{min-height:2.5em;}

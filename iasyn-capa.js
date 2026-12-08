@@ -1479,7 +1479,7 @@
  * REGLA al subir cualquier versión: cambiar version.json + IASYN_VERSION (aquí abajo) + ?v= de iasyn-capa.js en las pantallas. */
 (function (w, d) {
   'use strict';
-  var IASYN_VERSION = '2.21.0';
+  var IASYN_VERSION = '2.22.0';
   w.IASYN_VERSION = IASYN_VERSION;
   if (!w.fetch || w.__iasynActualizador) return; w.__iasynActualizador = true;
   function mayor(a, b) {
@@ -1517,4 +1517,43 @@
   }
   setTimeout(revisar, 3000); setInterval(revisar, 15 * 60000);
   d.addEventListener('visibilitychange', function () { if (!d.hidden) revisar(); });
+
+  /* 2.22.0 · Versión visible arriba, junto al nombre (como AUROSANAX): «v2.22.0»; el ADMINISTRADOR ve además
+     «· Cloud 37» (número del script, pregunta pública iasynInstaladorEstado, 1 vez por pestaña). Nunca la palabra «script».
+     Solo texto: no cambia nada más. Si el script no responde, queda solo la versión. */
+  function ponerVersion() {
+    try {
+      var marca = d.querySelector('.sidebar .brand, .brand'); if (!marca || d.getElementById('iasynVersionMarca')) return;
+      if (/formulariocitas|resultados/i.test(location.pathname)) return;
+      var caja = marca.querySelector(':scope > div:not(.brand-logo)') || marca;
+      var v = d.createElement('span'); v.id = 'iasynVersionMarca'; v.textContent = 'v' + IASYN_VERSION;
+      v.title = 'Versión del sistema IASYN';
+      v.style.cssText = 'display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;font:700 10.5px/1.4 var(--iasyn-letra,Inter,system-ui,sans-serif);' +
+        'letter-spacing:.03em;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32);white-space:nowrap';
+      caja.appendChild(d.createElement('br')); caja.appendChild(v);
+      ponerCloud(v);
+    } catch (_e) {}
+  }
+  function ponerCloud(v) {
+    var rol = '';
+    ['iasyn_seguridad_usuario', 'iasyn_seguridad_sesion'].forEach(function (k) {
+      if (rol) return;
+      try { var u = JSON.parse(sessionStorage.getItem(k) || '{}') || {}; rol = String(u.rol || (u.usuario && u.usuario.rol) || '').toUpperCase(); } catch (_e) {}
+    });
+    if (rol !== 'ADMINISTRADOR') return;
+    var clave = 'iasyn_scrib_numero';
+    function pintar(n) { if (n) { v.textContent = 'v' + IASYN_VERSION + ' · Cloud ' + n; v.title = 'Versión del sistema IASYN · Cloud ' + n; } }
+    try { var g = sessionStorage.getItem(clave); if (g) { pintar(g); return; } } catch (_e) {}
+    setTimeout(function () {
+      var api = String((w.IASYN_CONFIG && w.IASYN_CONFIG.apiUrl) || w.API_URL || '').trim();
+      if (!api) return;
+      fetch(api + (api.indexOf('?') === -1 ? '?' : '&') + 'accion=iasynInstaladorEstado&t=' + Date.now()).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        var n = j && parseInt(j.scrib, 10);
+        if (!n) return;
+        try { sessionStorage.setItem(clave, String(n)); } catch (_e) {}
+        pintar(String(n));
+      }).catch(function () {});
+    }, 2500);
+  }
+  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', ponerVersion); else ponerVersion();
 })(window, document);
