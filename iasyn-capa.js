@@ -1049,6 +1049,429 @@
   });
 })(window, document);
 
+/* ============ 2.19.0 · SESIÓN SIN PERDER NADA + MEDIDOR DE VELOCIDAD (módulo aparte) ============
+ * A) Si la sesión termina mientras se trabaja:
+ *    - Nada sale de la pantalla: lo que se estaba guardando o leyendo ESPERA (no se pierde).
+ *    - Sale «Su sesión terminó» con usuario y clave AQUÍ MISMO. Al volver a entrar, lo pendiente
+ *      se envía solo con la sesión nueva y el médico sigue donde estaba.
+ *    - Copia de respaldo de lo escrito (sessionStorage de ESTA pestaña; se borra al cerrarla
+ *      y al «Cerrar sesión»). Si igual hubo que ir al inicio de sesión, al volver se ofrece
+ *      «Restaurar lo que escribía» (mismo usuario, misma pantalla, misma atención).
+ *    - En login.html: tras entrar, vuelve sola a la pantalla donde estaba (mismo usuario).
+ *    Reemplaza la ventana «Su sesión venció» V1 de seguridad.js (que mandaba al inicio y se perdía lo escrito).
+ *    No cambia el servidor, ni el inicio de sesión normal, ni permisos, ni datos clínicos.
+ * B) Medidor de velocidad SOLO para el dueño de IASYN (el cliente no lo ve):
+ *    se enciende en esa computadora abriendo cualquier pantalla con «?medidor» (o tocando 5 veces
+ *    seguidas el pie «Con tecnología IASYN ERP»); se apaga con «?medidor=no» o el botón «Apagar».
+ *    Guarda solo el NOMBRE de cada pedido y cuánto tardó (nunca datos de pacientes).
+ * Freno: localStorage iasyn_sesion_segura = 'no' apaga la parte A en esa computadora. */
+(function (w, d) {
+  'use strict';
+  if (w.__iasynSesion219 || !w.fetch) return; w.__iasynSesion219 = true;
+
+  var PAGINA = (location.pathname.split('/').pop() || 'index.html').toLowerCase().replace(/^([^.]+)$/, '$1.html');
+  var PUBLICA = /formulariocitas|resultados|login|instalacion/.test(PAGINA);
+  var ES_LOGIN = /^login/.test(PAGINA);
+  var API = String((w.IASYN_CONFIG && w.IASYN_CONFIG.apiUrl) || '').trim();
+  var K = { token: 'iasyn_seguridad_token', sesion: 'iasyn_seguridad_sesion', usuario: 'iasyn_seguridad_usuario',
+            expira: 'iasyn_seguridad_expira_en', ultima: 'iasyn_seguridad_ultima_validacion' };
+  var K_PERDIDA = 'iasyn_sesion_perdida_v1', K_BORR = 'iasyn_borrador_v1:';
+  var APAGADO = false;
+  try { APAGADO = String(localStorage.getItem('iasyn_sesion_segura') || '').toLowerCase() === 'no'; } catch (_e) {}
+
+  function txt(v) { return String(v == null ? '' : v).trim(); }
+  function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (_e) {} return null; }
+  function json(s) { try { return JSON.parse(s || 'null'); } catch (_e) { return null; } }
+  function token() { return txt(ss(K.token) || ss('aurosanax_seguridad_token') || ''); }
+  function usuarioActual() { var u = json(ss(K.usuario) || ss('aurosanax_seguridad_usuario')); return u && typeof u === 'object' ? u : null; }
+  function nombreUsuario(u) { return txt(u && (u.usuario || u.username || u.login || '')).toLowerCase(); }
+  function atencionActiva() {
+    var ks = ['aurosanax_id_atencion_activa', 'id_atencion_activa', 'aurosanax_id_paciente_activo'];
+    for (var i = 0; i < ks.length; i++) { var v = ''; try { v = sessionStorage.getItem(ks[i]) || localStorage.getItem(ks[i]) || ''; } catch (_e) {} if (v) return txt(v); }
+    return '';
+  }
+  function esApi(url) {
+    var u = String(url || '');
+    return (API && u.indexOf(API) === 0) || /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(u);
+  }
+  function accionDe(url, body) {
+    try { if (typeof body === 'string' && body.charAt(0) === '{') { var b = JSON.parse(body); if (b && b.accion) return txt(b.accion); } } catch (_e) {}
+    try { return txt(new URL(url, location.href).searchParams.get('accion')) || '(sin nombre)'; } catch (_e2) { return '(sin nombre)'; }
+  }
+  function listo(fn) { if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', fn); else fn(); }
+
+  /* ---------- estilos (color de la clínica) ---------- */
+  function estilos() {
+    if (d.getElementById('iasyn219css')) return;
+    var s = d.createElement('style'); s.id = 'iasyn219css';
+    s.textContent =
+      '#iasynSesionVencidaV1{display:none!important}' +
+      '.ias219-fondo{position:fixed;inset:0;z-index:2147483200;background:rgba(17,24,39,.48);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--iasyn-letra,Inter,system-ui,sans-serif)}' +
+      '.ias219-caja{background:#fff;width:100%;max-width:400px;border-radius:20px;padding:24px 22px 20px;box-shadow:0 24px 60px rgba(17,24,39,.28);color:#1f2937;animation:ias219in .22s ease-out}' +
+      '@keyframes ias219in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}' +
+      '.ias219-sello{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#fff;background:var(--iasyn-c1,#8b1e5a);box-shadow:0 8px 20px rgba(var(--iasyn-c1-rgb,139,30,90),.3);margin-bottom:12px}' +
+      '.ias219-tit{font-size:19px;font-weight:800;margin:0 0 6px;color:var(--iasyn-texto,#1f2937)}' +
+      '.ias219-txt{font-size:14px;line-height:1.5;color:#4b5563;margin:0 0 14px}' +
+      '.ias219-ok{display:flex;gap:8px;align-items:flex-start;background:#ecfdf5;color:#065f46;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:600;margin-bottom:14px}' +
+      '.ias219-caja label{display:block;font-size:12px;font-weight:700;color:#6b7280;margin:0 0 4px}' +
+      '.ias219-caja input{width:100%;box-sizing:border-box;border:1.5px solid #e5e7eb;border-radius:12px;padding:11px 12px;font:inherit;font-size:15px;margin-bottom:10px;outline:none;background:#fff;color:#111827}' +
+      '.ias219-caja input:focus{border-color:var(--iasyn-c1,#8b1e5a);box-shadow:0 0 0 3px rgba(var(--iasyn-c1-rgb,139,30,90),.15)}' +
+      '.ias219-clave{position:relative}.ias219-ojo{position:absolute;right:8px;top:7px;border:0;background:transparent;font-size:17px;cursor:pointer;padding:4px 6px;color:#6b7280}' +
+      '.ias219-err{display:none;background:#fef2f2;color:#991b1b;border-radius:10px;padding:9px 11px;font-size:13px;margin-bottom:10px}' +
+      '.ias219-btn{width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-size:15px;font-weight:800;color:#fff;cursor:pointer;background:var(--iasyn-c1,#8b1e5a);box-shadow:0 10px 24px rgba(var(--iasyn-c1-rgb,139,30,90),.28)}' +
+      '.ias219-btn[disabled]{opacity:.7;cursor:wait}' +
+      '.ias219-pie{display:flex;justify-content:space-between;margin-top:12px;font-size:13px}' +
+      '.ias219-pie button{border:0;background:transparent;color:var(--iasyn-c1,#8b1e5a);font:inherit;font-weight:700;cursor:pointer;padding:4px 2px}' +
+      '.ias219-pie button.gris{color:#6b7280}' +
+      '.ias219-pastilla{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(18px + env(safe-area-inset-bottom));width:max-content;max-width:94vw;z-index:2147483100;display:flex;gap:10px;align-items:center;border-radius:999px;padding:9px 10px 9px 16px;background:#111827;color:#fff;font:600 14px/1.25 var(--iasyn-letra,Inter,system-ui,sans-serif);box-shadow:0 14px 34px rgba(17,24,39,.3)}' +
+      '.ias219-pastilla button{border:0;border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;cursor:pointer;background:var(--iasyn-c1,#8b1e5a);color:#fff}' +
+      '.ias219-pastilla button.gris{background:rgba(255,255,255,.14)}' +
+      '.ias219-med-btn{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483050;border:0;border-radius:999px;padding:8px 12px;font:800 13px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);background:#111827;color:#fbbf24;box-shadow:0 8px 20px rgba(17,24,39,.3);cursor:pointer}' +
+      '.ias219-med{position:fixed;left:12px;right:12px;bottom:calc(56px + env(safe-area-inset-bottom));max-width:460px;max-height:72vh;overflow:auto;z-index:2147483050;background:#111827;color:#f9fafb;border-radius:18px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.4);font:13px/1.4 var(--iasyn-letra,Inter,system-ui,sans-serif)}' +
+      '.ias219-med h4{margin:0 0 2px;font-size:15px;color:#fbbf24}.ias219-med .sub{color:#9ca3af;font-size:12px;margin-bottom:10px}' +
+      '.ias219-med .res{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}' +
+      '.ias219-med .res div{background:#1f2937;border-radius:10px;padding:8px;text-align:center}.ias219-med .res b{display:block;font-size:16px}' +
+      '.ias219-med table{width:100%;border-collapse:collapse}.ias219-med td{padding:5px 4px;border-top:1px solid #1f2937;vertical-align:top}' +
+      '.ias219-med td.n{text-align:right;white-space:nowrap}.ias219-med .p{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}' +
+      '.ias219-med .acc{word-break:break-all}.ias219-med .bts{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}' +
+      '.ias219-med .bts button{flex:1;border:0;border-radius:10px;padding:9px;font:inherit;font-weight:700;cursor:pointer;background:#1f2937;color:#f9fafb}' +
+      '.ias219-med .bts button.oro{background:#fbbf24;color:#111827}';
+    (d.head || d.documentElement).appendChild(s);
+  }
+
+  /* ================= B) MEDIDOR (solo el dueño) ================= */
+  var MED = false, registros = [], K_MED = 'iasyn_medidor_v1';
+  try {
+    var qs = location.search + location.hash;
+    if (/[?&#]medidor=no\b/i.test(qs)) localStorage.removeItem('iasyn_medidor');
+    else if (/[?&#]medidor\b/i.test(qs)) localStorage.setItem('iasyn_medidor', 'si');
+    MED = localStorage.getItem('iasyn_medidor') === 'si';
+  } catch (_e) {}
+  try { registros = json(ss(K_MED)) || []; } catch (_e) { registros = []; }
+  function anotar(accion, metodo, ms, ok) {
+    if (!MED) return;
+    registros.push({ a: accion, m: metodo, ms: Math.round(ms), ok: ok ? 1 : 0, p: PAGINA, h: Date.now() });
+    if (registros.length > 150) registros = registros.slice(-150);
+    ss(K_MED, JSON.stringify(registros));
+    if (panelMed && panelMed.parentNode) pintarMed();
+  }
+  var panelMed = null, botonMed = null;
+  function color(ms) { return ms < 1500 ? '#34d399' : ms < 4000 ? '#fbbf24' : '#f87171'; }
+  function seg(ms) { return (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s'; }
+  function resumenMed() {
+    var g = {}, propios = registros.filter(function (r) { return r.p === PAGINA; });
+    propios.forEach(function (r) { var x = g[r.a] || (g[r.a] = { a: r.a, n: 0, t: 0, max: 0, mal: 0 }); x.n++; x.t += r.ms; x.max = Math.max(x.max, r.ms); if (!r.ok) x.mal++; });
+    var filas = Object.keys(g).map(function (k) { var x = g[k]; x.prom = x.t / x.n; return x; }).sort(function (a, b) { return b.prom - a.prom; });
+    var total = propios.reduce(function (s, r) { return s + r.ms; }, 0);
+    var abrir = 0;
+    try { var nav = performance.getEntriesByType('navigation')[0]; abrir = nav ? nav.loadEventEnd || nav.domContentLoadedEventEnd : 0; } catch (_e) {}
+    return { filas: filas, n: propios.length, prom: propios.length ? total / propios.length : 0, abrir: abrir };
+  }
+  function pintarMed() {
+    var r = resumenMed();
+    var h = '<h4>⏱ Medidor de velocidad</h4><div class="sub">' + PAGINA + ' · IASYN ' + (w.IASYN_VERSION || '') + ' · solo en esta computadora</div>' +
+      '<div class="res"><div><b>' + (r.abrir ? seg(r.abrir) : '—') + '</b>abrir pantalla</div><div><b>' + r.n + '</b>pedidos</div><div><b style="color:' + color(r.prom) + '">' + (r.n ? seg(r.prom) : '—') + '</b>promedio</div></div>';
+    if (!r.filas.length) h += '<div class="sub">Todavía no hay pedidos al servidor en esta pantalla. Úsela normal y vuelva a abrir aquí.</div>';
+    else {
+      h += '<table><tr><td><b>Pedido</b> (más lento arriba)</td><td class="n"><b>Veces</b></td><td class="n"><b>Prom.</b></td><td class="n"><b>Máx.</b></td></tr>';
+      r.filas.slice(0, 25).forEach(function (x) {
+        h += '<tr><td class="acc"><span class="p" style="background:' + color(x.prom) + '"></span>' + String(x.a).replace(/[<>&"]/g, '') + (x.mal ? ' <span style="color:#f87171">(' + x.mal + ' con error)</span>' : '') + '</td><td class="n">' + x.n + '</td><td class="n">' + seg(x.prom) + '</td><td class="n">' + seg(x.max) + '</td></tr>';
+      });
+      h += '</table>';
+    }
+    h += '<div class="sub" style="margin-top:8px">🟢 menos de 1,5 s · 🟡 hasta 4 s · 🔴 más de 4 s. Tómele foto y envíela.</div>' +
+      '<div class="bts"><button type="button" data-m="copiar" class="oro">Copiar</button><button type="button" data-m="borrar">Borrar</button><button type="button" data-m="apagar">Apagar</button><button type="button" data-m="cerrar">Cerrar</button></div>';
+    panelMed.innerHTML = h;
+  }
+  function textoMed() {
+    var r = resumenMed(), t = 'IASYN ' + (w.IASYN_VERSION || '') + ' · ' + PAGINA + ' · abrir ' + (r.abrir ? seg(r.abrir) : '—') + ' · ' + r.n + ' pedidos · prom ' + seg(r.prom) + '\n';
+    r.filas.forEach(function (x) { t += x.a + ' · ' + x.n + '× · prom ' + seg(x.prom) + ' · máx ' + seg(x.max) + (x.mal ? ' · ' + x.mal + ' error' : '') + '\n'; });
+    return t;
+  }
+  function abrirMed() {
+    estilos();
+    if (panelMed && panelMed.parentNode) { panelMed.remove(); return; }
+    panelMed = d.createElement('div'); panelMed.className = 'ias219-med'; panelMed.setAttribute('role', 'dialog');
+    panelMed.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-m]'); if (!b) return;
+      var m = b.getAttribute('data-m');
+      if (m === 'cerrar') panelMed.remove();
+      else if (m === 'borrar') { registros = []; ss(K_MED, null); pintarMed(); }
+      else if (m === 'apagar') { try { localStorage.removeItem('iasyn_medidor'); } catch (_e) {} MED = false; panelMed.remove(); if (botonMed) botonMed.remove(); botonMed = null; }
+      else if (m === 'copiar') { try { navigator.clipboard.writeText(textoMed()); b.textContent = '✓ Copiado'; } catch (_e) {} }
+    });
+    pintarMed(); (d.body || d.documentElement).appendChild(panelMed);
+  }
+  function ponerBotonMed() {
+    if (!MED || botonMed || !d.body) return;
+    estilos();
+    botonMed = d.createElement('button'); botonMed.type = 'button'; botonMed.className = 'ias219-med-btn'; botonMed.textContent = '⏱ Velocidad';
+    botonMed.addEventListener('click', abrirMed); d.body.appendChild(botonMed);
+  }
+  /* 5 toques seguidos en el pie «Con tecnología IASYN ERP» → enciende/apaga en esta computadora */
+  var toques = [];
+  d.addEventListener('click', function (e) {
+    var pie = e.target && e.target.closest && e.target.closest('#iasynPieTecnologia');
+    if (!pie || (e.target.closest && e.target.closest('a'))) return;
+    var ahora = Date.now(); toques = toques.filter(function (t) { return ahora - t < 3000; }); toques.push(ahora);
+    if (toques.length < 5) return; toques = [];
+    MED = !MED;
+    try { if (MED) localStorage.setItem('iasyn_medidor', 'si'); else localStorage.removeItem('iasyn_medidor'); } catch (_e) {}
+    if (MED) { ponerBotonMed(); abrirMed(); } else { if (botonMed) botonMed.remove(); botonMed = null; if (panelMed) panelMed.remove(); }
+  }, true);
+  listo(function () { setTimeout(ponerBotonMed, 800); });
+
+  /* ================= A) SESIÓN SIN PERDER NADA ================= */
+  var proteger = !APAGADO && !PUBLICA;
+  if (proteger) w.__iasynSesionVencidaV1 = true;   /* la ventana V1 de seguridad.js ya no sale: esta la reemplaza */
+  var tuvoSesion = false, ultimoToken = '', ultimoUsuario = null, cerrandoManual = false, enPausa = false, pospuesto = false, cola = [], CARGA = Date.now();
+  function recordar() {
+    var t = token();
+    if (t) { tuvoSesion = true; ultimoToken = t; var u = usuarioActual(); if (u) ultimoUsuario = u; }
+    return t;
+  }
+  recordar();
+  d.addEventListener('click', function (e) {
+    try {
+      if (e.target && e.target.closest && e.target.closest('#auroBtnCerrarSesion,#auroBtnCerrarSesionMobile,#cfgCerrarSesion,#secCerrarSesion,.auro-logout-btn,.auro-session-logout,[data-cerrar-sesion]')) {
+        cerrandoManual = true; borrarBorradores(); ss(K_PERDIDA, null);
+      }
+    } catch (_e) {}
+  }, true);
+
+  var NO_ESPERAR = /^(validarLoginSeguro|cerrarSesion)$|firma|Firma|firmar|instal|Instal/;
+  var RX_SESION = /sesi[oó]n/i, RX_FIN = /(termin|venci|venc[ií]|expir|inv[aá]lid|no es v[aá]lid|no existe|vuelva a (ingresar|iniciar|entrar)|inicie sesi)/i;
+  function esFinDeSesion(j) {
+    return !!(j && typeof j === 'object' && j.success === false && RX_SESION.test(String(j.message || j.error || '')) && RX_FIN.test(String(j.message || j.error || '')));
+  }
+  function cambiarToken(s, viejo, nuevo) { s = String(s); return viejo && nuevo && viejo !== nuevo ? s.split(viejo).join(nuevo).split(encodeURIComponent(viejo)).join(encodeURIComponent(nuevo)) : s; }
+
+  var fetchAntes = w.fetch;   /* = la capa de arriba (sesión, guardando, lecturas juntas) */
+  function esperar(recurso, opciones, viejo) {
+    return new Promise(function (resolver, rechazar) {
+      var item = { recurso: recurso, opciones: opciones || {}, viejo: viejo, resolver: resolver, rechazar: rechazar, hecho: false };
+      var sen = item.opciones.signal;
+      if (sen) sen.addEventListener('abort', function () {
+        if (item.hecho) return; item.hecho = true;
+        rechazar(typeof DOMException === 'function' ? new DOMException('Pedido cancelado.', 'AbortError') : new Error('AbortError'));
+      });
+      cola.push(item);
+      perderSesion();
+    });
+  }
+  function reenviarCola() {
+    var nuevo = token(), lista = cola.splice(0, cola.length);
+    lista.forEach(function (it) {
+      if (it.hecho) return;
+      var rec = it.recurso, op = Object.assign({}, it.opciones);
+      if (typeof rec === 'string') rec = cambiarToken(rec, it.viejo, nuevo);
+      if (typeof op.body === 'string') op.body = cambiarToken(op.body, it.viejo, nuevo);
+      llamar(rec, op, true).then(function (r) { if (!it.hecho) { it.hecho = true; it.resolver(r); } },
+        function (e) { if (!it.hecho) { it.hecho = true; it.rechazar(e); } });
+    });
+  }
+  async function llamar(recurso, opciones, reintento) {
+    var url = typeof recurso === 'string' ? recurso : (recurso && recurso.url) || '';
+    if (!esApi(url)) return fetchAntes(recurso, opciones);
+    var op = opciones || {}, metodo = String(op.method || 'GET').toUpperCase();
+    var accion = accionDe(url, op.body);
+    var vigilar = proteger && !NO_ESPERAR.test(accion);
+    var t = recordar();
+    /* sin sesión en una pantalla que SÍ la tenía: el pedido espera a que vuelva a entrar */
+    if (vigilar && !t && tuvoSesion && !cerrandoManual) return esperar(recurso, op, ultimoToken);
+    if (vigilar && enPausa && !reintento) return esperar(recurso, op, ultimoToken || t);
+    var inicio = (w.performance && performance.now) ? performance.now() : Date.now();
+    var r;
+    try { r = await fetchAntes(recurso, opciones); }
+    catch (e) { anotar(accion, metodo, ((w.performance && performance.now) ? performance.now() : Date.now()) - inicio, false); throw e; }
+    var ms = ((w.performance && performance.now) ? performance.now() : Date.now()) - inicio;
+    if (!vigilar || !r || r.type === 'opaque') { anotar(accion, metodo, ms, r && (r.ok || r.type === 'opaque')); return r; }
+    var j = null;
+    try { var s = await r.clone().text(); if (s && s.length < 4000 && s.charAt(0) === '{') j = JSON.parse(s); } catch (_e) {}
+    anotar(accion, metodo, ms, r.ok && !(j && j.success === false));
+    if (esFinDeSesion(j) && !cerrandoManual && (tuvoSesion || t)) return esperar(recurso, op, t || ultimoToken);
+    return r;
+  }
+  w.fetch = function (recurso, opciones) { return llamar(recurso, opciones, false); };
+
+  /* ---------- copia de respaldo de lo escrito (solo esta pestaña) ---------- */
+  function borrarBorradores() {
+    try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf(K_BORR) === 0) sessionStorage.removeItem(k); }); } catch (_e) {}
+  }
+  function campoValido(el) {
+    if (!el || !el.id || el.disabled || el.readOnly) return false;
+    if (el.closest && el.closest('.ias219-fondo,.ias219-med')) return false;
+    var tag = el.tagName, tipo = String(el.type || '').toLowerCase();
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    return tag === 'INPUT' && !/^(password|hidden|file|checkbox|radio|button|submit|reset|image)$/.test(tipo);
+  }
+  var relojBorr = null;
+  function guardarBorrador() {
+    if (!proteger || !tuvoSesion) return;
+    var campos = {}, n = 0;
+    d.querySelectorAll('input[id],textarea[id],select[id]').forEach(function (el) {
+      if (!campoValido(el)) return;
+      var v = String(el.value || ''); if (!v || v === el.defaultValue) return;
+      if (el.tagName === 'SELECT' && el.selectedIndex <= 0) return;
+      campos[el.id] = v.slice(0, 20000); n++;
+    });
+    if (!n) return;
+    var b = { u: nombreUsuario(ultimoUsuario), a: atencionActiva(), h: Date.now(), c: campos };
+    var s = JSON.stringify(b); if (s.length > 300000) return;
+    ss(K_BORR + PAGINA, s);
+  }
+  if (proteger) {
+    d.addEventListener('input', function (e) { if (!e || !campoValido(e.target)) return; clearTimeout(relojBorr); relojBorr = setTimeout(guardarBorrador, 1200); }, true);
+    w.addEventListener('pagehide', function () { if (cerrandoManual) return; guardarBorrador(); if (tuvoSesion && !token() && !ss(K_PERDIDA)) marcarPerdida(); });
+  }
+
+  /* ---------- ventana «Su sesión terminó» con entrada aquí mismo ---------- */
+  var fondo = null, pastilla = null;
+  function marcarPerdida() {
+    guardarBorrador();
+    ss(K_PERDIDA, JSON.stringify({ url: (location.pathname.split('/').pop() || 'index.html') + location.search + location.hash, p: PAGINA, u: nombreUsuario(ultimoUsuario), h: Date.now() }));
+  }
+  function perderSesion() {
+    if (!proteger || cerrandoManual) return;
+    if (!enPausa) { enPausa = true; marcarPerdida(); }
+    listo(function () { if (!pospuesto) mostrarVentana(); });
+  }
+  function quitarPastilla() { if (pastilla) { try { pastilla.remove(); } catch (_e) {} pastilla = null; } }
+  function mostrarVentana() {
+    estilos(); quitarPastilla();
+    if (fondo && fondo.parentNode) { var c = fondo.querySelector('#ias219Clave'); if (c) c.focus(); return; }
+    var usu = nombreUsuario(ultimoUsuario);
+    var pend = cola.filter(function (x) { return !x.hecho; }).length;
+    fondo = d.createElement('div'); fondo.className = 'ias219-fondo'; fondo.setAttribute('role', 'alertdialog'); fondo.setAttribute('aria-modal', 'true');
+    fondo.innerHTML =
+      '<form class="ias219-caja" autocomplete="on" novalidate>' +
+      '<div class="ias219-sello">🔒</div>' +
+      '<h3 class="ias219-tit">Su sesión terminó</h3>' +
+      '<p class="ias219-txt">Por seguridad, vuelva a entrar. No salga de esta pantalla.</p>' +
+      '<div class="ias219-ok">✅ <span>Lo que escribió está a salvo' + (pend ? ' y lo pendiente se guardará solo al entrar' : '') + '.</span></div>' +
+      '<label for="ias219Usu">Usuario</label><input id="ias219Usu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="' + usu.replace(/"/g, '') + '">' +
+      '<label for="ias219Clave">Contraseña</label><div class="ias219-clave"><input id="ias219Clave" name="password" type="password" autocomplete="current-password"><button type="button" class="ias219-ojo" aria-label="Ver contraseña">👁</button></div>' +
+      '<div class="ias219-err" role="alert"></div>' +
+      '<button type="submit" class="ias219-btn">Volver a entrar</button>' +
+      '<div class="ias219-pie"><button type="button" class="gris" data-x="luego">Ahora no</button><button type="button" data-x="salir">Ir al inicio de sesión</button></div>' +
+      '</form>';
+    var form = fondo.querySelector('form'), err = fondo.querySelector('.ias219-err'), btn = fondo.querySelector('.ias219-btn');
+    var iu = fondo.querySelector('#ias219Usu'), ic = fondo.querySelector('#ias219Clave');
+    fondo.querySelector('.ias219-ojo').addEventListener('click', function () { ic.type = ic.type === 'password' ? 'text' : 'password'; ic.focus(); });
+    fondo.addEventListener('click', function (e) {
+      var x = e.target && e.target.getAttribute && e.target.getAttribute('data-x');
+      if (x === 'luego') { pospuesto = true; fondo.remove(); fondo = null; mostrarPastilla(); }
+      if (x === 'salir') { marcarPerdida(); try { location.replace((w.IASYN_CONFIG && w.IASYN_CONFIG.modoPrueba) ? 'login.html?prueba' : 'login.html'); } catch (_e) {} }
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var u = txt(iu.value).toLowerCase(), c = String(ic.value || '');
+      if (!u || !c) { err.textContent = 'Escriba su usuario y contraseña.'; err.style.display = 'block'; (u ? ic : iu).focus(); return; }
+      err.style.display = 'none'; btn.disabled = true; btn.textContent = 'Verificando…';
+      entrar(u, c).then(function (res) {
+        if (!res.ok) { err.textContent = res.msg; err.style.display = 'block'; btn.disabled = false; btn.textContent = 'Volver a entrar'; ic.value = ''; ic.focus(); return; }
+        btn.textContent = '✓ Listo';
+        setTimeout(function () { if (fondo) { fondo.remove(); fondo = null; } }, 350);
+      });
+    });
+    (d.body || d.documentElement).appendChild(fondo);
+    setTimeout(function () { try { (usu ? ic : iu).focus(); } catch (_e) {} }, 60);
+  }
+  function mostrarPastilla() {
+    estilos(); quitarPastilla();
+    pastilla = d.createElement('div'); pastilla.className = 'ias219-pastilla'; pastilla.setAttribute('role', 'status');
+    pastilla.innerHTML = '<span>🔒 Sesión terminada · lo escrito está a salvo</span><button type="button">Volver a entrar</button>';
+    pastilla.querySelector('button').addEventListener('click', function () { pospuesto = false; mostrarVentana(); });
+    (d.body || d.documentElement).appendChild(pastilla);
+  }
+  function aviso(t) { try { if (w.iasynNotificar) w.iasynNotificar(t, 'ok', 3500); } catch (_e) {} }
+  async function entrar(usuario, clave) {
+    var j = null;
+    try {
+      var disp = 'IASYN · ' + (navigator.platform || '') + ' · ' + String(navigator.userAgent || '').slice(0, 80);
+      var r = await fetchAntes(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, cache: 'no-store',
+        body: JSON.stringify({ accion: 'validarLoginSeguro', data: { usuario: usuario, clave: clave, dispositivo: disp } }) });
+      j = await r.json();
+    } catch (_e) { return { ok: false, msg: 'Sin conexión. Revise el internet e intente otra vez.' }; }
+    if (!j || j.success !== true || !j.token) return { ok: false, msg: (j && j.message) || 'Usuario o contraseña incorrectos.' };
+    /* misma forma de guardar la sesión que seguridad.js (guardarSesionSegura) */
+    var seg2 = Number(j.expira_en_segundos || 0), exp = seg2 > 0 ? Date.now() + seg2 * 1000 : 0;
+    ss(K.token, j.token);
+    ss(K.sesion, JSON.stringify({ token: j.token, id_sesion: j.id_sesion || '', usuario: j.usuario || {}, requiere_cambio_clave: j.requiere_cambio_clave === true, expira_en: exp }));
+    ss(K.usuario, JSON.stringify(j.usuario || {}));
+    if (exp) ss(K.expira, String(exp)); else ss(K.expira, null);
+    ss(K.ultima, String(Date.now()));
+    var antes = nombreUsuario(ultimoUsuario), ahora = nombreUsuario(j.usuario || {}) || usuario;
+    enPausa = false; pospuesto = false; ss(K_PERDIDA, null);
+    if (antes && ahora && antes !== ahora) {
+      /* entró OTRA persona: lo pendiente era del usuario anterior → no se envía; la pantalla se abre para el nuevo */
+      cola.splice(0, cola.length).forEach(function (it) { if (!it.hecho) { it.hecho = true; it.rechazar(new Error('La sesión cambió de usuario.')); } });
+      borrarBorradores(); ultimoUsuario = j.usuario || null; recordar();
+      setTimeout(function () { location.reload(); }, 300);
+      return { ok: true };
+    }
+    var pend = cola.filter(function (x) { return !x.hecho; }).length;
+    recordar(); reenviarCola();
+    aviso(pend ? '✅ Sesión renovada. Lo pendiente se está guardando.' : '✅ Sesión renovada. Siga donde estaba.');
+    return { ok: true };
+  }
+
+  /* vigilancia: la sesión venció por tiempo o se cerró en otra pestaña */
+  function revisar() {
+    if (!proteger || cerrandoManual || enPausa) return;
+    if (recordar()) return;
+    if (tuvoSesion) perderSesion();
+  }
+  if (proteger) {
+    setTimeout(revisar, 3000); setInterval(revisar, 15000);
+    w.addEventListener('focus', revisar);
+    d.addEventListener('visibilitychange', function () { if (!d.hidden) revisar(); });
+  }
+
+  /* ---------- al volver a la pantalla tras entrar: ofrecer lo escrito ---------- */
+  function ofrecerRestaurar() {
+    var perd = json(ss(K_PERDIDA)), b = json(ss(K_BORR + PAGINA));
+    if (!perd || !b || perd.p !== PAGINA || perd.h >= CARGA || enPausa) return;   /* solo lo perdido ANTES de abrir esta pantalla */
+    ss(K_PERDIDA, null);
+    var u = nombreUsuario(usuarioActual());
+    if (!u || (b.u && b.u !== u) || (b.a && atencionActiva() && b.a !== atencionActiva()) || Date.now() - b.h > 12 * 3600000) return;
+    var ids = Object.keys(b.c || {}); if (!ids.length) return;
+    estilos(); quitarPastilla();
+    pastilla = d.createElement('div'); pastilla.className = 'ias219-pastilla'; pastilla.setAttribute('role', 'status');
+    pastilla.innerHTML = '<span>📝 Recuperamos lo que estaba escribiendo</span><button type="button" data-r="si">Restaurar</button><button type="button" class="gris" data-r="no">Descartar</button>';
+    pastilla.addEventListener('click', function (e) {
+      var r = e.target && e.target.getAttribute && e.target.getAttribute('data-r'); if (!r) return;
+      quitarPastilla();
+      if (r === 'no') { ss(K_BORR + PAGINA, null); return; }
+      var puestos = 0;
+      ids.forEach(function (id) {
+        var el = d.getElementById(id); if (!campoValido(el)) return;
+        if (String(el.value || '') && el.value !== el.defaultValue) return;   /* nunca pisa lo que ya hay */
+        el.value = b.c[id]; puestos++;
+        try { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } catch (_e) {}
+      });
+      try { if (w.iasynNotificar) w.iasynNotificar(puestos ? '✅ Se restauró lo escrito (' + puestos + (puestos === 1 ? ' campo' : ' campos') + '). Revíselo y guarde.' : 'Lo escrito era de una ventana que no está abierta ahora.', puestos ? 'ok' : 'aviso', 5000); } catch (_e) {}
+    });
+    (d.body || d.documentElement).appendChild(pastilla);
+  }
+  if (proteger) listo(function () { setTimeout(ofrecerRestaurar, 2500); });
+
+  /* ---------- login.html: después de entrar, volver a donde estaba (mismo usuario) ---------- */
+  if (ES_LOGIN && !APAGADO) {
+    var perd = json(ss(K_PERDIDA));
+    if (perd && perd.url && Date.now() - perd.h < 12 * 3600000 && /^[a-z0-9_-]+(\.html)?([?#].*)?$/i.test(perd.url) && !/^(login|instalacion)/i.test(perd.url)) {
+      var vueltas = 0, reloj = setInterval(function () {
+        if (++vueltas > 6000) { clearInterval(reloj); return; }
+        if (!token()) return;
+        clearInterval(reloj);
+        var u = nombreUsuario(usuarioActual());
+        if (perd.u && u && perd.u !== u) { ss(K_PERDIDA, null); borrarBorradores(); return; }   /* otra persona: va a su inicio normal */
+        try { location.replace(perd.url); } catch (_e) {}
+      }, 100);
+    }
+  }
+})(window, document);
+
 /* ============ 2.15.0 · ACTUALIZACIÓN AUTOMÁTICA (módulo aparte) ============
  * Al abrir, al volver a la pestaña y cada 15 min mira version.json (sin caché).
  * Si hay una versión más nueva: si en esta pantalla NO se escribió nada → «✨ Actualizando…» y recarga sola (una vez por versión);
@@ -1056,7 +1479,7 @@
  * REGLA al subir cualquier versión: cambiar version.json + IASYN_VERSION (aquí abajo) + ?v= de iasyn-capa.js en las pantallas. */
 (function (w, d) {
   'use strict';
-  var IASYN_VERSION = '2.18.0';
+  var IASYN_VERSION = '2.19.0';
   w.IASYN_VERSION = IASYN_VERSION;
   if (!w.fetch || w.__iasynActualizador) return; w.__iasynActualizador = true;
   function mayor(a, b) {
