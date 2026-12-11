@@ -3310,8 +3310,41 @@
     caja.querySelectorAll('section.ip3-anexo').forEach(s=>{ if(!s.querySelector('img,canvas,iframe,embed,object,.iasyn-pdf-hoja')) s.remove(); });
     return caja.innerHTML;
   }
+  /* 2.25.1: logo igual que certificados, recetas y recomendaciones (obtenerLogoInstitucionalFirma,
+     llega listo como data:image). Guardado 10 min. Si no se puede, sigue sin logo (iniciales). */
+  let ip3LogoCache = null;
+  function ip3Token(){
+    try{
+      const s = window.IASYN_SEGURIDAD || window.AUROSANAX_SEGURIDAD;
+      if(s && typeof s.obtenerToken === 'function') return txt(s.obtenerToken());
+      if(s && typeof s.obtenerTokenSesion === 'function') return txt(s.obtenerTokenSesion());
+    }catch(_e){}
+    try{ return txt(sessionStorage.getItem('iasyn_seguridad_token') || sessionStorage.getItem('aurosanax_seguridad_token') || ''); }catch(_e){ return ''; }
+  }
+  async function ip3Logo(actual){
+    const a = txt(actual);
+    if(/^data:image\//i.test(a)) return a;
+    if(ip3LogoCache && ip3LogoCache.clave === a && Date.now()-ip3LogoCache.en < 600000) return ip3LogoCache.valor;
+    let valor = '';
+    try{
+      const token = ip3Token(); const url = apiUrl();
+      if(token && url){
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        const t = setTimeout(()=>{ try{ ctl && ctl.abort(); }catch(_e){} }, 5000);
+        const res = await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({accion:'obtenerLogoInstitucionalFirma',data:{token}}),signal:ctl?ctl.signal:undefined});
+        clearTimeout(t);
+        const r = res.ok ? await res.json() : null;
+        const img = txt(r && r.data_url);
+        if(r && r.disponible && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(img)) valor = img;
+      }
+    }catch(e){ console.warn(MODULO,'Logo para el informe impreso no disponible.',e); }
+    if(!valor && /^https?:\/\//i.test(a) && !/drive\.google|docs\.google/i.test(a)) valor = a;
+    ip3LogoCache = {clave:a, en:Date.now(), valor};
+    return valor;
+  }
   async function ip3Imprimir(modelo, opciones, v){
     const r = ip3Construir(modelo, opciones);
+    if(r.o && r.o.centro) r.o.centro.logo = await ip3Logo(r.o.centro.logo);
     const anexos = opciones.modo === 'firmados' ? await ip3Anexos(r.anexos, v) : '';
     if(v.closed) return;
     window.iasynImpreso.escribir(v, Object.assign(r.o, {anexos}));
