@@ -97,7 +97,10 @@
       if(role==='config'&&nvHost)configUI(nvHost);
     }).catch(()=>{});}catch{}
   }
-  function localVoices(){try{return (w.speechSynthesis?.getVoices?.()||[]).filter(v=>v.localService===true&&/^es(?:[-_]|$)/i.test(v.lang));}catch{return [];}}
+  /* IASYN 2.26.0 (de AUROSANAX RC2.7): si la computadora no tiene voz española instalada, usar la voz española de Chrome (en línea).
+     Solo se leen frases fijas del sistema (sin datos del paciente). Se prefiere siempre la voz local. */
+  function localVoices(){try{const all=(w.speechSynthesis?.getVoices?.()||[]).filter(v=>/^es(?:[-_]|$)/i.test(v.lang));const loc=all.filter(v=>v.localService===true);return loc.length?loc:all;}catch{return [];}}
+  try{w.speechSynthesis?.getVoices?.();w.speechSynthesis?.addEventListener?.('voiceschanged',()=>{try{voicePrepared=false;}catch{}});}catch{}
   function focused(){return !d.hidden&&(!d.hasFocus||d.hasFocus());}
   function stopAudio(){
     cancelDxRetry();blockedVoice=null;stopPrime();
