@@ -1159,6 +1159,13 @@ async function savePatient(){
       campoApellidos?.focus();
       return;
     }
+    /* 2.25.5: sexo obligatorio (dato de identificación del paciente que usan los formularios del MSP). */
+    const campoSexo = document.getElementById('pSexo');
+    if(campoSexo && !String(campoSexo.value || '').trim()){
+      auroAvisoPacientesV1('Seleccione el sexo del paciente');
+      campoSexo.focus();
+      return;
+    }
   }else{
     /*
      * Compatibilidad temporal con un Index antiguo en caché.

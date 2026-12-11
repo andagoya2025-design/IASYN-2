@@ -98,7 +98,7 @@
     return;
   }
 
-  const VERSION = '2.25.4-INFORMES-RAPIDOS';
+  const VERSION = '2.25.5-INFORMES-FIRMANTE-AVANCE';
   const MODULO = 'IASYN INFORME HISTÓRICO';
 
   /*
@@ -2618,6 +2618,7 @@
   function avanceCarga(paso, porcentaje){
     try{
       const pct = Math.max(0,Math.min(100,Math.round(Number(porcentaje)||0)));
+      state.ultimoAvance = {paso, pct};
       const barra = document.getElementById('aihCargaBarra');
       const txtP = document.getElementById('aihCargaPaso');
       if(barra) barra.style.width = pct + '%';
@@ -3035,7 +3036,10 @@
        ANTES de tomar turno (así no se cancela). «Actualizar información» no espera: lee de nuevo. */
     if(state.forzarFresco !== true && ip3Precarga && ip3Precarga.idPaciente === idPaciente){
       state.cargando = true;
-      try{ mostrarCargando('Abriendo el informe…'); }catch(_e){}
+      try{
+        mostrarCargando('Preparando el informe clínico histórico…');
+        const u = state.ultimoAvance; if(u) avanceCarga(u.paso, u.pct);
+      }catch(_e){}
       try{ await ip3Precarga.promesa; }catch(_e){}
       state.cargando = false;
     }
@@ -3265,7 +3269,19 @@
     const cuentaMed = {};
     lista.forEach(d=>{ const m = medicoDeAtencion(d.atencion || {},modelo.medicos); if(m.nombre){ cuentaMed[m.nombre] = cuentaMed[m.nombre] || {m,n:0,u:0}; cuentaMed[m.nombre].n++; cuentaMed[m.nombre].u = timestampClinico(d?.atencion?.fecha_atencion,d?.atencion?.hora_atencion); } });
     const medicos = Object.values(cuentaMed).sort((x,y)=>y.n-x.n || y.u-x.u);
-    const principal = medicos[0] ? medicos[0].m : {};
+    let principal = medicos[0] ? medicos[0].m : {};
+    /* 2.25.5: el histórico lo firma quien lo emite (médico con sesión abierta); cada consulta
+       conserva el nombre de su médico tratante (Reglamento HCU, A.M. 00115-2021). */
+    if(!opciones.idAtencion){
+      try{
+        const u = JSON.parse(sessionStorage.getItem('iasyn_seguridad_usuario') || sessionStorage.getItem('aurosanax_seguridad_usuario') || 'null') || {};
+        const idU = txt(u.id_medico || u.medico_id || u.idMedico);
+        const nomU = norm(txt(u.nombre_completo || u.nombre || [u.nombres,u.apellidos].filter(Boolean).join(' ')));
+        const lista2 = Array.isArray(modelo.medicos) ? modelo.medicos : [];
+        const m = lista2.find(x=>idU && txt(x.id_medico) === idU) || lista2.find(x=>nomU && nomU.length > 5 && norm(nombreCompleto(x)) === nomU);
+        if(m) principal = {nombre:nombreCompleto(m), especialidad:txt(m.especialidad), registro_msp:txt(m.registro_msp || m.msp || m.registro_profesional)};
+      }catch(_e){}
+    }
     const firmaMed = {nombre:principal.nombre, especialidad:principal.especialidad, registro:principal.registro_msp};
     if(opciones.idAtencion){
       const d = lista[0], a = d.atencion || {};
@@ -3392,7 +3408,13 @@
         if(++veces >= 2 && id !== ultimo){ ultimo = id; precargarConsulta(id); }
       }catch(_e){}
     }
-    try{ setInterval(revisar, 1500); }catch(_e){}
+    /* 2.25.5: ya no se precarga solo por elegir paciente (competía con la primera carga de la vista
+       integral). Se precarga al acercar el mouse o el dedo a los botones de afuera. */
+    void revisar;
+    try{ document.addEventListener('touchstart', e=>{
+      const b = e.target && e.target.closest && e.target.closest('#auroBtnInformeHistorico,#auroBtnInformeAtencion');
+      if(b){ const id = idPacienteSeleccionado(); if(id) precargarConsulta(id); }
+    }, {passive:true}); }catch(_e){}
     try{ document.addEventListener('pointerover', e=>{
       const b = e.target && e.target.closest && e.target.closest('#auroBtnInformeHistorico,#auroBtnInformeAtencion');
       if(b){ const id = idPacienteSeleccionado(); if(id) precargarConsulta(id); }

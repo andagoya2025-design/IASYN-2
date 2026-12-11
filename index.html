@@ -4827,7 +4827,7 @@
         <div class="col-md-3"><label class="form-label fw-bold">Apellidos *</label><input id="pApellidos" class="form-control" autocomplete="off"></div>
         <div class="col-md-3"><label class="form-label fw-bold">Cédula</label><input id="pCedula" type="text" class="form-control" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" autocomplete="off" placeholder="10 dígitos"></div>
         <div class="col-md-3"><label class="form-label fw-bold">Fecha nacimiento</label><input id="pNacimiento" type="date" class="form-control"></div>
-        <div class="col-md-3"><label class="form-label fw-bold">Sexo</label><select id="pSexo" class="form-select"><option value="">Seleccione</option><option>Femenino</option><option>Masculino</option><option>Otro</option></select></div>
+        <div class="col-md-3"><label class="form-label fw-bold">Sexo *</label><select id="pSexo" class="form-select"><option value="">Seleccione</option><option>Femenino</option><option>Masculino</option><option>Otro</option></select></div>
         <div class="col-md-3"><label class="form-label fw-bold">Estado civil</label><select id="pEstadoCivil" class="form-select"><option value="">Seleccione</option><option>Soltero/a</option><option>Casado/a</option><option>Unión libre</option><option>Divorciado/a</option><option>Viudo/a</option><option>Separado/a</option><option>No especifica</option></select></div>
         <div class="col-md-3"><label class="form-label fw-bold">Ocupación</label><input id="pOcupacion" class="form-control"></div>
         <div class="col-md-4"><label class="form-label fw-bold">Teléfono / WhatsApp</label><input id="pTelefono" class="form-control"></div>
@@ -4878,7 +4878,7 @@
 </div>
 
 <script src="iasyn-config.js?v=2.16.0"></script>
-<script src="iasyn-capa.js?v=2.25.4"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.25.5"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
 const MODO_LAB = true;
 
@@ -12598,7 +12598,7 @@ if(typeof showScreen==='function'){
 })();
 </script>
 
-<script src="pacientes.js?v=2.5.0"></script>
+<script src="pacientes.js?v=2.25.5"></script>
 <!-- AUROSANAX - Módulo Agenda Médica -->
 <script src="agenda.js?v=2.5.0"></script>
 <!-- IASYN2: guía contextual aislada; no participa en persistencia clínica -->
@@ -12659,7 +12659,7 @@ if(typeof showScreen==='function'){
 <script src="resultados.js?v=2.2.0"></script>
 <!-- AUROSANAX INFORME HISTÓRICO V1 · MÓDULO AISLADO SOLO LECTURA -->
 <script src="informe_impreso.js?v=2.25.4"></script> <!-- IASYN 2.25.0: hoja impresa A4/Carta de los informes. Para deshacer: quitar esta línea. -->
-<script src="informe_historico.js?v=2.25.4"></script>
+<script src="informe_historico.js?v=2.25.5"></script>
 <!-- FIN AUROSANAX INFORME HISTÓRICO V1 -->
 <!-- IASYN-2: Vista Integral aislada, consulta de solo lectura. -->
 <script src="vista_integral.js?v=2.24.0b"></script>
