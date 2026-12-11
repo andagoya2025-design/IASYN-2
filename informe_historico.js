@@ -98,7 +98,7 @@
     return;
   }
 
-  const VERSION = '2.25.0-INFORME-IMPRESO-A4-CARTA';
+  const VERSION = '2.25.1-INFORME-CONSULTA-FORMATO';
   const MODULO = 'IASYN INFORME HISTÓRICO';
 
   /*
@@ -3128,7 +3128,7 @@
     if(!f) return '<span class="bor">Borrador – no firmado</span>';
     const fe = fechaVista(f.firmado_en || f.fecha_firma);
     const h = horaVista(f.firmado_en || f.fecha_firma);
-    return `<span class="ok">✓ Firmado electrónicamente${fe?` ${esc(fe)}`:''}${h && h !== txt(f.firmado_en || f.fecha_firma)?` ${esc(h)}`:''}</span>`;
+    return `<span class="ok">✓ Firmado electrónicamente${fe?` el ${esc(fe)}`:''}${h && h !== txt(f.firmado_en || f.fecha_firma)?` ${esc(h)}`:''}</span>`;
   }
   /* Documentos de una atención, cada uno en una línea. Devuelve {html, borradores:{modulo:n}, anexos:[data-iasyn-doc]}. */
   function ip3Documentos(d, conBorradores){
@@ -3206,7 +3206,14 @@
     const hora = horaVista(a.hora_atencion || a.hora_consulta || a.hora);
     const estado = txt(a.estado_atencion || a.estado);
     const det = [fecha, hora, txt(a.tipo_atencion || a.tipo), medico.especialidad, medico.nombre].filter(valorClinico).map(esc).join(' · ');
-    const B = (t,c)=>c ? `<div class="blk"><div class="bk">${esc(t)}</div>${c}</div>` : '';
+    const B = (t,c)=>{
+      if(!c) return '';
+      /* 2.25.1: sin título repetido («Examen físico / Examen físico»). */
+      const h = `<h3>${esc(t)}</h3>`;
+      const i = c.indexOf(h);
+      if(i >= 0 && i < 160 && /<section class="aih-block[^"]*">$/.test(c.slice(0,i))) c = c.slice(0,i) + c.slice(i+h.length);
+      return `<div class="blk"><div class="bk">${esc(t)}</div>${c}</div>`;
+    };
     const partes = [
       B('Anamnesis', renderAnamnesis(d.anamnesis)),
       B('Examen físico', renderExamen(d.examen,d.preatencion)),

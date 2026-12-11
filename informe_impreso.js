@@ -13,7 +13,7 @@
 ============================================================================ */
 (function () {
   'use strict';
-  var VERSION = '2.25.0';
+  var VERSION = '2.25.1';
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -87,6 +87,24 @@
       '.aih-mini span{display:block;font-size:6.8pt;color:#667085;text-transform:uppercase;letter-spacing:.3pt}.aih-mini b{font-size:9pt}' +
       '.aih-pairs,.aih-list{margin:0;padding:0;list-style:none}.aih-pairs li,.aih-list li{padding:.6mm 0;border-bottom:.5pt dotted #e4e7ec;break-inside:avoid}' +
       '.aih-table{width:100%}.aih-sello,.iasyn-sello,button,.no-print{display:none!important}' +
+      /* 2.25.1: marcado real del sistema (antecedentes, pares, tablas) */
+      '.cb h3,.cb h4,.sec h4{font-size:8pt;line-height:1.3}' +
+      '.aih-ant-group{padding:1mm 0 1.3mm;border-bottom:.5pt dotted #e4e7ec;break-inside:avoid}.aih-ant-group:last-child{border-bottom:0}' +
+      '.aih-ant-group>h3{font-size:8pt;color:#475467;font-weight:700;margin:0 0 .6mm .5mm;text-transform:none;letter-spacing:0;border:0;padding:0}' +
+      '.aih-ant-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6mm 5mm}' +
+      '.aih-ant-item{padding:0 .5mm;font-size:9.2pt;line-height:1.35;break-inside:avoid}.aih-ant-item-wide{grid-column:1/-1}' +
+      '.aih-ant-item b{font-weight:600;color:#1f2937}.aih-ant-item b+span::before{content:": "}.aih-ant-item span{color:#344054}' +
+      '.aih-ant-alert>h3{color:#b42318}.aih-ant-alert .aih-ant-item b{color:#b42318}' +
+      '.aih-lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 5mm}' +
+      '.aih-line{display:grid;grid-template-columns:minmax(0,44%) 1fr;gap:2mm;padding:.8mm .5mm;border-bottom:.5pt dotted #e4e7ec;break-inside:avoid}' +
+      '.aih-line>span{font-size:8.2pt;color:#667085}.aih-line>div{font-size:9.2pt;font-weight:600;color:#1f2937}' +
+      '.aih-kv-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 4mm}.aih-kv{padding:.8mm 0;border-bottom:.5pt dotted #e4e7ec;break-inside:avoid}' +
+      '.aih-kv span{display:block;font-size:6.8pt;color:#667085;text-transform:uppercase;letter-spacing:.3pt}.aih-kv b{font-size:9pt;font-weight:600}.aih-kv-block{grid-column:1/-1}' +
+      '.aih-table-wrap{border:0;overflow:visible}.aih-table{font-size:8.4pt}.aih-table th,.aih-table td{padding:1.1mm 1.4mm}' +
+      '.aih-med-table td:first-child{font-weight:600}.aih-med-table td:nth-child(3),.aih-med-table td:nth-child(4){white-space:nowrap}' +
+      '.aih-doc-list b,.aih-dx b,.aih-med b{display:block;font-weight:600}.aih-doc-list small,.aih-dx small,.aih-med small{display:block;color:#667085;font-size:8pt}' +
+      '.aih-dx,.aih-med{padding:.8mm .5mm;border-bottom:.5pt dotted #e4e7ec;break-inside:avoid}.aih-recipe h4{color:#475467;margin:1mm 0 .5mm}' +
+      '.aih-record{padding:.6mm 0}.aih-record-title{color:#475467;margin:.6mm 0}.ok{white-space:nowrap}' +
       /* cierre y firma (mismo bloque que certificados) */
       '.ip3-cierre{break-inside:avoid;margin-top:6mm}' +
       '.ip3-firma{display:grid;grid-template-columns:1fr 1fr;gap:15mm;align-items:end;padding-top:4mm}' +
@@ -116,7 +134,7 @@
     }
     function cabe() { var r = main.getBoundingClientRect(), b = r.top; for (var i = 0; i < main.children.length; i++) { var q = main.children[i].getBoundingClientRect().bottom; if (q > b) b = q; } return (b - r.top) <= main.clientHeight - 2 * PX; }
     function titulo(el) { return el && el.nodeType === 1 && (el.tagName === 'H3' || el.classList.contains('ch') || el.classList.contains('bk')); }
-    function partible(x) { return x.nodeType === 1 && (x.tagName === 'TABLE' || x.tagName === 'TBODY' || /\b(sec|cons|cb|blk|aih-module|aih-block|aih-block-body|aih-mini-grid|aih-pairs|aih-list)\b/.test(x.className)); }
+    function partible(x) { return x.nodeType === 1 && (x.tagName === 'TABLE' || x.tagName === 'TBODY' || /\b(sec|cons|cb|blk|aih-module|aih-block|aih-block-body|aih-table-wrap|aih-mini-grid|aih-pairs|aih-list|aih-lines|aih-ant-group|aih-ant-grid|aih-kv-grid|aih-vista-docs)\b/.test(x.className)); }
     function cadena(p) { var c = []; while (p && p !== main) { c.unshift(p); p = p.parentNode; } return c; }
     function vacio(el) {
       if (el.nodeType !== 1) return !(el.textContent || '').trim();
@@ -150,7 +168,7 @@
     function add(x, parent) {
       parent.appendChild(x); if (cabe()) return parent;
       x.remove();
-      if (partible(x) && x.childNodes.length > 1) {
+      if (partible(x) && x.childNodes.length > 0 && x.querySelector && x.querySelector("*")) {
         var shell = x.cloneNode(false); parent.appendChild(shell);
         if (!cabe()) { shell.remove(); parent = saltar(parent); shell = x.cloneNode(false); parent.appendChild(shell); }
         var kids = [].slice.call(x.childNodes);
@@ -199,7 +217,9 @@
 
   function firma(o) {
     var c = o.centro || {}, m = o.medico || {};
-    var ctc = [['dir', [c.direccion, c.ciudad].filter(function (x) { return txt(x); }).join(', ')], ['tel', c.telefono], ['mail', c.correo]]
+    var dir = txt(c.direccion).replace(/[\s.,;]+$/, ''), ciu = txt(c.ciudad).replace(/[\s.,;]+$/, '');
+    if (ciu && dir.toLowerCase().indexOf(ciu.toLowerCase()) < 0) dir = dir ? dir + ', ' + ciu : ciu;
+    var ctc = [['dir', dir], ['tel', c.telefono], ['mail', c.correo]]
       .filter(function (x) { return txt(x[1]); })
       .map(function (x) { return '<div class="ic">' + ICONOS[x[0]] + '<span>' + esc(x[1]) + '</span></div>'; }).join('');
     var lineas = [
@@ -211,7 +231,7 @@
     return '<div class="ip3-cierre">' + (o.antes || '') + '<div class="ip3-firma"><div class="ip3-ctc">' + ctc +
       '<div style="margin-top:1.5mm">' + (o.codigo ? 'Código de control: <b>' + esc(o.codigo) + '</b> · ' : '') + 'Emisión: ' + esc(o.emision || '') + '</div></div>' +
       '<div class="ip3-sign"><div class="ip3-sello"></div><div class="ln"></div>' + lineas + '</div></div>' +
-      '<div class="ip3-ley">Documento confidencial con datos personales de salud. Uso exclusivo del paciente y de los profesionales autorizados ' +
+      '<div class="ip3-ley">Contiene datos personales de salud. Uso exclusivo del paciente y de los profesionales autorizados ' +
       '(Ley Orgánica de Salud, art. 7; Ley Orgánica de Protección de Datos Personales). Prohibida su reproducción o entrega a terceros sin consentimiento del titular.</div></div>';
   }
 
@@ -226,7 +246,7 @@
       '<script>' +
       'function ip3Listo(){try{' + PAGINADOR + '}catch(e){window.__ip3Error=String(e)}' +
       (o.autoImprimir === false ? '' : 'setTimeout(function(){try{window.focus();window.print()}catch(_e){}},350);') + '}' +
-      'var ip3Imgs=[].slice.call(document.images),ip3P=ip3Imgs.map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r;setTimeout(r,4000)})});' +
+      'var ip3Imgs=[].slice.call(document.images),ip3P=ip3Imgs.map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r;setTimeout(r,1500)})});' +
       'Promise.all(ip3P).then(function(){(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(ip3Listo)});' +
       '<\/script></body></html>';
     v.document.open(); v.document.write(html); v.document.close();
