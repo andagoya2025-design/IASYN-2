@@ -1002,6 +1002,7 @@
       direccion:txt(p.direccion),
       seguro:txt(p.seguro_medico || p.seguro),
       tipo_sangre:txt(p.tipo_sangre || p.grupo_sanguineo),
+      alergias:txt(p.alergias),   /* 2.24.0: para el resumen del paciente */
       contacto_emergencia:txt(p.contacto_emergencia),
       telefono_emergencia:txt(p.telefono_emergencia),
       id_historia:txt(historia.id_historia || historia.id),
@@ -1963,6 +1964,155 @@
     }).format(new Date());
   }
 
+  /* ========================================================================
+     2.24.0 · RESUMEN DEL PACIENTE (arriba del informe, como el resumen IPS):
+     alergias primero (o «Sin alergias conocidas» / «No registrado»), diagnósticos
+     recientes, medicación, último control de signos vitales con su fecha y
+     embarazo actual. Sale de los MISMOS datos ya leídos para el informe.
+  ======================================================================== */
+  function atencionesRecientes(modelo){
+    return (modelo?.atenciones || []).slice().sort((x,y)=>timestampAtencion(y?.atencion) - timestampAtencion(x?.atencion));
+  }
+  function fechaDe(d){
+    const a = d?.atencion || {};
+    return fechaVista(a.fecha_atencion || a.fecha_consulta || a.fecha);
+  }
+  function resumenPacienteInformeHTML(modelo){
+    try{
+      const R = window.iasynResumenPaciente;
+      if(!R || typeof R.html !== 'function') return '';
+      const historia = modelo?.historia || {};
+      const recientes = atencionesRecientes(modelo);
+
+      const alergias = R.alergias([historia.alergias, modelo?.paciente?.alergias]);
+
+      /* Diagnósticos: los de las 3 consultas más recientes que tengan, sin repetir. */
+      const dx = []; const vistosDx = new Set(); let consultasDx = 0;
+      for(const d of recientes){
+        const validos = (d.diagnosticos || []).filter(x=>{
+          if(/(anulad|eliminad|inactiv|cancelad)/.test(norm(x?.estado || x?.estado_registro))) return false;
+          return [x?.codigo_cie10,x?.cie10,x?.codigo,x?.diagnostico,x?.descripcion,x?.nombre,x?.nombre_diagnostico].some(v=>valorClinico(v));
+        });
+        if(!validos.length) continue;
+        consultasDx++;
+        validos.forEach(x=>{
+          const codigo = cieConPunto(x.codigo_cie10 || x.cie10 || x.codigo);
+          const desc = txt(x.diagnostico || x.descripcion || x.nombre || x.nombre_diagnostico);
+          const titulo = [codigo,desc].filter(valorClinico).join(' — ');
+          const k = norm(codigo || desc);
+          if(!titulo || vistosDx.has(k)) return;
+          vistosDx.add(k);
+          const tipo = valorClinico(x.tipo_diagnostico || x.tipo || x.clasificacion) ? txt(x.tipo_diagnostico || x.tipo || x.clasificacion) : '';
+          dx.push({titulo, detalle:[tipo, fechaDe(d)].filter(Boolean).join(' · ')});
+        });
+        if(consultasDx >= 3 || dx.length >= 6) break;
+      }
+
+      /* Medicación: la receta más reciente + la medicación habitual de Antecedentes. */
+      const meds = []; const vistosM = new Set();
+      for(const d of recientes){
+        const recetas = (d.recetas || []).filter(r=>!/(anulad|cancelad|eliminad)/.test(norm(r?.estado || r?.estado_receta)));
+        let alguno = false;
+        recetas.forEach(r=>{
+          parseMedicamentos(r.medicamento || r.medicamentos || r.receta_medica).forEach(m=>{
+            const titulo = typeof m === 'string' ? txt(m) : (m.texto ? txt(m.texto) : [txt(m.med || m.medicamento || m.nombre), txt(m.pres || m.presentacion)].filter(valorClinico).join(' '));
+            const k = norm(titulo);
+            if(!valorClinico(titulo) || vistosM.has(k)) return;
+            vistosM.add(k); alguno = true;
+            const det = typeof m === 'object' ? [txt(m.frec || m.frecuencia), txt(m.dur || m.duracion)].filter(valorClinico).join(' · ') : '';
+            meds.push({titulo, detalle:[det, 'receta del '+fechaDe(d)].filter(Boolean).join(' · ')});
+          });
+        });
+        if(alguno) break;
+      }
+      const extraer = helperAntecedente('auroExtraerItemsAntecedentePremium');
+      if(extraer && valorClinico(historia.medicacion_actual)){
+        try{
+          (extraer(historia.medicacion_actual,'medicacion') || []).forEach(x=>{
+            const titulo = txt(x?.titulo); const k = norm(titulo);
+            if(!titulo || vistosM.has(k)) return;
+            vistosM.add(k);
+            meds.push({titulo, detalle:[txt(x?.detalle),'habitual'].filter(Boolean).join(' · ')});
+          });
+        }catch(_e){}
+      }
+
+      /* Último control con signos vitales. */
+      let vitales = null;
+      for(const d of recientes){
+        const ex = d.examen || {}; const pre = ultimoRegistro(d.preatencion) || {};
+        const el = (claves)=> vital(ex,claves) || vital(pre,claves);
+        const items = [
+          ['Presión arterial', el(['presion_arterial','pa'])],
+          ['FC', el(['frecuencia_cardiaca','fc'])],
+          ['Peso', el(['peso_kg','peso'])],
+          ['Talla', el(['talla_cm','talla'])],
+          ['IMC', el(['imc'])],
+          ['Temperatura', el(['temperatura'])],
+          ['SatO₂', el(['saturacion','spo2'])],
+          ['FR', el(['frecuencia_respiratoria','fr'])]
+        ].filter(([,v])=>valorClinico(v));
+        if(items.length){
+          const hora = horaVista(d?.atencion?.hora_atencion || d?.atencion?.hora_consulta || d?.atencion?.hora);
+          vitales = {fecha:'Control del '+[fechaDe(d),hora].filter(Boolean).join(' · '), items};
+          break;
+        }
+      }
+
+      /* Embarazo actual: último registro obstétrico con FPP no vencida hace más de 3 semanas. */
+      let embarazo = null;
+      for(const d of recientes){
+        const r = ultimoRegistro(d.obstetricia);
+        if(!r) continue;
+        const o = {obstetricia:true,ceroVacio:true};
+        const fppIso = fechaISO(r.fpp);
+        if(fppIso){
+          const limite = new Date(Date.now() - 21*86400000).toISOString().slice(0,10);
+          if(fppIso < limite) break;
+        }
+        const sg = [
+          valorClinico(r.edad_gestacional_semanas,o) ? `${txt(r.edad_gestacional_semanas)} sem` : '',
+          valorClinico(r.edad_gestacional_dias,o) ? `${txt(r.edad_gestacional_dias)} d` : ''
+        ].filter(Boolean).join(' + ');
+        const fum = valorClinico(r.fum || r.fur,o) ? fechaVista(r.fum || r.fur) : '';
+        const fpp = valorClinico(r.fpp,o) ? fechaVista(r.fpp) : '';
+        if(sg || fum || fpp) embarazo = {sg, fum, fpp, fecha:'Control del '+fechaDe(d)};
+        break;
+      }
+
+      return R.html({
+        alergias, dx, meds, vitales, embarazo,
+        titulo:'Resumen del paciente',
+        nota:'Resumen a la fecha de emisión, armado con los registros del expediente. El detalle de cada consulta está más abajo.'
+      });
+    }catch(error){
+      console.warn(MODULO,'No se pudo armar el resumen del paciente.',error);
+      return '';
+    }
+  }
+
+  /* 2.24.0 · Quién emite el informe (sesión + datos del médico si coincide) y código de control. */
+  function emisorInforme(modelo){
+    const R = window.iasynResumenPaciente;
+    const e = R && typeof R.emisor === 'function' ? R.emisor() : {nombre:'',rol:'',id_medico:''};
+    const m = (modelo?.medicos || []).find(x=>e.id_medico && txt(x?.id_medico || x?.id || x?.codigo) === e.id_medico)
+      || (modelo?.medicos || []).find(x=>e.nombre && norm(nombreCompleto(x)) === norm(e.nombre)) || null;
+    const especialidad = m ? txt(m.especialidad_principal || m.especialidad || m.especialidad_medica) : '';
+    const registro = m ? [txt(m.registro_msp || m.msp || m.registro_profesional) ? 'Reg. MSP '+txt(m.registro_msp || m.msp || m.registro_profesional) : '',
+      txt(m.registro_senescyt || m.senescyt) ? 'SENESCYT '+txt(m.registro_senescyt || m.senescyt) : ''].filter(Boolean).join(' · ') : '';
+    return {
+      nombre:(m && nombreCompleto(m)) || e.nombre,
+      cargo:especialidad || (e.rol ? e.rol.charAt(0) + e.rol.slice(1).toLowerCase() : ''),
+      registro
+    };
+  }
+  function codigoInforme(modelo, numeroVisible){
+    const R = window.iasynResumenPaciente;
+    if(!R || typeof R.codigo !== 'function') return '';
+    const ids = (modelo?.atenciones || []).map(d=>txt(d?.atencion?.id_atencion)).join(',');
+    return R.codigo('HIS',[modelo?.paciente?.id_paciente, modelo?.paciente?.id_historia, ids, numeroVisible, ahoraGuayaquil().slice(0,10)].join('|'));
+  }
+
   function construirDocumento(modelo){
     const inst = modelo.institucion;
     const p = modelo.paciente;
@@ -2006,18 +2156,23 @@
       ['Fecha de emisión',generado]
     ]);
 
+    const codigoDoc = codigoInforme(modelo,numeroVisible);
+    const emisorDoc = emisorInforme(modelo);
+    const leyendaLopdp = window.iasynResumenPaciente?.leyenda || '';
+    state.codigoDocumento = codigoDoc;
+
     const nota = `El presente Informe Clínico Histórico constituye un resumen longitudinal generado a partir de los registros clínicos persistidos disponibles en el expediente electrónico al momento de su emisión. La información se presenta respetando su asociación con las atenciones y documentos clínicos fuente correspondientes. Este resumen no sustituye los registros originales que integran la Historia Clínica.`;
 
     return `<div class="aih-doc">
       <div class="aih-topline">
         <div class="aih-confidential">CONFIDENCIAL</div>
-        <div class="aih-doc-code">Informe clínico longitudinal · HISTÓRICO V2.5.1</div>
+        <div class="aih-doc-code">${codigoDoc ? `Código ${esc(codigoDoc)}` : 'Documento clínico'}</div>
       </div>
 
       <header class="aih-header">
         <div class="aih-legal">
-          <h1>Informe clínico longitudinal</h1>
-          <p>Expediente clínico consolidado</p>
+          <h1>Informe clínico histórico</h1>
+          <p>Resumen longitudinal del expediente clínico</p>
           ${valorClinico(inst.razon_social)?`<small>${esc(inst.razon_social)}${valorClinico(inst.ruc)?` · RUC ${esc(inst.ruc)}`:''}</small>`:(valorClinico(inst.ruc)?`<small>RUC ${esc(inst.ruc)}</small>`:'')}
         </div>
         <div class="aih-brand">
@@ -2026,18 +2181,14 @@
         </div>
       </header>
 
-      <div class="aih-document-title">
-        <span>Documento clínico confidencial</span>
-        <h2>INFORME CLÍNICO HISTÓRICO</h2>
-        <p>Resumen longitudinal del expediente clínico</p>
-      </div>
-
       <section class="aih-patient">
         <div class="aih-patient-name"><span>Paciente</span><h2>${esc(p.nombre || 'Paciente')}</h2></div>
         ${cabPaciente}
       </section>
 
       ${resumenDocumento ? `<section class="aih-document-summary">${resumenDocumento}</section>` : ''}
+
+      <div class="aih-resumen-ips">${resumenPacienteInformeHTML(modelo)}</div>
 
       ${renderAntecedentes(modelo.historia)}
 
@@ -2046,6 +2197,21 @@
       ${renderEvolutivos(modelo.globales)}
 
       <section class="aih-note"><b>Nota documental</b><p>${esc(nota)}</p></section>
+
+      <section class="aih-emision">
+        <div class="aih-emision-firma">
+          <div class="aih-emision-linea"></div>
+          <b>${esc(emisorDoc.nombre || 'Profesional responsable')}</b>
+          ${emisorDoc.cargo ? `<span>${esc(emisorDoc.cargo)}</span>` : ''}
+          ${emisorDoc.registro ? `<span>${esc(emisorDoc.registro)}</span>` : ''}
+          <small>Emite el informe · firma y sello</small>
+        </div>
+        <div class="aih-emision-datos">
+          <div><span>Fecha de emisión</span><b>${esc(generado)}</b></div>
+          ${codigoDoc ? `<div><span>Código de control</span><b class="aih-cod">${esc(codigoDoc)}</b></div>` : ''}
+          ${leyendaLopdp ? `<p>${esc(leyendaLopdp)}</p>` : ''}
+        </div>
+      </section>
 
       <footer class="aih-footer-doc">
         <div>
@@ -2056,7 +2222,7 @@
         <div>
           <span>Emitido: ${esc(generado)}</span>
           <span>Atenciones con contenido clínico incluidas: ${numeroVisible}</span>
-          <span>Versión documental: HISTORICO_V2.5.1</span>
+          ${codigoDoc ? `<span>Código de control: ${esc(codigoDoc)}</span>` : ''}
         </div>
       </footer>
 
@@ -2193,6 +2359,44 @@
         .aih-vista-docs article[data-iasyn-doc]{break-inside:avoid-page;box-shadow:none!important}
         .aih-vista-docs .iasyn-sello button,.aih-vista-docs .iasyn-visor-firmado{display:none!important}
       }
+
+      /* 2.24.0 · letra un poco más grande, resumen del paciente, emisión y modo lectura en teléfono */
+      .aih-doc{font-size:10.8px}
+      .aih-mini b{font-size:10.3px}
+      .aih-resumen-ips{padding:9px 0 4px;border-bottom:1px solid var(--aih-line)}
+      .aih-doc .irp{margin:0 0 6px}
+      .aih-doc .irp-titulo{font-size:9.5px;margin:0 0 5px;color:var(--aih-primary)}
+      .aih-doc .irp-alergia{border-radius:6px;padding:6px 9px;margin:0 0 6px}.aih-doc .irp-alergia>i{font-size:14px}
+      .aih-doc .irp-alergia b{font-size:8px}.aih-doc .irp-alergia span{font-size:12px}.aih-doc .irp-alergia small{font-size:9.5px}
+      .aih-doc .irp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+      .aih-doc .irp-card{border-radius:6px;padding:6px 9px}
+      .aih-doc .irp-card-h{font-size:8px;margin-bottom:3px}.aih-doc .irp-card-h i{font-size:10px;color:var(--aih-primary)}
+      .aih-doc .irp-card-b{font-size:10.5px}.aih-doc .irp-card-f{font-size:8.5px;margin-top:3px}
+      .aih-doc .irp-lista{gap:2px}.aih-doc .irp-lista small{font-size:9px}.aih-doc .irp-vacio{font-size:10px}
+      .aih-doc .irp-vitales{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px}.aih-doc .irp-vitales span{font-size:7.5px}.aih-doc .irp-vitales b{font-size:11px}
+      .aih-doc .irp-nota{font-size:8.5px;margin-top:5px}
+      .aih-emision{display:grid;grid-template-columns:62mm minmax(0,1fr);gap:14px;align-items:end;margin:16px 0 8px;break-inside:avoid;page-break-inside:avoid}
+      .aih-emision-firma{text-align:center;display:flex;flex-direction:column;gap:1px;padding-top:26px}
+      .aih-emision-linea{border-top:1px solid #64748b;margin-bottom:4px}
+      .aih-emision-firma b{font-size:10.5px}.aih-emision-firma span{font-size:9px;color:#475569}.aih-emision-firma small{font-size:8px;color:#94a3b8}
+      .aih-emision-datos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;border-top:1px solid var(--aih-line);padding-top:6px}
+      .aih-emision-datos span{display:block;font-size:7.6px;color:var(--aih-muted);text-transform:uppercase;letter-spacing:.06em;font-weight:800}
+      .aih-emision-datos b{font-size:10px}.aih-emision-datos .aih-cod{font-family:"Courier New",monospace;letter-spacing:.08em}
+      .aih-emision-datos p{grid-column:1/-1;margin:3px 0 0;font-size:8px;color:#64748b;line-height:1.35;text-align:justify}
+      /* Teléfono: el informe se LEE como página (letra normal, una columna), no como hoja A4 achicada. */
+      .aih-lectura .aih-doc{width:auto!important;min-height:0!important;margin:0 auto 24px!important;padding:14px 14px 20px!important;font-size:14px!important;zoom:1!important;border-radius:12px}
+      .aih-lectura .aih-header{flex-direction:column;gap:8px}.aih-lectura .aih-brand{max-width:none;justify-content:flex-start;text-align:left}
+      .aih-lectura .aih-mini{flex-basis:100%}.aih-lectura .aih-mini span{font-size:10.5px}.aih-lectura .aih-mini b{font-size:13.5px}
+      .aih-lectura .aih-legal h1{font-size:18px}.aih-lectura .aih-patient-name h2{font-size:18px}
+      .aih-lectura .irp-grid{grid-template-columns:1fr}.aih-lectura .irp-alergia span{font-size:15px}.aih-lectura .irp-card-b{font-size:14px}
+      .aih-lectura .irp-vitales{grid-template-columns:repeat(2,minmax(0,1fr))}.aih-lectura .irp-vitales b{font-size:15px}.aih-lectura .irp-vitales span{font-size:10.5px}
+      .aih-lectura .irp-card-h,.aih-lectura .irp-titulo{font-size:11px}.aih-lectura .irp-lista small{font-size:12.5px}
+      .aih-lectura .aih-emision{grid-template-columns:1fr}.aih-lectura .aih-emision-datos{grid-template-columns:1fr}
+      .aih-lectura .aih-emision-datos span{font-size:10px}.aih-lectura .aih-emision-datos b{font-size:13px}.aih-lectura .aih-emision-datos p{font-size:11.5px}
+      .aih-lectura .aih-attention-head h2{font-size:16px}.aih-lectura .aih-module-title{font-size:13px}
+      .aih-lectura table{display:block;max-width:100%;overflow-x:auto}
+      .aih-lectura img{max-width:100%;height:auto}
+      @media print{.aih-resumen-ips{break-inside:avoid;page-break-inside:avoid}}
     `;
   }
 
@@ -2257,6 +2461,8 @@
   }
 
   function aplicarZoomVisor(valor, opciones={}){
+    /* 2.24.0: si la persona usa el zoom o «Ajustar ancho», vuelve a ver la hoja A4. */
+    document.getElementById('aihPreviewDocument')?.classList.remove('aih-lectura');
     const doc = visorDocumento();
     const zoom = visorZoomNormalizado(valor);
 
@@ -2309,6 +2515,7 @@
       .aih-overlay{position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.66);display:flex;flex-direction:column;padding:6px;backdrop-filter:blur(5px)}
       .aih-preview-shell{width:calc(100vw - 12px);max-width:none;height:calc(100vh - 12px);margin:auto;background:#eef1f5;border-radius:16px;overflow:hidden;display:grid;grid-template-rows:auto auto minmax(0,1fr);box-shadow:0 30px 90px rgba(15,23,42,.38)}
       .aih-preview-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 13px;background:#fff;border-bottom:1px solid #e5e7eb;min-height:58px}.aih-preview-head h3{margin:0;font-size:16px;color:#111827}.aih-preview-head small{display:block;color:#64748b;margin-top:2px}.aih-preview-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}.aih-preview-actions button{border-radius:9px;padding:8px 11px;font-weight:800;border:1px solid #d8dee6;background:#fff;color:#344054;cursor:pointer;white-space:nowrap}.aih-preview-actions .primary{background:#8b1e5a;color:#fff;border-color:#8b1e5a}.aih-preview-actions button:disabled{opacity:.45;cursor:not-allowed}.aih-preview-actions button.active{background:#fff7fb;color:#8b1e5a;border-color:#d9a5c2}
+      .aih-modo{display:inline-flex;align-items:center;gap:5px;border:1px solid #d8dee6;border-radius:9px;padding:0 4px 0 9px;background:#fff;height:36px;font-size:11px;font-weight:800;color:#475569;margin:0}.aih-modo select{border:0;background:transparent;font-weight:800;color:#8b1e5a;font-size:12px;height:32px;max-width:190px;cursor:pointer}
       .aih-zoom-group{display:inline-flex;align-items:center;gap:0;border:1px solid #d8dee6;border-radius:10px;overflow:hidden;background:#fff;height:36px}.aih-zoom-group button{height:34px;min-width:36px;padding:0 10px;border:0;border-radius:0;border-right:1px solid #e5e7eb;font-size:16px;line-height:1}.aih-zoom-group button:last-child{border-right:0}.aih-zoom-label{min-width:58px;text-align:center;font-size:11px;font-weight:900;color:#475569;padding:0 8px;user-select:none}
       .aih-validation{padding:7px 13px;background:#fff;border-bottom:1px solid #e5e7eb;display:flex;gap:6px;flex-wrap:wrap}.aih-validation span{font-size:10px;border:1px solid #e5e7eb;background:#f8fafc;border-radius:999px;padding:5px 8px;font-weight:750;color:#475569}.aih-validation .ok{background:#f0fdf4;border-color:#bbf7d0;color:#166534}.aih-validation .warn{background:#fff7ed;border-color:#fed7aa;color:#9a3412}.aih-validation .bad{background:#fff1f2;border-color:#fecdd3;color:#9f1239}
       .aih-preview-body{overflow:auto;padding:0;background:#dde3ea;overscroll-behavior:contain;scrollbar-gutter:stable}
@@ -2322,7 +2529,7 @@
       #aihPreviewBody::-webkit-scrollbar-corner,.aih-preview-body::-webkit-scrollbar-corner{background:#e7ebf0}
       .aih-preview-stage{min-width:100%;width:max-content;min-height:100%;padding:18px 22px 46px}.aih-preview-stage .aih-doc{margin:0 auto 42px;transform-origin:top center}.aih-loading{display:grid;place-items:center;height:100%;min-height:320px;color:#64748b}.aih-loading-card{background:#fff;padding:22px 26px;border-radius:16px;box-shadow:0 12px 35px rgba(15,23,42,.12);text-align:center;max-width:580px}.aih-spinner{width:32px;height:32px;border:4px solid #f1d9e7;border-top-color:#8b1e5a;border-radius:50%;margin:0 auto 11px;animation:aihspin .75s linear infinite}@keyframes aihspin{to{transform:rotate(360deg)}}
       @media(max-width:980px){.aih-preview-head{align-items:flex-start}.aih-preview-actions{max-width:70%}.aih-preview-actions button{padding:7px 9px;font-size:11px}.aih-zoom-group{height:34px}.aih-zoom-group button{height:32px}.aih-validation{max-height:70px;overflow:auto}}
-      @media(max-width:760px){.aih-overlay{padding:0}.aih-preview-shell{width:100vw;height:100vh;border-radius:0}.aih-preview-head{align-items:flex-start;flex-direction:column;padding:9px 10px}.aih-preview-actions{width:100%;max-width:none;justify-content:flex-start}.aih-preview-actions>button{flex:1 1 auto}.aih-zoom-group{flex:0 0 auto}.aih-preview-body{padding:0}.aih-preview-stage{padding:8px 8px 34px}.aih-preview-stage .aih-doc{margin:0 auto 30px}.aih-validation{padding:6px 8px;max-height:64px}.aih-mini-grid,.aih-kv-grid,.aih-ant-grid{grid-template-columns:1fr}.aih-line{grid-template-columns:1fr;gap:2px}#aihPreviewBody::-webkit-scrollbar,.aih-preview-body::-webkit-scrollbar{width:12px;height:12px}#aihPreviewBody::-webkit-scrollbar-thumb,.aih-preview-body::-webkit-scrollbar-thumb{border-width:3px;min-height:44px;min-width:44px}}
+      @media(max-width:760px){.aih-overlay{padding:0}.aih-preview-shell{width:100vw;height:100vh;border-radius:0}.aih-preview-head{align-items:flex-start;flex-direction:column;padding:9px 10px}.aih-preview-actions{width:100%;max-width:none;justify-content:flex-start}.aih-preview-actions>button{flex:1 1 auto}.aih-zoom-group{flex:0 0 auto}.aih-preview-body{padding:0}.aih-preview-stage{padding:8px 8px 34px;width:100%!important;min-width:0!important}.aih-preview-stage .aih-doc{margin:0 auto 30px}.aih-validation{padding:6px 8px;max-height:64px}.aih-mini-grid,.aih-kv-grid,.aih-ant-grid{grid-template-columns:1fr}.aih-line{grid-template-columns:1fr;gap:2px}#aihPreviewBody::-webkit-scrollbar,.aih-preview-body::-webkit-scrollbar{width:12px;height:12px}#aihPreviewBody::-webkit-scrollbar-thumb,.aih-preview-body::-webkit-scrollbar-thumb{border-width:3px;min-height:44px;min-width:44px}}
       @media(max-width:460px){.aih-preview-actions{gap:5px}.aih-preview-actions button{font-size:10.5px;padding:7px 8px}.aih-zoom-label{min-width:50px;padding:0 5px}.aih-zoom-group button{min-width:32px;padding:0 8px}.aih-preview-head small{font-size:10px}}
     `;
     document.head.appendChild(s);
@@ -2350,6 +2557,14 @@
               <button type="button" id="aihBtnZoomMas" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
             </div>
             <button type="button" id="aihBtnCerrar">Cerrar</button>
+            <label class="aih-modo" title="Qué se imprime">
+              <span>Imprimir:</span>
+              <select id="aihModoImpresion" aria-label="Qué se imprime">
+                <option value="completo">Completo</option>
+                <option value="resumido">Resumido (sin documentos)</option>
+                <option value="firmados">Completo + PDF firmados</option>
+              </select>
+            </label>
             <button type="button" class="primary" id="aihBtnImprimir">Imprimir / PDF</button>
           </div>
         </div>
@@ -2440,8 +2655,24 @@
     }catch(_e){}
 
     requestAnimationFrame(()=>{
-      /* En teléfono el ancho manda; en escritorio se conserva 125% inicial. */
-      if(window.matchMedia?.('(max-width:760px)')?.matches || state.visor?.ajusteAncho === true){
+      /* 2.24.0 · Teléfono: el informe se LEE como página (letra normal), no como A4 achicada.
+         La impresión no cambia (usa su propia hoja). */
+      if(visorEsMovil()){
+        const stage = document.getElementById('aihPreviewDocument');
+        const doc = visorDocumento();
+        if(stage && doc){
+          stage.classList.add('aih-lectura');
+          doc.style.zoom = '1';
+          doc.style.margin = '';
+          state.visor = state.visor || {zoom:1,ajusteAncho:false};
+          state.visor.zoom = 1; state.visor.ajusteAncho = false;
+          actualizarControlesVisor();
+          return;
+        }
+      }
+      /* En teléfono el ancho manda; en escritorio se conserva 125% inicial.
+         2.24.0: en tablet (hasta 1100 px) la hoja se ajusta al ancho (antes quedaba cortada). */
+      if(window.matchMedia?.('(max-width:1100px)')?.matches || state.visor?.ajusteAncho === true){
         ajustarVisorAlAncho();
       }else{
         aplicarZoomVisor(state.visor?.zoom || 1.25,{ajusteAncho:false});
@@ -2504,11 +2735,14 @@
        El informe conserva su cabecera y su pie propios; si la plantilla no está, se imprime como antes. */
     if(typeof window.iasynPlantillaImpresion === 'function'){
       /* 2.6.1: los documentos firmados se imprimen como el PDF real (hoja con QR y firma). */
-      let cuerpo = cuerpoParaImprimir();
+      /* 2.24.0 · Completo (como se ve) · Resumido (sin recetas ni documentos anexos) ·
+         Completo + PDF firmados (la hoja real con QR de cada firmado, como antes). */
+      const modo = document.getElementById('aihModoImpresion')?.value || 'completo';
+      let cuerpo = cuerpoParaImprimir(modo);
       if(typeof window.iasynFirmadosComoPaginas === 'function'){
         try{
           /* 2.6.2: con avance, botón «Imprimir sin esperar» y límite de 15 s por documento. */
-          const hayFirmados = Array.isArray(firmadosInforme) && firmadosInforme.length > 0;
+          const hayFirmados = modo === 'firmados' && Array.isArray(firmadosInforme) && firmadosInforme.length > 0;
           const espera = hayFirmados && typeof window.iasynPantallaEsperaImpresion === 'function'
             ? window.iasynPantallaEsperaImpresion(w,'Informe clínico histórico con documentos firmados') : null;
           const caja = document.createElement('div');
@@ -2528,7 +2762,7 @@
           tituloVentana:'Informe Clínico Histórico',
           cuerpo:cuerpo,
           /* 2.6.0: mismos estilos de la vista integral, de las órdenes y de los sellos, e íconos. */
-          estilosIds:['auroVistaIntegralCSS','iasynOrdenMedicaCSS','iasynSellosCSS'], iconos:true,
+          estilosIds:['auroVistaIntegralCSS','iasynOrdenMedicaCSS','iasynSellosCSS','iasynResumenPacienteCSS'], iconos:true,
           css:cssDocumento() + '.ip-hoja{width:auto!important;max-width:none!important;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}body{font-size:inherit}' +
             (window.iasynCssPdfImpreso || '') +
             /* 2.6.1: tablas al ancho de la hoja (sin cortes a la derecha). */
@@ -2637,11 +2871,21 @@
 
   /* 2.6.0 · Lo que se imprime es lo que se ve (documentos con su sello «Firmado ✓» o
      «Pendiente de firma»), sin botones ni visores de pantalla. */
-  function cuerpoParaImprimir(){
+  function cuerpoParaImprimir(modo){
     try{
       const vivo = document.getElementById('aihPreviewDocument');
       if(!vivo || !vivo.querySelector('.aih-doc')) return state.htmlDocumento;
       const copia = vivo.cloneNode(true);
+      /* 2.24.0 · la hoja impresa nunca lleva el modo lectura del teléfono. */
+      copia.classList.remove('aih-lectura');
+      /* 2.24.0 · Resumido: quita recetas, recomendaciones, certificados y documentos anexos. */
+      if(modo === 'resumido'){
+        copia.querySelectorAll('.aih-vista-docs').forEach(x=>x.remove());
+        copia.querySelectorAll('section.aih-module').forEach(sec=>{
+          const t = norm(sec.querySelector(':scope > .aih-module-title')?.textContent || '');
+          if(/^(recetas asociadas|documentos clinicos asociados|certificados emitidos|recomendaciones)/.test(t)) sec.remove();
+        });
+      }
       copia.querySelectorAll('button,script,.iasyn-visor-firmado,.no-print').forEach(x=>x.remove());
       copia.querySelectorAll('.iasyn-con-firmado').forEach(x=>x.classList.remove('iasyn-con-firmado'));
       copia.querySelectorAll('details').forEach(x=>x.setAttribute('open',''));

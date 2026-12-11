@@ -4201,7 +4201,7 @@
 
     <section class="screen" id="historia">
       <div class="cardx p-4">
-        <div class="section-head justify-content-end"><div class="d-flex gap-2 flex-wrap"><button class="btn-soft" onclick="openHistoriasModal()"><i class="bi bi-search me-1"></i> Buscar / editar historias</button><button id="auroBtnInformeAtencion" class="btn-soft auro-informe-view-btn" onclick="imprimirHistoriaClinica()" title="Generar informe clínico de la atención seleccionada"><i class="bi bi-file-earmark-medical me-1"></i> Informe de atención</button><!-- AUROSANAX INFORME HISTÓRICO V1 · INTEGRACIÓN AISLADA --><button id="auroBtnInformeHistorico" class="btn-soft auro-informe-view-btn" type="button" onclick="auroAbrirInformeHistoricoContextual()" title="Generar informe clínico histórico del paciente seleccionado"><i class="bi bi-journal-medical me-1"></i> Informe histórico</button><!-- FIN AUROSANAX INFORME HISTÓRICO V1 --></div></div>
+        <div class="section-head justify-content-end"><div class="d-flex gap-2 flex-wrap"><button class="btn-soft" onclick="openHistoriasModal()"><i class="bi bi-search me-1"></i> Buscar / editar historias</button><button id="auroBtnInformeAtencion" class="btn-soft auro-informe-view-btn" onclick="(window.iasynInformeConsulta||imprimirHistoriaClinica)()" title="Abre la consulta seleccionada lista para imprimir (Informe de la consulta)"><i class="bi bi-file-earmark-medical me-1"></i> Informe de la consulta</button><!-- AUROSANAX INFORME HISTÓRICO V1 · INTEGRACIÓN AISLADA --><button id="auroBtnInformeHistorico" class="btn-soft auro-informe-view-btn" type="button" onclick="auroAbrirInformeHistoricoContextual()" title="Generar informe clínico histórico del paciente seleccionado"><i class="bi bi-journal-medical me-1"></i> Informe histórico</button><!-- FIN AUROSANAX INFORME HISTÓRICO V1 --></div></div>
         <div class="patient-profile-card" id="hcPatientCard">
           <div class="patient-avatar" id="hcAvatar">A</div>
           <div>
@@ -4878,7 +4878,7 @@
 </div>
 
 <script src="iasyn-config.js?v=2.16.0"></script>
-<script src="iasyn-capa.js?v=2.23.1"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.24.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
 const MODO_LAB = true;
 
@@ -12658,10 +12658,11 @@ if(typeof showScreen==='function'){
 <script src="resultados_firma.js?v=20261027_INTEGRACION_V1"></script>
 <script src="resultados.js?v=2.2.0"></script>
 <!-- AUROSANAX INFORME HISTÓRICO V1 · MÓDULO AISLADO SOLO LECTURA -->
-<script src="informe_historico.js?v=2.6.4"></script>
+<script src="informe_historico.js?v=2.24.0"></script>
 <!-- FIN AUROSANAX INFORME HISTÓRICO V1 -->
 <!-- IASYN-2: Vista Integral aislada, consulta de solo lectura. -->
-<script src="vista_integral.js?v=2.6.1"></script>
+<script src="vista_integral.js?v=2.24.0"></script>
+<script src="resumen_paciente.js?v=2.24.0"></script> <!-- IASYN 2.24.0: resumen del paciente (alergias, Dx, medicación, signos, embarazo). Para deshacer: quitar esta línea. -->
 <script>
 (function auroConectarDiagnosticosIndex(){
   'use strict';
@@ -14567,7 +14568,7 @@ if(typeof showScreen==='function'){
 })();
 </script>
 
-<script src="iasyn-modulos.js?v=2.6.3"></script> <!-- IASYN 2.3.0: módulos sin pantallas vacías. Para deshacer: quitar esta línea. -->
+<script src="iasyn-modulos.js?v=2.24.0"></script> <!-- IASYN 2.3.0: módulos sin pantallas vacías. Para deshacer: quitar esta línea. -->
 
 <script>
 /* IASYN 2.8.0 · TARJETA «ATENCIONES ABIERTAS» (adaptado de AUROSANAX 02/12) · 2.8.1: solo pacientes de esta clínica y con nombre

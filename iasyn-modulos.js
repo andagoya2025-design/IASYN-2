@@ -557,8 +557,19 @@
         '<li>Busque en esa copia la pestaña y los datos que se perdieron (por ejemplo «pacientes» o «recetas»).</li>' +
         '<li>Cópielos a mano a la hoja de trabajo del sistema, o pida ayuda a soporte antes de tocar nada.</li>' +
         '<li>El sistema <b>nunca</b> restaura solo: así no se pisa información nueva por error.</li></ol></details>'
-      : '<div class="iasyn-vacio">El respaldo solo lo maneja el administrador del centro.</div>') +
+      : (esPruebaRespaldo() ? muestraRespaldo() : '<div class="iasyn-vacio">El respaldo solo lo maneja el administrador del centro.</div>')) +
     '</div>';
+  }
+  /* 2.24.0 · En la PRUEBA (?prueba) quien mira el sistema ve cómo es el respaldo,
+     con botones de muestra que no hacen nada. En una clínica real nada cambia. */
+  function esPruebaRespaldo() { try { return !!(w.IASYN_CONFIG && w.IASYN_CONFIG.modoPrueba); } catch (_e) { return false; } }
+  function muestraRespaldo() {
+    var b = function (cls, ico, t) { return '<button type="button" class="' + cls + '" disabled aria-disabled="true" style="opacity:.75;cursor:not-allowed"><i class="bi ' + ico + ' me-1"></i> ' + t + '</button>'; };
+    return '<p class="mb-2"><span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fde68a;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700">Vista de muestra · en su clínica lo maneja el administrador</span></p>' +
+      '<p class="text-muted mb-2">Cada día se guarda una copia automática en la carpeta «Respaldos IASYN» de su Google Drive (se conservan las últimas 30).</p>' +
+      '<div class="iasyn-fila mb-2"><div class="iasyn-fila-texto"><b>Respaldo automático</b><small>Activo · última copia hoy 03:00 (ejemplo)</small></div></div>' +
+      '<div class="d-flex gap-2 flex-wrap mb-2">' + b('btn-auro', 'bi-shield-check', 'Activar respaldo automático') + b('btn-soft', 'bi-pause-circle', 'Apagar respaldo') + '</div>' +
+      '<div class="d-flex gap-2 flex-wrap">' + b('btn-auro', 'bi-file-earmark-excel', 'Descargar respaldo en Excel') + b('btn-soft', 'bi-arrow-repeat', 'Hacer respaldo ahora') + b('btn-soft', 'bi-list-ul', 'Ver respaldos') + '</div>';
   }
   w.iasynPanelRespaldo = function (contenedor) {
     if (!contenedor || contenedor.dataset.iasynRespaldo) return;
@@ -1172,10 +1183,23 @@
     } catch (_eL0) {}
     /* Imprimir con membrete (misma plantilla que el informe histórico). */
     var imp = d.createElement('button'); imp.type = 'button'; imp.className = 'btn-auro btn-sm';
-    imp.innerHTML = '<i class="bi bi-printer me-1"></i> Imprimir resumen oficial';
+    /* 2.24.0: nombre claro (antes «Imprimir resumen oficial»). Misma función. */
+    imp.innerHTML = '<i class="bi bi-printer me-1"></i> Informe de la consulta';
+    imp.title = 'Imprime esta consulta en hoja A4 (estilo formulario 002 del MSP), con los documentos firmados';
     /* 2.6.2: un solo botón: imprime los firmados REALES (ya precargados), con avance y límite. */
     imp.onclick = function () { imprimirMembrete(overlay, barra.__firmados || [], (barra.__firmados || []).length > 0); };
     barra.appendChild(imp);
+    /* 2.24.0 · Segundo botón claro: el informe histórico del mismo paciente. */
+    if (typeof w.auroAbrirInformeHistoricoContextual === 'function' || (w.iasynInformeHistorico && w.iasynInformeHistorico.abrir)) {
+      var his = d.createElement('button'); his.type = 'button'; his.className = 'btn-soft btn-sm';
+      his.innerHTML = '<i class="bi bi-journal-medical me-1"></i> Informe histórico';
+      his.title = 'Todas las atenciones del paciente en un solo informe';
+      his.onclick = function () {
+        try { if (typeof w.auroAbrirInformeHistoricoContextual === 'function') w.auroAbrirInformeHistoricoContextual(); else w.iasynInformeHistorico.abrir(); }
+        catch (_eH) { aviso('No se pudo abrir el informe histórico.', 'aviso'); }
+      };
+      barra.appendChild(his);
+    }
     try {
       /* 2.4.0 · Si la vista integral ya pidió todo en 1 solo pedido, se reutiliza. */
       var r = null;
@@ -1301,6 +1325,15 @@
       var st = d.getElementById(id); return st && st.tagName === 'STYLE' ? '<style>' + st.textContent.replace(/<\/style/gi, '<\\/style') + '</style>' : '';
     }).join('');
     var pie = o.pie === false ? '' : '<footer class="ip-pie">' + esc([c.nombre].concat(c.lineas).filter(Boolean).join(' · ')) + ' · Impreso: ' + esc(fechaHoraQuito()) + ' · Con tecnología IASYN ERP</footer>';
+    /* 2.24.0 · Quién emite, código de control y leyenda de datos personales (LOPDP). */
+    var emi = o.emisor || null;
+    var cierre = (emi || o.verificacion || o.leyenda) ?
+      '<section class="ip-cierre">' +
+      (emi && txt(emi.nombre) ? '<div><span>Emitido por</span><b>' + esc(emi.nombre) + '</b>' + (txt(emi.rol) ? '<small>' + esc(emi.rol) + '</small>' : '') + '</div>' : '') +
+      '<div><span>Fecha de emisión</span><b>' + esc(fechaHoraQuito()) + '</b></div>' +
+      (o.verificacion ? '<div><span>Código de control</span><b class="ip-cod">' + esc(o.verificacion) + '</b></div>' : '') +
+      (o.leyenda ? '<p>' + esc(o.leyenda) + '</p>' : '') +
+      '</section>' : '';
     var css =
       '@page{size:A4;margin:11mm 11mm 15mm}' +
       'html,body{background:#fff!important;margin:0!important;padding:0!important;height:auto!important;min-height:0!important;overflow:visible!important}' +
@@ -1326,13 +1359,18 @@
       '.ip-firma{break-inside:avoid;page-break-inside:avoid;margin:26px 0 6px auto;width:62mm;text-align:center;display:flex;flex-direction:column;gap:1px;font-size:10px}' +
       '.ip-firma-linea{border-top:1px solid #64748b;margin-bottom:4px}.ip-firma b{font-size:10.5px}.ip-firma span{color:#475569;font-size:9px}.ip-firma small{color:#94a3b8;font-size:8px}' +
       (o.numerarPaginas === false ? '' : '@page{@bottom-right{content:"Página " counter(page) " de " counter(pages);font:8px Arial,Helvetica,sans-serif;color:#64748b}}') +
+      '.ip-cierre{break-inside:avoid;page-break-inside:avoid;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px;border-top:1px solid #dfe4ea;margin-top:12px;padding-top:6px;font-size:9.5px}' +
+      '.ip-cierre span{display:block;font-size:7.6px;color:#687386;text-transform:uppercase;letter-spacing:.06em;font-weight:800}.ip-cierre b{font-size:10px}.ip-cierre small{display:block;color:#64748b;font-size:8.5px}' +
+      '.ip-cierre .ip-cod{font-family:"Courier New",monospace;letter-spacing:.08em}' +
+      '.ip-cierre p{grid-column:1/-1;margin:4px 0 0;font-size:8px;color:#64748b;line-height:1.35;text-align:justify}' +
+      (o.letraGrande ? 'body{font-size:11.5px!important}.ip-pac b{font-size:11.5px!important}.ip-pac span{font-size:8.4px!important}' : '') +
       (o.css || '');
     v.document.open();
     v.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + esc(o.tituloVentana || o.titulo || 'Documento') + '</title>' +
       (o.estilosPagina ? estilosDeLaPagina() : '') + (o.iconos ? '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" integrity="sha384-tViUnnbYAV00FLIhhi3v/dWt3Jxw4gZQcNoSCxCIFNJVCx7/D55/wXsrNIRANwdD" crossorigin="anonymous">' : '') +
       estilosIds + '<style>' + css + '</style></head><body>' +
       '<div class="ip-bar"><button type="button" onclick="print()">Imprimir / Guardar PDF</button></div>' +
-      '<div class="ip-hoja">' + cab + '<div class="ip-cuerpo">' + (o.cuerpo || '') + '</div>' + firmaHTML + pie + '</div></body></html>');
+      '<div class="ip-hoja">' + cab + '<div class="ip-cuerpo">' + (o.cuerpo || '') + '</div>' + firmaHTML + cierre + pie + '</div></body></html>');
     v.document.close();
     if (o.imprimir !== false) setTimeout(function () { try { v.focus(); v.print(); } catch (_e) {} }, 800);
     return v;
@@ -1355,6 +1393,13 @@
     copia.querySelectorAll('details').forEach(function (x) { x.open = true; x.setAttribute('open', ''); });
     copia.querySelectorAll('button,.avi-orden-acciones,.no-print,script,.iasyn-firmados-barra,.iasyn-visor-firmado').forEach(function (x) { x.remove(); });
     copia.querySelectorAll('.iasyn-con-firmado').forEach(function (x) { x.classList.remove('iasyn-con-firmado'); });
+    /* 2.24.0 · Sin códigos técnicos en el papel: fuera «ID atención» e «ID cita»;
+       «ID historia» se imprime como «Historia clínica». La pantalla no cambia. */
+    copia.querySelectorAll('.avi-data').forEach(function (x) {
+      var et = x.querySelector('span'); var t = txt(et && et.textContent).toLowerCase();
+      if (t === 'id atención' || t === 'id atencion' || t === 'id cita') x.remove();
+      else if (t === 'id historia' && et) et.textContent = 'Historia clínica';
+    });
     /* 2.6.1: los firmados se imprimen como el PDF real (hoja con QR y firma). */
     if (conPdfReal) {
       try { await firmadosComoPaginas(copia, firmados || [], idAtencionActiva(), { limiteMs: 20000, alAvanzar: espera.alAvanzar, sinEsperar: espera.sinEsperar, reloj: espera.reloj }); } catch (_eF) {}
@@ -1404,22 +1449,46 @@
       CSS_PDF_IMPRESO;
     /* 2.6.0 · Resumen oficial: firma del médico al final y número de página. */
     var medicoV = txt(raiz.getAttribute('data-avi-medico')), espV = txt(raiz.getAttribute('data-avi-especialidad'));
+    /* 2.24.0 · «Informe de la consulta»: sin textos internos (versión, ID técnico),
+       con N.º de historia clínica, quién lo emite, código de control y leyenda LOPDP. */
+    var RP = w.iasynResumenPaciente || null;
+    var hcV = txt(raiz.getAttribute('data-avi-historia'));
+    var idAtV = txt(raiz.getAttribute('data-avi-atencion') || (raiz.dataset && raiz.dataset.aviAtencion));
+    var cuerpoTexto = txt(copia.textContent).replace(/\s+/g, ' ');
+    var codV = RP ? RP.codigo('CON', [idAtV, titulo, num, cuerpoTexto.length, cuerpoTexto.slice(0, 400)].join('|')) : '';
     w.iasynPlantillaImpresion({
       ventana: v,
-      titulo: 'Resumen oficial de la atención',
-      subtitulo: 'Registro clínico de la consulta',
-      codigo: 'Resumen oficial · IASYN 2.6.0',
+      titulo: 'Informe de la consulta',
+      subtitulo: 'Consulta externa · registro clínico de la atención',
+      codigo: codV ? 'Código ' + codV : 'Documento clínico',
       firma: (medicoV || espV) ? { nombre: medicoV, especialidad: espV } : null,
-      tituloVentana: 'Atención ' + num + ' · ' + titulo,
-      paciente: [['Paciente', titulo], ['Atención', sub], ['Consulta', num], ['Impreso', fechaHoraQuito()]],
+      tituloVentana: 'Informe de la consulta ' + num + ' · ' + titulo,
+      paciente: [['Paciente', titulo], ['Historia clínica', hcV], ['Consulta', num], ['Profesional', sub]],
+      emisor: RP ? RP.emisor() : null,
+      verificacion: codV,
+      leyenda: RP ? RP.leyenda : '',
+      letraGrande: true,
       estilosPagina: true,
-      css: cssVista,
+      css: cssVista +
+        '.avi-line p,.avi-data b{font-size:11px!important}.avi-line b,.avi-data span{font-size:8.4px!important}' +
+        '.avi-section>summary{font-size:12px!important}',
       cuerpo: copia.outerHTML +
         '<h2 class="ip-h2">Documentos firmados de esta atención</h2>' +
         (listaFirmados ? '<table class="ip-firmados"><thead><tr><th>Documento</th><th>Archivo</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>' + listaFirmados + '</tbody></table>'
           : '<p style="font-size:10px;color:#64748b">No hay documentos firmados en esta atención.</p>')
     });
   }
+  /* 2.24.0 · «Informe de la consulta» desde Historia clínica: abre la vista integral de la
+     consulta seleccionada (ahí están los 2 botones de impresión). Sin consulta elegida,
+     usa el informe de atención de siempre (queda de respaldo, no se borró). */
+  w.iasynInformeConsulta = function () {
+    var id = '';
+    try { id = txt(typeof w.getIdAtencionActiva === 'function' ? w.getIdAtencionActiva() : ''); } catch (_e) {}
+    var api = w.AurosanaxVistaIntegral;
+    if (id && api && typeof api.abrir === 'function') { try { return api.abrir(id); } catch (_e2) {} }
+    if (typeof w.imprimirHistoriaClinica === 'function') return w.imprimirHistoriaClinica();
+    aviso('Elija primero una consulta.', 'aviso');
+  };
   /* 2.6.0 · El informe histórico usa los mismos sellos y el mismo visor de firmados. */
   w.iasynSellarDocumentos = function (raiz, lista) { if (raiz) sellarDocumentos(raiz, Array.isArray(lista) ? lista.filter(function (x) { return txt(x && x.drive_file_id); }) : [], ''); };
   w.iasynImprimirVistaMembrete = function (conPdfReal) { var o = d.getElementById('auroVistaIntegralOverlay'); var b = o && o.querySelector('.iasyn-firmados-barra'); return imprimirMembrete(o, b ? b.__firmados : [], conPdfReal === true); };
