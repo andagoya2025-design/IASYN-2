@@ -1174,7 +1174,7 @@
     function avance(texto, pct, listo) {
       var t = (listo ? '✓ ' : '') + texto + ' · ' + Math.round(pct) + ' %';
       if (carga.textContent !== t) carga.textContent = t;
-      if (listo) { carga.style.background = '#ecfdf5'; carga.style.borderColor = '#a7f3d0'; carga.style.color = '#047857'; }
+      if (listo) { try { if (barra.__alListo) barra.__alListo(); } catch (_eL) {} carga.style.background = '#ecfdf5'; carga.style.borderColor = '#a7f3d0'; carga.style.color = '#047857'; }
     }
     avance('Cargando la vista integral…', 15);
     try {
@@ -1209,8 +1209,11 @@
       if (preApi && typeof preApi.precargarConsulta === 'function') {
         var lt2 = w.__iasynVistaLote, idPre = '';
         try { idPre = txt(overlay && overlay.dataset && overlay.dataset.aviPaciente); } catch (_eP) {}
-        var lanzar = function () { setTimeout(function () { try { preApi.precargarConsulta(idPre); } catch (_eP2) {} }, 300); };
-        if (lt2 && lt2.promesa) lt2.promesa.then(lanzar, lanzar); else lanzar();
+        /* 2.25.4: arranca SOLO cuando la vista terminó de cargar (no le quita velocidad). Respaldo: 20 s. */
+        var lanzado = false;
+        var lanzar = function () { if (lanzado) return; lanzado = true; setTimeout(function () { try { preApi.precargarConsulta(idPre); } catch (_eP2) {} }, 400); };
+        barra.__alListo = lanzar;
+        setTimeout(lanzar, 20000);
       }
     } catch (_ePre) {}
     /* 2.24.0 · Segundo botón claro: el informe histórico del mismo paciente. */

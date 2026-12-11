@@ -13,7 +13,7 @@
 ============================================================================ */
 (function () {
   'use strict';
-  var VERSION = '2.25.3';
+  var VERSION = '2.25.4';
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {

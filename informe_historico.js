@@ -98,7 +98,7 @@
     return;
   }
 
-  const VERSION = '2.25.3-INFORME-CONSULTA-RAPIDO';
+  const VERSION = '2.25.4-INFORMES-RAPIDOS';
   const MODULO = 'IASYN INFORME HISTÓRICO';
 
   /*
@@ -3031,6 +3031,14 @@
       return;
     }
 
+    /* 2.25.4: si el expediente ya se está leyendo en segundo plano, se espera esa misma lectura
+       ANTES de tomar turno (así no se cancela). «Actualizar información» no espera: lee de nuevo. */
+    if(state.forzarFresco !== true && ip3Precarga && ip3Precarga.idPaciente === idPaciente){
+      state.cargando = true;
+      try{ mostrarCargando('Abriendo el informe…'); }catch(_e){}
+      try{ await ip3Precarga.promesa; }catch(_e){}
+      state.cargando = false;
+    }
     const token = ++state.token;
     state.cargando = true;
     /* 2.6.0 · Memoria corta: si el informe de ESTE paciente se armó hace menos de
@@ -3038,7 +3046,7 @@
     const forzar = state.forzarFresco === true;
     state.forzarFresco = false;
     const memo = state.memoInforme;
-    const usarMemo = !forzar && memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 90000;
+    const usarMemo = !forzar && memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 300000;
     reiniciarEstadoGeneracion(idPaciente);
     mostrarCargando(usarMemo ? 'Abriendo el informe…' : undefined);
 
@@ -3359,9 +3367,9 @@
       const memo = state.memoInforme;
       if(memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 300000) return;
       if(ip3Precarga && ip3Precarga.idPaciente === idPaciente && (Date.now()-ip3Precarga.t) < 300000) return;
+      if(state.cargando) return;
       const promesa = (async ()=>{
-        const token = ++state.token;
-        const modelo = await construirModelo(idPaciente, token);
+        const modelo = await construirModelo(idPaciente, state.token);
         state.memoInforme = {idPaciente, t:Date.now(), modelo, firmados:firmadosInforme, configuracion:configuracionInforme, fuentes:Object.assign({},state.fuentes || {}), advertencias:(state.advertencias || []).slice()};
         try{ ip3Logo(modelo && modelo.institucion && modelo.institucion.logo); }catch(_e){}
       })();
@@ -3369,6 +3377,27 @@
       promesa.catch(()=>{ if(ip3Precarga && ip3Precarga.promesa === promesa) ip3Precarga = null; });
     }catch(_e){}
   }
+  /* 2.25.4 · botones de afuera (Historia clínica): al elegir paciente, se deja listo su expediente
+     en segundo plano (solo lectura, una vez cada 5 min por paciente). */
+  (function vigilarPaciente(){
+    let ultimo = '', visto = '', veces = 0;
+    function revisar(){
+      try{
+        if(document.hidden) return;
+        const sel = document.getElementById('hcPacienteSelect');
+        const visible = sel && sel.offsetParent !== null;
+        const id = visible ? idPacienteSeleccionado() : '';
+        if(!id){ visto = ''; veces = 0; return; }
+        if(id !== visto){ visto = id; veces = 1; return; }
+        if(++veces >= 2 && id !== ultimo){ ultimo = id; precargarConsulta(id); }
+      }catch(_e){}
+    }
+    try{ setInterval(revisar, 1500); }catch(_e){}
+    try{ document.addEventListener('pointerover', e=>{
+      const b = e.target && e.target.closest && e.target.closest('#auroBtnInformeHistorico,#auroBtnInformeAtencion');
+      if(b){ const id = idPacienteSeleccionado(); if(id) precargarConsulta(id); }
+    }, {passive:true}); }catch(_e){}
+  })();
   /* «Informe de la consulta» (vista integral): mismo motor, solo la consulta elegida. */
   async function imprimirConsulta(idAtencion, opciones){
     opciones = opciones || {};
