@@ -1187,7 +1187,21 @@
     imp.innerHTML = '<i class="bi bi-printer me-1"></i> Informe de la consulta';
     imp.title = 'Imprime esta consulta en hoja A4 (estilo formulario 002 del MSP), con los documentos firmados';
     /* 2.6.2: un solo botón: imprime los firmados REALES (ya precargados), con avance y límite. */
-    imp.onclick = function () { imprimirMembrete(overlay, barra.__firmados || [], (barra.__firmados || []).length > 0); };
+    imp.onclick = async function () {
+      /* 2.25.0 · hoja impresa profesional (A4/Carta, firma al pie). Si no se puede, la de antes. */
+      try {
+        var oVi = d.getElementById('auroVistaIntegralOverlay') || overlay;
+        var idAtVi = txt(oVi && oVi.dataset && oVi.dataset.aviAtencion);
+        var hisApi = w.iasynInformeHistorico;
+        if (idAtVi && hisApi && typeof hisApi.imprimirConsulta === 'function' && w.iasynImpreso) {
+          imp.disabled = true;
+          var hecho = await hisApi.imprimirConsulta(idAtVi);
+          imp.disabled = false;
+          if (hecho) return;
+        }
+      } catch (_e25) { imp.disabled = false; }
+      imprimirMembrete(overlay, barra.__firmados || [], (barra.__firmados || []).length > 0);
+    };
     barra.appendChild(imp);
     /* 2.24.0 · Segundo botón claro: el informe histórico del mismo paciente. */
     if (typeof w.auroAbrirInformeHistoricoContextual === 'function' || (w.iasynInformeHistorico && w.iasynInformeHistorico.abrir)) {

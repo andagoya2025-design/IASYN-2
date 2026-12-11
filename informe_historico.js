@@ -98,7 +98,7 @@
     return;
   }
 
-  const VERSION = '2.6.4-IMPRESION-PROFESIONAL-ANTIRREGRESIVO';
+  const VERSION = '2.25.0-INFORME-IMPRESO-A4-CARTA';
   const MODULO = 'IASYN INFORME HISTÓRICO';
 
   /*
@@ -327,6 +327,11 @@
   }
 
   function fechaISO(v){
+    /* 2.25.0 · fecha guardada sin hora (medianoche UTC): se toma tal cual, sin restar la zona horaria
+       (antes 28/09/2026 salía 27/09/2026). */
+    if(v instanceof Date && Number.isFinite(v.getTime()) && v.getUTCHours()===0 && v.getUTCMinutes()===0 && v.getUTCSeconds()===0){
+      return `${v.getUTCFullYear()}-${String(v.getUTCMonth()+1).padStart(2,'0')}-${String(v.getUTCDate()).padStart(2,'0')}`;
+    }
     if(v instanceof Date && Number.isFinite(v.getTime())){
       const y = v.getFullYear();
       const m = String(v.getMonth()+1).padStart(2,'0');
@@ -359,6 +364,14 @@
   }
 
   function horaVista(v){
+    /* 2.25.0 · hora guardada como «1899-12-30T13:49Z» (celda de solo hora): se toma HH:MM en UTC
+       (antes salía 08:35 por el huso horario antiguo de 1899). */
+    if(v instanceof Date && Number.isFinite(v.getTime())){
+      const u = v.getUTCFullYear() <= 1900;
+      const hh = u ? v.getUTCHours() : v.getHours(), mi = u ? v.getUTCMinutes() : v.getMinutes();
+      return `${String(hh).padStart(2,'0')}:${String(mi).padStart(2,'0')}`;
+    }
+    if(typeof v === 'string' && /^1899-12-3[01]T\d{2}:\d{2}/.test(v.trim())) return v.trim().slice(11,16);
     if(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1){
       const minutos = Math.round(v * 24 * 60) % (24 * 60);
       return `${String(Math.floor(minutos/60)).padStart(2,'0')}:${String(minutos%60).padStart(2,'0')}`;
@@ -2565,6 +2578,7 @@
                 <option value="firmados">Completo + PDF firmados</option>
               </select>
             </label>
+            <label class="aih-modo" title="Los documentos sin firmar no se imprimen salvo que marque esta casilla"><input type="checkbox" id="aihIncluirBorradores"> <span>Incluir borradores</span></label>
             <button type="button" class="primary" id="aihBtnImprimir">Imprimir / PDF</button>
           </div>
         </div>
@@ -2731,6 +2745,15 @@
       return;
     }
 
+    /* 2.25.0 · formato impreso profesional (informe_impreso.js). Si falla, sigue como antes. */
+    if(window.iasynImpreso && state.datos){
+      try{
+        const modo = document.getElementById('aihModoImpresion')?.value || 'completo';
+        const borr = document.getElementById('aihIncluirBorradores')?.checked === true;
+        await ip3Imprimir(state.datos, {modo, borradores:borr}, w);
+        return;
+      }catch(e){ console.warn(MODULO,'Formato 2.25.0 no disponible; se imprime como antes.',e); }
+    }
     /* 2.5.0: misma plantilla de impresión que la vista integral (iasyn-modulos.js).
        El informe conserva su cabecera y su pie propios; si la plantilla no está, se imprime como antes. */
     if(typeof window.iasynPlantillaImpresion === 'function'){
@@ -3083,6 +3106,244 @@
   }
 
   /* ========================================================================
+     2.25.0 · INFORME IMPRESO PROFESIONAL (A4 / Carta) — orden del dueño 11/12
+     Hoja limpia como la simulación aprobada: encabezado del centro (Configuración),
+     módulos con datos (los vacíos no salen), diagnósticos en tabla CIE-10,
+     prescripción en tabla, cada documento en UNA línea dentro de su módulo
+     (solo firmados; borradores con la opción), consulta sin registros nombrada,
+     firma del médico al pie (bloque de certificados), paginación medida
+     (informe_impreso.js). La vista en pantalla NO cambia.
+     Si informe_impreso.js no está cargado, se imprime como antes.
+  ======================================================================== */
+  function firmadoDe(tipo, id, version){
+    if(!Array.isArray(firmadosInforme) || !txt(id)) return null;
+    const T = txt(tipo).toUpperCase(), I = txt(id);
+    return firmadosInforme.filter(x=>
+      txt(x.tipo_documento).toUpperCase() === T &&
+      [x.id_documento_origen,x.id_receta,x.id_certificado,x.id_recomendacion].map(txt).includes(I) &&
+      (T !== 'ORDEN_MEDICA' || !version || !txt(x.version_documento) || txt(x.version_documento) === txt(version))
+    ).pop() || null;
+  }
+  function ip3Estado(f){
+    if(!f) return '<span class="bor">Borrador – no firmado</span>';
+    const fe = fechaVista(f.firmado_en || f.fecha_firma);
+    const h = horaVista(f.firmado_en || f.fecha_firma);
+    return `<span class="ok">✓ Firmado electrónicamente${fe?` ${esc(fe)}`:''}${h && h !== txt(f.firmado_en || f.fecha_firma)?` ${esc(h)}`:''}</span>`;
+  }
+  /* Documentos de una atención, cada uno en una línea. Devuelve {html, borradores:{modulo:n}, anexos:[data-iasyn-doc]}. */
+  function ip3Documentos(d, conBorradores){
+    const out = {bloques:[], borradores:{}, anexos:[]};
+    const linea = (titulo, fecha, contenido, f)=>`<div class="dl"><b>${esc(titulo)}</b>${fecha?` · ${esc(fecha)}`:''}${contenido?` · ${esc(contenido)}`:''} · ${ip3Estado(f)}</div>`;
+    const modulo = (nombre, items)=>{
+      const filas = [];
+      items.forEach(it=>{
+        if(it.f){ filas.push(linea(it.t,it.fe,it.c,it.f)); out.anexos.push(it.doc); }
+        else{
+          out.borradores[nombre] = (out.borradores[nombre] || 0) + 1;
+          if(conBorradores) filas.push(linea(it.t,it.fe,it.c,null));
+        }
+      });
+      if(filas.length) out.bloques.push(`<div class="blk"><div class="bk">${esc(nombre)}</div>${filas.join('')}</div>`);
+    };
+    const recetas = (d.recetas || []).filter(r=>!/(anulad|cancelad|eliminad)/.test(norm(r?.estado || r?.estado_receta)) && parseMedicamentos(r?.medicamento || r?.medicamentos || r?.receta_medica).length > 0);
+    modulo('Recetas', recetas.map(r=>{
+      const n = parseMedicamentos(r.medicamento || r.medicamentos || r.receta_medica).length;
+      return {t:'Receta médica', fe:fechaVista(r.fecha_receta || r.fecha_emision || r.creado_en), c:`${n} medicamento${n===1?'':'s'}${txt(r.id_receta)?` · ${txt(r.id_receta)}`:''}`, f:firmadoDe('RECETA',r.id_receta), doc:'RECETA|'+txt(r.id_receta)};
+    }));
+    const ordenes = arr(d.ordenes).filter(o=>txt(o?.id_orden) && !/anulad|reemplaz|eliminad/.test(norm(o?.estado)));
+    modulo('Órdenes médicas', ordenes.map(o=>{
+      const det = parseJSON(o.detalle_json,{}) || {};
+      const items = (Array.isArray(det.items)?det.items:[]).map(x=>typeof x === 'string' ? x : txt(x && (x.orden || x.nombre || x.examen || x.procedimiento || x.descripcion || x.texto || x.nombre_examen))).filter(valorClinico);
+      return {t:'Orden médica', fe:fechaVista(o.fecha_emision || det.fecha_emision || o.creado_en), c:items.slice(0,6).join(', ') + (items.length>6?` y ${items.length-6} más`:''), f:firmadoDe('ORDEN_MEDICA',o.id_orden,o.version), doc:'ORDEN_MEDICA|'+txt(o.id_orden)+'|'+txt(o.version || '1')};
+    }));
+    let recos = arr(d.recomendacionesLista);
+    if(!recos.length && d.recomendaciones && txt(d.recomendaciones.id_recomendacion)) recos = [d.recomendaciones];
+    modulo('Recomendaciones', recos.filter(r=>txt(r?.id_recomendacion) && !/(anulad|cancelad|eliminad)/.test(norm(r?.estado))).map(r=>{
+      const det = parseJSON(r.detalle_json,{}) || {};
+      const temas = [['Recomendaciones generales',primer(det.recomendaciones_generales,det.recomendaciones,r.recomendaciones_generales,r.recomendaciones)],['Dieta y cuidados',primer(det.cuidados,det.cuidados_generales,det.dieta,r.cuidados)],['Signos de alarma',primer(det.signos_alarma,det.alertas,r.signos_alarma)],['Signos de infección',primer(det.signos_infeccion,det.infeccion,r.signos_infeccion)],['Seguimiento',primer(det.seguimiento,r.seguimiento,r.proximo_control)]]
+        .filter(([,v])=>valorClinico(v)).map(([t])=>t);
+      return {t:'Recomendaciones médicas', fe:fechaVista(r.fecha_recomendacion || r.fecha_emision || r.creado_en), c:temas.join(', '), f:firmadoDe('RECOMENDACION',r.id_recomendacion), doc:'RECOMENDACION|'+txt(r.id_recomendacion)};
+    }));
+    const certs = (d.certificados || []).filter(r=>txt(r?.id_certificado) && !/(anulad|cancelad|eliminad)/.test(norm(r?.estado)));
+    modulo('Certificados', certs.map(r=>{
+      const det = parseJSON(r.detalle_json,{}) || {};
+      const dias = txt(det.dias_reposo || r.dias_reposo);
+      const dx = (Array.isArray(det.diagnosticos)?det.diagnosticos:[]).map(x=>cieConPunto(x && (x.codigo_cie10 || x.codigo))).filter(valorClinico);
+      const c = [
+        valorClinico(dias) && Number(dias) > 0 ? `Reposo ${dias} día${Number(dias)===1?'':'s'}${valorClinico(det.reposo_desde)?` (${fechaVista(det.reposo_desde)}${valorClinico(det.reposo_hasta)?` – ${fechaVista(det.reposo_hasta)}`:''})`:''}` : '',
+        dx.length ? `Dx ${dx.join(', ')}` : ''
+      ].filter(Boolean).join(' · ');
+      return {t:txt(primer(r.tipo_certificado,det.tipo_certificado)) || 'Certificado médico', fe:fechaVista(r.fecha_emision || r.fecha_certificado || r.creado_en), c, f:firmadoDe('CERTIFICADO',r.id_certificado), doc:'CERTIFICADO|'+txt(r.id_certificado)};
+    }));
+    const adj = (d.documentos || []).filter(r=>!/(anulad|cancelad|eliminad)/.test(norm(r?.estado || r?.estado_documento)));
+    const adjF = adj.map(r=>{
+      const nombre = primer(r.nombre_documento,r.archivo_nombre,r.nombre_archivo,r.titulo);
+      if(!valorClinico(nombre)) return '';
+      return `<div class="dl"><b>${esc(primer(r.categoria,r.tipo_documento) || 'Documento')}</b> · ${esc(fechaVista(r.fecha_documento || r.fecha_atencion || r.creado_en))} · ${esc(nombre)}</div>`;
+    }).filter(Boolean);
+    if(adjF.length) out.bloques.push(`<div class="blk"><div class="bk">Exámenes y documentos adjuntos</div>${adjF.join('')}</div>`);
+    return out;
+  }
+  function ip3TablaDx(lista){
+    const v = (lista || []).filter(d=>{
+      if(/(anulad|eliminad|inactiv|cancelad)/.test(norm(d?.estado || d?.estado_registro))) return false;
+      return [d?.codigo_cie10,d?.cie10,d?.codigo,d?.diagnostico,d?.descripcion,d?.nombre,d?.nombre_diagnostico].some(x=>valorClinico(x));
+    });
+    if(!v.length) return '';
+    return `<table><thead><tr><th style="width:17mm">CIE-10</th><th>Descripción</th><th style="width:22mm" class="c">Tipo</th><th style="width:18mm" class="c">Principal</th></tr></thead><tbody>${v.map(d=>{
+      const pr = d.principal !== undefined ? d.principal : d.es_principal;
+      const esP = pr === true || ['si','sí','true','1','principal'].includes(norm(pr));
+      const tipo = norm(d.tipo_diagnostico || d.tipo || d.clasificacion);
+      const def = /defin/.test(tipo);
+      return `<tr><td><b>${esc(cieConPunto(d.codigo_cie10 || d.cie10 || d.codigo))}</b></td><td>${esc(d.diagnostico || d.descripcion || d.nombre || d.nombre_diagnostico)}</td><td class="c"><span class="tag ${def?'tdef':'tpre'}">${def?'Definitivo':'Presuntivo'}</span></td><td class="c">${esP?'Sí':''}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  }
+  function ip3Atencion(d, numero, medicos, opciones){
+    const a = d.atencion || {};
+    const medico = medicoDeAtencion(a,medicos);
+    const n = a.numero_consulta || a.consulta || numero;
+    const fecha = fechaVista(a.fecha_atencion || a.fecha_consulta || a.fecha);
+    const hora = horaVista(a.hora_atencion || a.hora_consulta || a.hora);
+    const estado = txt(a.estado_atencion || a.estado);
+    const det = [fecha, hora, txt(a.tipo_atencion || a.tipo), medico.especialidad, medico.nombre].filter(valorClinico).map(esc).join(' · ');
+    const B = (t,c)=>c ? `<div class="blk"><div class="bk">${esc(t)}</div>${c}</div>` : '';
+    const partes = [
+      B('Anamnesis', renderAnamnesis(d.anamnesis)),
+      B('Examen físico', renderExamen(d.examen,d.preatencion)),
+      B('Obstetricia', renderObstetricia(d.obstetricia)),
+      B('Ginecología', renderGinecologia(d.ginecologia)),
+      B('Estética', renderEstetica(d.estetica)),
+      B('Diagnósticos (CIE-10)', ip3TablaDx(d.diagnosticos)),
+      B('Plan de tratamiento · prescripción', renderPlan(d.plan))
+    ].filter(Boolean);
+    const docs = opciones.modo === 'resumido' ? {bloques:[],borradores:{},anexos:[]} : ip3Documentos(d, opciones.borradores);
+    Object.keys(docs.borradores).forEach(k=>{ opciones.borr[k] = (opciones.borr[k] || 0) + docs.borradores[k]; });
+    docs.anexos.forEach(x=>opciones.anexos.push({doc:x, id:txt(a.id_atencion)}));
+    const cuerpo = partes.concat(docs.bloques).join('');
+    const cab = `<div class="ch"><span class="num">Consulta ${esc(n)}</span><span class="det">${det}</span>${estado?`<span class="est${/abiert/.test(norm(estado))?' ab':''}">${esc(estado)}</span>`:''}</div>`;
+    return `<div class="cons${opciones.primera?' primera':''}">${cab}${cuerpo ? `<div class="cb">${cuerpo}</div>` : '<div class="vacia">Sin registros clínicos en esta atención.</div>'}</div>`;
+  }
+  function ip3Centro(inst){
+    return {nombre:inst.nombre_comercial === 'IASYN' ? '' : inst.nombre_comercial, subtitulo:inst.subtitulo, ruc:inst.ruc, logo:inst.logo,
+      direccion:inst.direccion, ciudad:inst.ciudad, telefono:inst.telefono, correo:inst.email};
+  }
+  function ip3Codigo(pre, base){
+    let x = 0x811c9dc5; const s = txt(base);
+    for(let i=0;i<s.length;i++){ x ^= s.charCodeAt(i); x = Math.imul(x,0x01000193) >>> 0; }
+    const t = x.toString(36).toUpperCase().padStart(8,'0').slice(-8);
+    return `${pre}-${t.slice(0,4)}-${t.slice(4)}`;
+  }
+  function ip3NotaBorradores(borr){
+    const k = Object.keys(borr); if(!k.length) return '';
+    const t = k.reduce((s,x)=>s+borr[x],0);
+    return `<div class="note">No se incluyen ${t} documento${t===1?'':'s'} sin firmar (${k.map(x=>`${borr[x]} de ${x.toLowerCase()}`).join(', ')}). Se pueden incluir con la opción «Incluir borradores».</div>`;
+  }
+  /* opciones: {idAtencion?, modo:'completo'|'resumido'|'firmados', borradores:bool} → {o (para iasynImpreso.escribir), anexos} */
+  function ip3Construir(modelo, opciones){
+    const inst = modelo.institucion, p = modelo.paciente;
+    const centro = ip3Centro(inst);
+    const emision = ahoraGuayaquil();
+    const op = {modo:opciones.modo || 'completo', borradores:opciones.borradores === true, borr:{}, anexos:[], primera:true};
+    const lista = opciones.idAtencion ? modelo.atenciones.filter(d=>txt(d?.atencion?.id_atencion) === txt(opciones.idAtencion)) : modelo.atenciones;
+    if(!lista.length) throw new Error('No se encontró la consulta para imprimir.');
+    const pacienteNac = fechaVista(p.fecha_nacimiento);
+    const cuentaMed = {};
+    lista.forEach(d=>{ const m = medicoDeAtencion(d.atencion || {},modelo.medicos); if(m.nombre){ cuentaMed[m.nombre] = cuentaMed[m.nombre] || {m,n:0,u:0}; cuentaMed[m.nombre].n++; cuentaMed[m.nombre].u = timestampClinico(d?.atencion?.fecha_atencion,d?.atencion?.hora_atencion); } });
+    const medicos = Object.values(cuentaMed).sort((x,y)=>y.n-x.n || y.u-x.u);
+    const principal = medicos[0] ? medicos[0].m : {};
+    const firmaMed = {nombre:principal.nombre, especialidad:principal.especialidad, registro:principal.registro_msp};
+    if(opciones.idAtencion){
+      const d = lista[0], a = d.atencion || {};
+      const n = a.numero_consulta || a.consulta || '';
+      const fecha = fechaVista(a.fecha_atencion || a.fecha_consulta || a.fecha), hora = horaVista(a.hora_atencion || a.hora_consulta || a.hora);
+      const codigo = ip3Codigo('CON',[p.id_paciente,p.id_historia,a.id_atencion,ahoraGuayaquil().slice(0,10)].join('|'));
+      const cuerpoCons = ip3Atencion(d, n, modelo.medicos, op).replace(/^<div class="cons primera">/,'<div class="cons primera ip3-una">');
+      const sexo = valorClinico(p.sexo) ? `<div><span>Sexo</span>${esc(p.sexo)}</div>` : '';
+      const edad = valorClinico(p.edad) ? `<div><span>Edad</span>${esc(p.edad)}</div>` : '';
+      const cols = ['2.1fr','1fr'].concat(edad?['.7fr']:[]).concat(sexo?['.8fr']:[]).concat(pacienteNac?['1fr']:[]).concat(['1.6fr']).join(' ');
+      const cuerpo = `<div class="ip3-h1">CONSULTA EXTERNA · ANAMNESIS Y EXAMEN FÍSICO</div><div class="ip3-sub">${[txt(a.tipo_atencion || a.tipo), firmaMed.nombre, firmaMed.especialidad, txt(a.estado_atencion || a.estado)].filter(valorClinico).map(esc).join(' · ')}</div>` +
+        `<div class="ip3-pac" style="grid-template-columns:${cols}"><div><span>Paciente</span><b>${esc(p.nombre)}</b></div><div><span>Cédula</span>${esc(p.documento)}</div>${edad}${sexo}${pacienteNac?`<div><span>Nacimiento</span>${esc(pacienteNac)}</div>`:''}<div><span>Historia clínica</span>${esc(p.id_historia)}</div></div>` +
+        `<div class="sec"><h3>Antecedentes</h3>${renderAntecedentes(modelo.historia) || ''}</div>` + cuerpoCons;
+      return {anexos:op.anexos, o:{
+        titulo:'Informe de la consulta', tituloVentana:`Informe de la consulta N.º ${n} · ${p.nombre}`, color:inst.color, centro,
+        metaHTML:`<b>${esc([fecha,hora].filter(Boolean).join(' · '))}</b><br>HC ${esc(p.id_historia)}<br>Consulta N.º ${esc(n)}<br><span class="cod">${esc(codigo)}</span>`,
+        run:`${centro.nombre || 'Centro médico'} · Informe de la consulta N.º ${n} · ${fecha}`, runDerecha:`${p.nombre} · HC ${p.id_historia}`,
+        pie:`${centro.nombre || 'Centro médico'} · Documento clínico confidencial`, cuerpo,
+        medico:firmaMed, rol:'Médico tratante', codigo, emision, antes:ip3NotaBorradores(op.borr)
+      }};
+    }
+    const fechas = lista.map(d=>fechaISO(d?.atencion?.fecha_atencion || d?.atencion?.fecha_consulta || d?.atencion?.fecha)).filter(Boolean).sort();
+    const periodo = fechas.length ? (fechas.length===1 ? fechaVista(fechas[0]) : `${fechaVista(fechas[0])} – ${fechaVista(fechas[fechas.length-1])}`) : '';
+    const cons = lista.map((d,i)=>{ const h = ip3Atencion(d,i+1,modelo.medicos,op); op.primera = false; return h; });
+    const conDatos = cons.filter(h=>!/class="vacia"/.test(h)).length;
+    const codigo = codigoInforme(modelo,conDatos) || ip3Codigo('HIS',[p.id_paciente,p.id_historia,lista.map(d=>txt(d?.atencion?.id_atencion)).join(','),conDatos,ahoraGuayaquil().slice(0,10)].join('|'));
+    const profesionales = medicos.map(x=>`${x.m.nombre} (${x.n})`).join(' · ');
+    const cuerpo = `<div class="ip3-h1">INFORME CLÍNICO HISTÓRICO</div><div class="ip3-sub">Resumen longitudinal del expediente clínico · todas las atenciones en orden${op.modo==='resumido'?' · versión resumida':''}</div>` +
+      `<div class="ip3-pac r1" style="grid-template-columns:2.1fr 1fr 1fr 1.7fr"><div><span>Paciente</span><b>${esc(p.nombre)}</b></div><div><span>Documento</span>${esc(p.documento)}</div><div><span>Nacimiento</span>${esc(pacienteNac)}</div><div><span>Historia clínica</span>${esc(p.id_historia)}</div></div>` +
+      `<div class="ip3-pac r2" style="grid-template-columns:1.6fr 1fr 2.2fr"><div><span>Periodo documentado</span>${esc(periodo)}</div><div><span>Atenciones</span>${lista.length}${conDatos!==lista.length?` (${conDatos} con datos clínicos)`:''}</div><div><span>Profesionales</span>${esc(profesionales)}</div></div>` +
+      `<div class="sec"><h3>Antecedentes</h3>${renderAntecedentes(modelo.historia) || ''}</div>` +
+      `<div class="sec"><h3>Curso clínico · atenciones en orden</h3></div>` + cons.join('') +
+      [renderRegistrosSinAtencion(modelo.globales), renderEvolutivos(modelo.globales)].filter(Boolean).map(h=>`<div class="sec ip3-otros">${h}</div>`).join('');
+    const antes = ip3NotaBorradores(op.borr) + '<div class="note">Nota documental: resumen generado a partir de los registros guardados en el expediente electrónico al momento de la emisión. No sustituye los registros originales de la historia clínica.</div>';
+    return {anexos:op.anexos, o:{
+      titulo:'Informe clínico histórico', tituloVentana:`Informe clínico histórico · ${p.nombre}`, color:inst.color, centro,
+      metaHTML:`<b>Emisión ${esc(emision)}</b><br>HC ${esc(p.id_historia)}<br><span class="cod">${esc(codigo)}</span>`,
+      run:`${centro.nombre || 'Centro médico'} · Informe clínico histórico`, runDerecha:`${p.nombre} · HC ${p.id_historia}`,
+      pie:`${centro.nombre || 'Centro médico'} · Documento clínico confidencial`, cuerpo,
+      medico:firmaMed, rol:medicos.length>1 ? 'Médico tratante principal' : 'Médico tratante', codigo, emision, antes
+    }};
+  }
+  /* «Completo + PDF firmados»: hojas reales de los firmados, al final, cada una en su hoja. */
+  async function ip3Anexos(anexos, v){
+    if(!anexos.length || typeof window.iasynFirmadosComoPaginas !== 'function') return '';
+    const caja = document.createElement('div');
+    caja.innerHTML = anexos.map(x=>`<section class="ip3-anexo" data-iasyn-atencion="${esc(x.id)}"><article data-iasyn-doc="${esc(x.doc)}"></article></section>`).join('');
+    const espera = typeof window.iasynPantallaEsperaImpresion === 'function' ? window.iasynPantallaEsperaImpresion(v,'Documentos firmados') : null;
+    await window.iasynFirmadosComoPaginas(caja, firmadosInforme || [], '', espera ? {limiteMs:15000, alAvanzar:espera.alAvanzar, sinEsperar:espera.sinEsperar, reloj:espera.reloj} : {limiteMs:15000});
+    caja.querySelectorAll('section.ip3-anexo').forEach(s=>{ if(!s.querySelector('img,canvas,iframe,embed,object,.iasyn-pdf-hoja')) s.remove(); });
+    return caja.innerHTML;
+  }
+  async function ip3Imprimir(modelo, opciones, v){
+    const r = ip3Construir(modelo, opciones);
+    const anexos = opciones.modo === 'firmados' ? await ip3Anexos(r.anexos, v) : '';
+    if(v.closed) return;
+    window.iasynImpreso.escribir(v, Object.assign(r.o, {anexos}));
+  }
+  /* «Informe de la consulta» (vista integral): mismo motor, solo la consulta elegida. */
+  async function imprimirConsulta(idAtencion, opciones){
+    opciones = opciones || {};
+    if(!window.iasynImpreso) return false;
+    const idPaciente = txt(opciones.idPaciente) || idPacienteSeleccionado();
+    if(!txt(idAtencion) || !idPaciente) return false;
+    const v = window.open('','_blank');
+    try{ if(v) v.opener = null; }catch(_e){}
+    if(!v){ alert('El navegador bloqueó la ventana de impresión. Habilite las ventanas emergentes para este sitio.'); return true; }
+    try{
+      v.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Informe de la consulta</title><body style="font:16px Arial,sans-serif;padding:24px;color:#475467">Preparando el informe de la consulta…</body>');
+      const memo = state.memoInforme;
+      let modelo;
+      if(memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 90000){
+        modelo = memo.modelo; firmadosInforme = memo.firmados; configuracionInforme = memo.configuracion;
+      }else{
+        const token = ++state.token;
+        modelo = await construirModelo(idPaciente, token);
+        state.memoInforme = {idPaciente, t:Date.now(), modelo, firmados:firmadosInforme, configuracion:configuracionInforme, fuentes:Object.assign({},state.fuentes || {}), advertencias:(state.advertencias || []).slice()};
+      }
+      await ip3Imprimir(modelo, {idAtencion, modo:opciones.modo || 'completo', borradores:opciones.borradores === true}, v);
+      return true;
+    }catch(e){
+      console.warn(MODULO,'Informe de la consulta (2.25.0) no disponible; se usa el de antes.',e);
+      try{ v.close(); }catch(_e){}
+      return false;
+    }
+  }
+
+  /* 2.25.0 · solo para pruebas automáticas (nunca se activa en uso normal). */
+  if(window.__IASYN_PRUEBA_IMPRESO === true){
+    window.__iasynIp3 = {construir:ip3Construir, firmados:function(l){ firmadosInforme = l; }, fecha:fechaVista, hora:horaVista};
+  }
+
+  /* ========================================================================
      INTERFAZ PÚBLICA - COMPATIBLE + ADITIVA
   ======================================================================== */
   window.auroInformeHistorico = Object.freeze({
@@ -3090,6 +3351,7 @@
     abrir,
     actualizar,
     imprimir,
+    imprimirConsulta,
     cerrar,
     diagnostico:function(){
       return {
