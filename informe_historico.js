@@ -2188,7 +2188,7 @@
 
       ${resumenDocumento ? `<section class="aih-document-summary">${resumenDocumento}</section>` : ''}
 
-      <div class="aih-resumen-ips">${resumenPacienteInformeHTML(modelo)}</div>
+      ${/* 2.24.0: resumen arriba retirado por pedido del dueño (11/12): se conserva el orden original. */''}
 
       ${renderAntecedentes(modelo.historia)}
 
