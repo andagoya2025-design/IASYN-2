@@ -1203,6 +1203,16 @@
       imprimirMembrete(overlay, barra.__firmados || [], (barra.__firmados || []).length > 0);
     };
     barra.appendChild(imp);
+    /* 2.25.3 · deja listo el informe de la consulta en segundo plano (después de que la vista termine de leer). */
+    try {
+      var preApi = w.iasynInformeHistorico;
+      if (preApi && typeof preApi.precargarConsulta === 'function') {
+        var lt2 = w.__iasynVistaLote, idPre = '';
+        try { idPre = txt(overlay && overlay.dataset && overlay.dataset.aviPaciente); } catch (_eP) {}
+        var lanzar = function () { setTimeout(function () { try { preApi.precargarConsulta(idPre); } catch (_eP2) {} }, 300); };
+        if (lt2 && lt2.promesa) lt2.promesa.then(lanzar, lanzar); else lanzar();
+      }
+    } catch (_ePre) {}
     /* 2.24.0 · Segundo botón claro: el informe histórico del mismo paciente. */
     if (typeof w.auroAbrirInformeHistoricoContextual === 'function' || (w.iasynInformeHistorico && w.iasynInformeHistorico.abrir)) {
       var his = d.createElement('button'); his.type = 'button'; his.className = 'btn-soft btn-sm';

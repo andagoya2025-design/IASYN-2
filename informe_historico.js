@@ -98,7 +98,7 @@
     return;
   }
 
-  const VERSION = '2.25.1-INFORME-CONSULTA-FORMATO';
+  const VERSION = '2.25.3-INFORME-CONSULTA-RAPIDO';
   const MODULO = 'IASYN INFORME HISTÓRICO';
 
   /*
@@ -3349,6 +3349,26 @@
     if(v.closed) return;
     window.iasynImpreso.escribir(v, Object.assign(r.o, {anexos}));
   }
+  /* 2.25.3 · VELOCIDAD: al abrir la vista integral se deja listo el expediente en segundo plano
+     (solo lectura). Así «Informe de la consulta» abre casi al instante, como antes. */
+  let ip3Precarga = null;
+  function precargarConsulta(idPacienteDado){
+    try{
+      const idPaciente = txt(idPacienteDado) || idPacienteSeleccionado();
+      if(!idPaciente) return;
+      const memo = state.memoInforme;
+      if(memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 300000) return;
+      if(ip3Precarga && ip3Precarga.idPaciente === idPaciente && (Date.now()-ip3Precarga.t) < 300000) return;
+      const promesa = (async ()=>{
+        const token = ++state.token;
+        const modelo = await construirModelo(idPaciente, token);
+        state.memoInforme = {idPaciente, t:Date.now(), modelo, firmados:firmadosInforme, configuracion:configuracionInforme, fuentes:Object.assign({},state.fuentes || {}), advertencias:(state.advertencias || []).slice()};
+        try{ ip3Logo(modelo && modelo.institucion && modelo.institucion.logo); }catch(_e){}
+      })();
+      ip3Precarga = {idPaciente, t:Date.now(), promesa};
+      promesa.catch(()=>{ if(ip3Precarga && ip3Precarga.promesa === promesa) ip3Precarga = null; });
+    }catch(_e){}
+  }
   /* «Informe de la consulta» (vista integral): mismo motor, solo la consulta elegida. */
   async function imprimirConsulta(idAtencion, opciones){
     opciones = opciones || {};
@@ -3360,9 +3380,11 @@
     if(!v){ alert('El navegador bloqueó la ventana de impresión. Habilite las ventanas emergentes para este sitio.'); return true; }
     try{
       v.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Informe de la consulta</title><body style="font:16px Arial,sans-serif;padding:24px;color:#475467">Preparando el informe de la consulta…</body>');
+      /* 2.25.3: si la vista integral ya lo dejó cargando, se espera esa misma carga. */
+      if(ip3Precarga && ip3Precarga.idPaciente === idPaciente){ try{ await ip3Precarga.promesa; }catch(_e){} }
       const memo = state.memoInforme;
       let modelo;
-      if(memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 90000){
+      if(memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 300000){
         modelo = memo.modelo; firmadosInforme = memo.firmados; configuracionInforme = memo.configuracion;
       }else{
         const token = ++state.token;
@@ -3392,6 +3414,7 @@
     actualizar,
     imprimir,
     imprimirConsulta,
+    precargarConsulta,
     cerrar,
     diagnostico:function(){
       return {
