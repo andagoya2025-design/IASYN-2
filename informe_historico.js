@@ -98,7 +98,7 @@
     return;
   }
 
-  const VERSION = '2.25.5-INFORMES-FIRMANTE-AVANCE';
+  const VERSION = '2.25.7-SIN-LECTURA-DOBLE';
   const MODULO = 'IASYN INFORME HISTÓRICO';
 
   /*
@@ -3412,11 +3412,11 @@
        integral). Se precarga al acercar el mouse o el dedo a los botones de afuera. */
     void revisar;
     try{ document.addEventListener('touchstart', e=>{
-      const b = e.target && e.target.closest && e.target.closest('#auroBtnInformeHistorico,#auroBtnInformeAtencion');
+      const b = e.target && e.target.closest && e.target.closest('#auroBtnInformeHistorico');
       if(b){ const id = idPacienteSeleccionado(); if(id) precargarConsulta(id); }
     }, {passive:true}); }catch(_e){}
     try{ document.addEventListener('pointerover', e=>{
-      const b = e.target && e.target.closest && e.target.closest('#auroBtnInformeHistorico,#auroBtnInformeAtencion');
+      const b = e.target && e.target.closest && e.target.closest('#auroBtnInformeHistorico');
       if(b){ const id = idPacienteSeleccionado(); if(id) precargarConsulta(id); }
     }, {passive:true}); }catch(_e){}
   })();
