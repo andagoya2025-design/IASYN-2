@@ -1213,6 +1213,8 @@
         var lanzado = false;
         var lanzar = function () { if (lanzado) return; lanzado = true; setTimeout(function () { try { preApi.precargarConsulta(idPre); } catch (_eP2) {} }, 400); };
         barra.__alListo = lanzar;
+        /* 2.25.6: arranca apenas llegan los datos de la vista (60 %), mientras cargan los firmados. */
+        if (lt2 && lt2.promesa) lt2.promesa.then(lanzar, lanzar);
         setTimeout(lanzar, 20000);
       }
     } catch (_ePre) {}
