@@ -4329,8 +4329,10 @@
     const datosPaciente = datosPacienteHTML(a);
     const datosAtencion = datosAtencionHTML(a);
 
+    /* 2.24.0: el resumen arriba de la vista se retiró por pedido del dueño (11/12):
+       con datos reales salía incompleto y antes de los datos generales.
+       La función resumenPacienteVistaHTML queda, sin usarse, para revisarla después. */
     body.innerHTML =
-      resumenPacienteVistaHTML(a,idAtencion)+
       (datosPaciente
         ? '<section class="avi-overview-block">'+
             '<h4 class="avi-group-title"><i class="bi bi-person-vcard"></i> Datos personales</h4>'+
