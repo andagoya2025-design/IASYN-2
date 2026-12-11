@@ -4163,6 +4163,91 @@
     ].filter(Boolean).join('');
   }
 
+  /* 2.24.0 · RESUMEN DEL PACIENTE arriba de la vista (alergias en rojo, diagnósticos,
+     medicación, últimos signos vitales con fecha y embarazo). Solo lee lo que la vista
+     ya usa (historia de la atención, paneles de la consulta y recetas guardadas).
+     No consulta ni guarda nada. Si resumen_paciente.js no está, no se muestra. */
+  function resumenPacienteVistaHTML(a, idAtencion){
+    try{
+      const R = window.iasynResumenPaciente;
+      if(!R || typeof R.html !== 'function') return '';
+      const valor = id => texto(document.getElementById(id)?.value || '');
+
+      const h = historiaFuenteAntecedentes(a);
+      const p = pacienteLocalPorAtencion(a) || {};
+      const alergias = R.alergias([
+        texto(h?.alergias) || valor('hcAlergias'),
+        texto(p.alergias) || valor('hcAlergiasPaciente')
+      ]);
+
+      const dx = [];
+      document.querySelectorAll('#hc_diagnostico .auro-dx-item').forEach(item=>{
+        const codigo = limpiarTextoClinico(item.querySelector('.auro-dx-code,[data-cie10],.cie10-code')?.textContent || '');
+        const nombre = limpiarTextoClinico(item.querySelector('.auro-dx-name,.auro-dx-desc,[data-diagnostico],.diagnostico-nombre')?.textContent || '');
+        const t = limpiarTextoClinico(item.textContent || '');
+        const meta = [
+          /\bprincipal\b/i.test(t) ? 'Principal' : (/\basociad[oa]s?\b/i.test(t) ? 'Asociado' : ''),
+          /\bdefinitiv[oa]\b/i.test(t) ? 'Definitivo' : (/\bpresuntiv[oa]\b/i.test(t) ? 'Presuntivo' : '')
+        ].filter(Boolean).join(' · ');
+        const titulo = [cieConPunto(codigo), nombre].filter(Boolean).join(' — ');
+        if(titulo) dx.push({titulo, detalle:meta});
+      });
+
+      const meds = [];
+      const vistos = new Set();
+      recetasPorAtencion(idAtencion).forEach(r=>{
+        if(/(anulad|cancelad|eliminad)/i.test(texto(r?.estado || r?.estado_receta))) return;
+        medicamentosRecetaArray(r?.medicamento || r?.medicamentos || r?.receta_medica).forEach(m=>{
+          const titulo = [m.med, m.pres].filter(Boolean).join(' ');
+          const k = norm(titulo);
+          if(!titulo || vistos.has(k)) return;
+          vistos.add(k);
+          meds.push({titulo, detalle:[m.frec, m.dur].filter(Boolean).join(' · ')});
+        });
+      });
+      const habitual = texto(h?.medicacion_actual);
+      if(habitual && typeof window.auroExtraerItemsAntecedentePremium === 'function'){
+        try{
+          (window.auroExtraerItemsAntecedentePremium(habitual,'medicacion') || []).forEach(x=>{
+            const titulo = texto(x?.titulo); const k = norm(titulo);
+            if(!titulo || vistos.has(k)) return;
+            vistos.add(k);
+            meds.push({titulo, detalle:[texto(x?.detalle), 'habitual'].filter(Boolean).join(' · ')});
+          });
+        }catch(_eM){}
+      }
+
+      const sis = valor('hcPASistolica'), dia = valor('hcPADiastolica');
+      const pa = valor('hcPA') || (sis && dia ? sis+'/'+dia : '');
+      const vitales = {
+        fecha:[fechaVisual(a?.fecha_atencion), horaVisual(a?.hora_atencion)].filter(Boolean).join(' · '),
+        items:[
+          ['Presión arterial', pa],
+          ['FC', valor('hcFC')],
+          ['Peso', valor('hcPeso')],
+          ['Talla', valor('hcTalla')],
+          ['IMC', valor('hcIMC')],
+          ['Temperatura', valor('hcTemperatura')],
+          ['SatO₂', valor('hcSaturacion')],
+          ['FR', valor('hcFR')]
+        ]
+      };
+
+      const semanas = valor('obsEgSemanas'), dias = valor('obsEgDias');
+      const sg = semanas && !/^0+$/.test(semanas) ? semanas+' sem'+(dias && !/^0+$/.test(dias) ? ' + '+dias+' d' : '') : '';
+      const fum = valor('obsFum'), fpp = valor('obsFpp');
+      const embarazo = (sg || fum || fpp) ? {
+        sg, fum:fum ? fechaVisual(fum) : '', fpp:fpp ? fechaVisual(fpp) : '',
+        fecha:'Control del '+fechaVisual(a?.fecha_atencion)
+      } : null;
+
+      return R.html({alergias, dx, meds, vitales, embarazo, titulo:'Resumen del paciente'});
+    }catch(error){
+      console.warn(MODULO,'No se pudo armar el resumen del paciente.',error);
+      return '';
+    }
+  }
+
   function renderizar(idAtencion){
     const overlay = document.getElementById('auroVistaIntegralOverlay');
     const body = overlay?.querySelector('.avi-body');
@@ -4244,6 +4329,9 @@
     const datosPaciente = datosPacienteHTML(a);
     const datosAtencion = datosAtencionHTML(a);
 
+    /* 2.24.0: el resumen arriba de la vista se retiró por pedido del dueño (11/12):
+       con datos reales salía incompleto y antes de los datos generales.
+       La función resumenPacienteVistaHTML queda, sin usarse, para revisarla después. */
     body.innerHTML =
       (datosPaciente
         ? '<section class="avi-overview-block">'+
@@ -4308,6 +4396,9 @@
     try{
       if(overlay.getAttribute('data-avi-medico') !== medicoCabecera) overlay.setAttribute('data-avi-medico',medicoCabecera);
       if(overlay.getAttribute('data-avi-especialidad') !== especialidadCabecera) overlay.setAttribute('data-avi-especialidad',especialidadCabecera);
+      /* 2.24.0: N.º de historia clínica para la hoja impresa. */
+      const hcCabecera = texto(a?.id_historia || ctxCabecera.id_historia);
+      if(overlay.getAttribute('data-avi-historia') !== hcCabecera) overlay.setAttribute('data-avi-historia',hcCabecera);
     }catch(_e){}
 
     const subcontextoBox = overlay.querySelector('[data-avi-subcontexto]');

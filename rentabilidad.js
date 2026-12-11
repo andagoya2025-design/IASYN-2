@@ -177,6 +177,11 @@
       '@media (min-width:760px){.irt-modal{align-items:center}.irt-modal>.irt-card{border-radius:26px}}',
       '.irt-hero.falta{background:linear-gradient(135deg,#b45309,#f59e0b);box-shadow:0 18px 40px rgba(217,119,6,.25)}',
       '.irt-hero-sub{position:relative;z-index:1;margin-top:10px;font-size:13.5px;font-weight:650;opacity:.95;line-height:1.45}',
+      '.irt-rc{position:relative;z-index:1;margin-top:14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:8px 12px}',
+      '.irt-rc-f{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.22)}.irt-rc-f:last-of-type{border-bottom:0}',
+      '.irt-rc-f span{font-weight:800;font-size:13.5px}.irt-rc-f small{display:block;font-weight:600;font-size:11.5px;opacity:.85}.irt-rc-f b{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap}',
+      '.irt-rc-n{margin-top:6px;font-size:12.5px;font-weight:650;line-height:1.45;opacity:.95}',
+      '.irt-rc-det{margin-top:8px;font-size:12.5px}.irt-rc-det summary{cursor:pointer;font-weight:800}.irt-rc-det ul{margin:6px 0;padding:0;list-style:none}.irt-rc-det li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.25)}.irt-rc-det small{opacity:.85}',
       '.irt-hero-caja{position:relative;z-index:1;margin-top:14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:16px;padding:10px 12px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}',
       '.irt-hero-caja span{font-weight:800;font-size:13.5px}.irt-hero-caja b{font-size:20px;font-variant-numeric:tabular-nums}.irt-hero-caja small{grid-column:1/-1;opacity:.85;font-size:12px}',
       '.irt-hora{display:flex;gap:10px;align-items:flex-start;background:#f8fafc;border:1px solid #eef2f7;border-radius:18px;padding:12px 14px;margin:-4px 0 14px;font-size:13.5px;font-weight:650;line-height:1.45}',
@@ -320,6 +325,28 @@
     if (contrib <= 0 || gf <= 0) return null;
     return { n: Math.ceil(gf / contrib), base: 'consultas de ' + plata(precio) + ' (precio de lista)' };
   }
+  function resumenClaro(j, a, u, nc, caja) {
+    var gastos = num(a.total_costos), cobros = num(a.facturacion), filas = '';
+    var fila = function (t, v, n) { return '<div class="irt-rc-f"><span>' + t + (n ? '<small>' + n + '</small>' : '') + '</span><b>' + v + '</b></div>'; };
+    filas += fila('Gastos del periodo', plata(gastos), nc > 0 ? 'incluye ' + plata(nc) + ' de desgaste de equipos' : '');
+    filas += fila('Cobros del periodo', plata(cobros), cobros ? '' : 'no hay cobros registrados');
+    filas += fila(caja < 0 ? 'Te faltó cubrir en efectivo' : 'Te sobró en efectivo', plata(Math.abs(caja)), nc > 0 ? 'sin el desgaste de equipos' : '');
+    var notas = [];
+    if (!cobros) notas.push('Este periodo no tiene cobros registrados. Regístralos en Secretaría para ver tu resultado real.');
+    if (nc > 0) notas.push('El desgaste de equipos (' + plata(nc) + ') es un costo, pero no sale de tu bolsillo cada mes. Por eso el efectivo que faltó es menor que los gastos.');
+    var meses = 0;
+    try { var d0 = deISO(j.desde), d1 = deISO(j.hasta); meses = (d1.getFullYear() - d0.getFullYear()) * 12 + d1.getMonth() - d0.getMonth() + 1; } catch (_e) {}
+    if (meses > 1) notas.push('Este periodo suma ' + meses + ' meses de gastos fijos.');
+    var g = ((R.pan && R.pan.gastos_mes) || []).filter(function (x) { return num(x.mensual) > 0; })
+      .sort(function (x, y) { return num(y.mensual) - num(x.mensual); });
+    var lista = '';
+    if (g.length) {
+      lista = '<details class="irt-rc-det"><summary>¿De dónde salen los gastos? (' + g.length + ')</summary><ul>' +
+        g.slice(0, 12).map(function (x) { return '<li><span>' + esc(txt(x.nombre || x.concepto || x.descripcion || x.categoria || 'Gasto')) + (x.no_caja ? ' · desgaste' : '') + '</span><b>' + plata(x.mensual) + ' al mes</b></li>'; }).join('') +
+        '</ul><small>Son los gastos fijos que cargaste en Configuración. El sistema cuenta que se pagan cada mes.</small> <button type="button" class="irt-btn ln sm" data-ir-gastos="1">Ver gastos fijos</button></details>';
+    }
+    return '<div class="irt-rc">' + filas + (notas.length ? '<div class="irt-rc-n">' + notas.map(esc).join('<br>') + '</div>' : '') + lista + '</div>';
+  }
   function hero(j) {
     var a = j.actual || {}, c = j.comparacion || {}, u = num(a.utilidad), et = etiqueta(j), ab = abierto(j);
     var nc = num(R.pan && R.pan.no_caja_periodo), caja = u + nc;
@@ -327,10 +354,12 @@
     if (u >= 0) { titulo = (ab ? 'Vas ganando · ' : 'Ganancia de ') + et; grande = plata(u); }
     else if (ab) {
       cls = ' falta'; titulo = 'Te falta cubrir los gastos de ' + et; grande = plata(-u);
-      sub = '<div class="irt-hero-sub">' + (num(a.facturacion) ? 'Llevas facturado ' + plata(a.facturacion) + ' de ' + plata(a.total_costos) + ' que cuestan tus gastos.' : 'Gastos de ' + et + ': ' + plata(a.total_costos) + '. Todavía no hay cobros.') + ' El periodo no ha terminado.</div>';
+      sub = '<div class="irt-hero-sub">' + (num(a.facturacion) ? 'Llevas cobrado ' + plata(a.facturacion) + ' de ' + plata(a.total_costos) + ' que cuestan tus gastos.' : 'Todavía no hay cobros registrados en ' + et + '.') + ' El periodo no ha terminado.</div>';
     } else { cls = ' mal'; titulo = 'Pérdida de ' + et; grande = plata(-u); }
     var ant = j.anterior || {}, pill = chipVar(c.utilidad_pct, true, ant.facturacion);
-    var cajaTxt = nc > 0 ? '<div class="irt-hero-caja"><span>💵 Lo que queda en caja</span><b>' + plata(caja) + '</b><small>sin ' + plata(nc) + ' de depreciación (no sale de caja)</small></div>' : '';
+    /* 2.25.8 · FINANZAS CLARAS: el mismo cálculo, explicado en 3 números simples
+       (gastos, cobros, resultado en efectivo) y de dónde sale cada uno. */
+    var cajaTxt = resumenClaro(j, a, u, nc, caja);
     var meta = '', eq = equilibrio(j), at = num(a.numero_atenciones);
     if (eq) {
       var pc = Math.max(3, Math.min(100, Math.round(at / eq.n * 100)));
@@ -394,7 +423,8 @@
       '<li><b>Dinero que entró:</b> lo que de verdad entró a caja en esas fechas (por fecha de pago).</li>' +
       '<li><b>Te costó todo:</b> materiales y otros costos de cada servicio + pago a médicos + comisión a referidos + gastos fijos y periódicos repartidos por día + gastos variables de esas fechas.</li>' +
       '<li><b>Ganancia real:</b> facturado − todo lo que te costó (incluye la depreciación de equipos).</li>' +
-      '<li><b>Lo que queda en caja:</b> la ganancia real sin la depreciación, porque esa plata no sale de tu bolsillo cada mes.</li>' +
+      '<li><b>Te faltó cubrir / Te sobró en efectivo:</b> cobros − gastos pagados con plata. El desgaste de equipos (depreciación) no se resta, porque no sale de tu bolsillo cada mes.</li>' +
+      '<li><b>Ejemplo:</b> si tus gastos del mes son $1.595 (de eso $350 es desgaste de equipos) y no cobraste nada, te faltó cubrir $1.245 en efectivo. No es un gasto extra: son los mismos gastos sin cobros que los paguen.</li>' +
       '<li><b>Consultas para cubrir gastos:</b> gastos fijos ÷ lo que te deja cada consulta (precio − costo − pago al médico). Sin cobros, usa tus precios de lista.</li>' +
       '<li><b>Costo por hora:</b> gastos fijos del mes ÷ horas abiertas del mes (Disponibilidad).</li>' +
       '<li>Es contabilidad de gestión: no reemplaza la contabilidad tributaria del contador (SRI).</li></ul></details>';
