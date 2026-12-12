@@ -45,6 +45,16 @@ function hcRegionalInputId(region){
   return 'hcRegional_' + region + '_obs';
 }
 
+/* 08/12/2026 (1.10.0): aviso para no escribir el examen de mamas dos veces.
+   Solo aparece si el módulo Mastología está encendido. No cambia guardado ni candados. */
+function auroAvisoMastologiaExamenHtml(){
+  try{
+    const on = !!(window.AuroModulos && typeof window.AuroModulos.activo === 'function' && window.AuroModulos.activo('mastologia'));
+    if(!on) return '';
+    return '<div class="alert alert-info py-2 px-3 mb-2 small" role="note"><i class="bi bi-info-circle me-1"></i>Si esta consulta usa <b>Mastología</b>, el detalle de cada mama (pezón, secreción, axila, BI-RADS) va en esa pestaña. Aquí solo lo general.</div>';
+  }catch(_){ return ''; }
+}
+
 function renderHcRegionalPanels(){
   const cont = document.getElementById('hcRegionalPanels');
   if(!cont || cont.dataset.rendered === '1') return;
@@ -68,6 +78,7 @@ function renderHcRegionalPanels(){
       <div class="sistemas-check-card regional-panel ${index === 0 ? 'active' : ''}" data-region-panel="${key}">
         <div class="sistemas-check-head"><i class="bi bi-person-vcard"></i> ${cfg.titulo}</div>
         <div class="sistemas-check-body">
+          ${key === 'axilas_mamas' ? auroAvisoMastologiaExamenHtml() : ''}
           ${grupos}
           <div class="sistemas-check-observacion mt-2">
             <textarea id="${hcRegionalInputId(key)}" class="form-control regional-textarea" rows="1" placeholder="Escriba hallazgos solo si fueron valorados"></textarea>
