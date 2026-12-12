@@ -1630,8 +1630,31 @@ article[aria-labelledby="acOperacionTitulo"] .ac-card-help{
   </main>
 
   <script src="iasyn-config.js?v=2.16.0"></script>
-  <script src="iasyn-capa.js?v=2.25.8"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+  <script src="iasyn-capa.js?v=2.26.1"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
   <script>window.AC_API_URL=window.AC_API_URL||String((window.IASYN_CONFIG&&(window.IASYN_CONFIG.publicApiUrl||window.IASYN_CONFIG.apiUrl))||"").trim();</script>
+  <script id="iasyn-comercial-pide-ingreso">
+  /* IASYN 2.26.0 (de AUROSANAX 07/12/2026) · El asistente comercial lee registros del centro: pide haber entrado.
+     Sin sesión sigue funcionando con las plantillas de esta computadora y muestra un aviso con «Ingresar».
+     Después de ingresar vuelve solo a esta pantalla (usa el mismo regreso de la capa común). Para quitarlo: borrar este bloque. */
+  (function(){
+    var t='';try{t=sessionStorage.getItem('iasyn_seguridad_token')||sessionStorage.getItem('aurosanax_seguridad_token')||'';}catch(e){}
+    if(t)return;
+    function pintar(){
+      if(document.getElementById('iasynComercialIngreso'))return;
+      var c=document.createElement('div');c.id='iasynComercialIngreso';c.setAttribute('role','status');
+      c.style.cssText='position:fixed;left:12px;right:12px;top:12px;margin:0 auto;max-width:560px;z-index:2147483000;background:#fff;border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.22);border-left:4px solid var(--iasyn-c1,#8b1e5a);border-radius:16px;padding:12px 14px;box-shadow:0 14px 34px rgba(17,24,39,.14);display:flex;gap:10px;align-items:center;font:600 14px/1.35 Inter,system-ui,sans-serif;color:#1f2937';
+      c.innerHTML='<span style="flex:1">Para ver sus plantillas y registros guardados, ingrese primero al sistema.</span>';
+      var b=document.createElement('button');b.type='button';b.textContent='Ingresar';
+      b.style.cssText='border:0;border-radius:999px;padding:9px 16px;font-weight:800;color:#fff;background:var(--iasyn-c1,#8b1e5a);cursor:pointer';
+      b.onclick=function(){try{sessionStorage.setItem('iasyn_sesion_perdida_v1',JSON.stringify({url:(location.pathname.split('/').pop()||'asistente_comercial.html'),p:'asistente_comercial',u:'',h:Date.now()}));}catch(e){}location.href=(window.IASYN_CONFIG&&window.IASYN_CONFIG.modoPrueba)?'login.html?prueba':'login.html';};
+      var x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','Cerrar aviso');
+      x.style.cssText='border:0;background:transparent;font-size:16px;color:#64748b;cursor:pointer';
+      x.onclick=function(){c.remove();};
+      c.appendChild(b);c.appendChild(x);document.body.appendChild(c);
+    }
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',pintar);else pintar();
+  })();
+  </script>
   <script src="asistente_comercial_config.js?v=2.1.0"></script>
   <script src="asistente_comercial.js?v=2.1.0"></script>
   <script>
