@@ -24,13 +24,18 @@
  - IASYN 2.4.0 (01/12/2026): preguntas con mensaje elegante (iasynSiNo /
    iasynTextoSN) en lugar de la ventanita gris; firma con menos mensajes y con
    consulta de firmado + vínculo al motor + logo leídos A LA VEZ.
+ - IASYN 2.29.0 (12/12/2026): adaptado de AUROSANAX 1.4.9, sin bloqueos nuevos:
+   lecturas de la carga a la vez; carga tardía de otra atención descartada en
+   silencio; aviso suave si el paciente visible parece otro; logo con el mismo
+   interruptor que las recetas (y código de Drive); reparto de hojas por medida
+   real con firma al pie; vista previa del borrador antes de emitir.
 ************************************************************************/
 (function(){
 'use strict';
 
 if(window.IASYN_ORDENES_MEDICAS?.version) return;
 
-const VERSION='1.4.5-BASE07-CIE10-CASILLAS-ANTIRREGRESION';
+const VERSION='1.5.0-IASYN-2.29.0-MEDIDA-LOGO-VISTA-PREVIA';
 const JSON_VERSION='IASYN_ORDEN_MEDICA_JSON_V1';
 
 const state={
@@ -296,27 +301,56 @@ function normalizarConfig(c){
     telefono:txt(c.telefono_clinica||c.whatsapp_clinica||c.telefono||c.whatsapp),
     email:txt(c.email_clinica||c.correo_clinica||c.email||c.correo),
     web:txt(c.sitio_web_clinica||c.web_clinica||c.web),
-    logo:txt(c.logo_url||c.logo_drive_url||c.logo),
+    logo:txt(c.logo_url||c.logo_drive_url||c.logo)||logoDesdeIdDriveOrden(c.logo_file_id),
+    logoFileId:txt(c.logo_file_id),
+    /* IASYN 2.29.0: mismo interruptor que las recetas (Configuración). Por defecto se muestra. */
+    mostrarLogo:String(c.mostrar_logo_receta??c.mostrar_logo??'SI').trim().toUpperCase()!=='NO',
     colorPrincipal:txt(c.color_principal)||'#8b1e5a'
   };
 }
 
-async function cargarAuxiliares(ctx){
+/* IASYN 2.29.0: si Configuración solo guardó el código de Drive del logo
+   (logo_file_id, como ya entienden los certificados), se arma el enlace de imagen. */
+function logoDesdeIdDriveOrden(id){
+  const v=txt(id);
+  return /^[A-Za-z0-9_-]{20,}$/.test(v)?'https://drive.google.com/thumbnail?id='+encodeURIComponent(v)+'&sz=w400':'';
+}
+/* El interruptor es la preferencia ACTUAL del centro (también para documentos viejos). */
+function logoPermitidoOrden(){
+  const actual=Object.assign({},normalizarConfig(configGlobal()),state.configuracion||{});
+  return actual.mostrarLogo!==false;
+}
+
+/* IASYN 2.29.0 (adaptado de AUROSANAX 1.4.9, SIN bloqueos):
+   - Configuración y médicos se leen A LA VEZ (antes uno tras otro).
+   - Se arma todo en variables locales y solo se guarda en state si esta carga
+     sigue siendo la vigente: una respuesta tardía de otra atención se descarta
+     en silencio, sin avisos ni bloqueos. */
+async function cargarAuxiliares(ctx,tokenCarga){
   state.paciente=resolverPaciente(ctx);
   state.historia=resolverHistoria(ctx);
+  const [lecturaConfig,lecturaMedicos]=await Promise.all([
+    get('obtenerConfiguracion').then(r=>({ok:true,r}),()=>({ok:false})),
+    get('listarMedicosActivos').then(r=>({ok:true,r}),()=>({ok:false}))
+  ]);
   let cfg=normalizarConfig(configGlobal());
-  try{
-    const remoto=await get('obtenerConfiguracion');
-    const respuesta=remoto?.configuracion||remoto?.datos||remoto?.data||remoto||{};
-    const remota=respuesta&&typeof respuesta==='object'&&!Array.isArray(respuesta)?respuesta:{};
-    cfg=normalizarConfig(Object.assign({},configGlobal(),remota));
-  }catch(e){}
-  state.configuracion=cfg;
-  try{
-    state.medicos=arr(await get('listarMedicosActivos'));
-  }catch(e){
-    state.medicos=[];
+  if(lecturaConfig.ok){
+    try{
+      const remoto=lecturaConfig.r;
+      const respuesta=remoto?.configuracion||remoto?.datos||remoto?.data||remoto||{};
+      const remota=respuesta&&typeof respuesta==='object'&&!Array.isArray(respuesta)?respuesta:{};
+      cfg=normalizarConfig(Object.assign({},configGlobal(),remota));
+    }catch(e){}
   }
+  let medicos=[];
+  if(lecturaMedicos.ok){
+    try{ medicos=arr(lecturaMedicos.r); }catch(e){ medicos=[]; }
+  }
+  // Carga reemplazada por otra más nueva: no pisar lo que ya muestra la vigente.
+  if(tokenCarga!==undefined && tokenCarga!==state.token) return false;
+  state.configuracion=cfg;
+  state.medicos=medicos;
+  return true;
 }
 
 function itemOrdenNormalizado(o){
@@ -735,6 +769,7 @@ function instalarCSS(){
   .aom-shell{padding:12px}
   .aom-head{align-items:stretch}
   .aom-primary{width:100%;justify-content:center}
+  .aom-head-acciones{width:100%}.aom-head-acciones .aom-primary{flex:1 1 100%}.aom-head-acciones .aom-btn{flex:1 1 100%;justify-content:center}
   .aom-row{grid-template-columns:1fr}
   .aom-actions{justify-content:flex-start}
   .aom-editor-item{grid-template-columns:1fr}
@@ -825,9 +860,12 @@ function render(){
           <div class="aom-title"><i class="bi bi-file-earmark-medical"></i> Documento formal de orden médica</div>
           <div class="aom-meta">Una emisión puede contener varias órdenes. Vinculada a la atención exacta.</div>
         </div>
+        <div class="aom-head-acciones" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        ${(!e.disabled&&!e.firmado&&!e.enProceso&&e.texto==='Emitir Orden Médica')?'<button type="button" class="aom-btn" id="iasynOrdenMedicaVistaBorrador" style="text-transform:none;letter-spacing:0" title="Ver cómo quedará la orden, sin emitirla"><i class="bi bi-eye"></i> Vista previa</button>':''}
         <button type="button" id="iasynOrdenMedicaBtnPrincipal" class="aom-primary${e.firmado?' firma-ok':(e.enProceso?' firma-pendiente':'')}" ${e.disabled?'disabled':''}>
           <i class="bi ${esc(e.icono)}"></i> ${esc(e.texto)}
         </button>
+        </div>
       </div>
       <div id="iasynOrdenMedicaAviso" class="aom-notice ${e.disabled?'warn':''}">${esc(e.nota)}</div>
       <div class="aom-history">
@@ -853,6 +891,7 @@ function render(){
     });
   });
   document.getElementById('iasynOrdenMedicaBtnPrincipal')?.addEventListener('click',accionPrincipal);
+  document.getElementById('iasynOrdenMedicaVistaBorrador')?.addEventListener('click',vistaPreviaBorrador);
   document.getElementById('iasynOrdenMedicaBtnActualizar')?.addEventListener('click',actualizarOrdenesSeguro);
   if(state.ultimoAviso){
     const a=document.getElementById('iasynOrdenMedicaAviso');
@@ -955,6 +994,22 @@ async function accionPrincipal(){
   return emitir();
 }
 
+/* IASYN 2.29.0 (adaptado de AUROSANAX): vista previa del BORRADOR antes de emitir.
+   Solo muestra; no guarda nada, no consulta firma y no cambia el Plan.
+   Se abre sin esperas previas para que el navegador no bloquee la ventana. */
+function vistaPreviaBorrador(){
+  if(state.cargaFallida) return aviso('No se ha confirmado el historial de esta atención.','warn');
+  const id=txt(contexto().id);
+  if(!id||txt(state.idAtencion)!==id) return aviso('Cambió la atención. Pulse Actualizar.','warn');
+  if(state.diagnosticosCargando) return aviso('Espere a que termine la verificación de diagnósticos.','warn');
+  if(!state.diagnosticosVerificados||state.diagnosticosAtencion!==id) return aviso('Los diagnósticos aún no están verificados. Pulse Actualizar.','warn');
+  try{
+    const datos=datosDocumentoDesdePlan(diagnosticosElegidosOrden(state.diagnosticos));
+    datos.id_orden='BORRADOR — NO EMITIDA';
+    imprimirDocumento(datos,false);
+  }catch(e){ aviso('Vista previa: '+txt(e.message||e),'err'); }
+}
+
 async function emitir(){
   if(state.cargaFallida){
     aviso('No se confirmó el historial remoto de órdenes. Emisión bloqueada para evitar duplicados.','err');
@@ -989,7 +1044,19 @@ async function emitir(){
     data=datosDocumentoDesdePlan(diagnosticosElegidosOrden(diagnosticos));
   }catch(e){aviso('No se pudo verificar CIE-10: '+(e.message||e),'err');return;}
 
-  if(!(await (window.iasynSiNo||window.confirm)(`Se emitirá una orden médica formal con ${data.detalle_json.items.length} ítem(s). ¿Continuar?`))) return;
+  /* IASYN 2.29.0: aviso suave (NO bloquea). Si el paciente que se ve en pantalla
+     parece distinto al de la atención, se avisa en la misma pregunta de siempre
+     y el médico decide. Si no hay selector o no hay dato, no se dice nada. */
+  let avisoPaciente='';
+  try{
+    const visible=txt(document.getElementById('hcPacienteSelect')?.value);
+    const deAtencion=txt(contexto().idPaciente);
+    if(visible&&deAtencion&&visible!==deAtencion){
+      const nombre=txt(data.nombre_paciente);
+      avisoPaciente=`\n\n⚠ El paciente que se ve en pantalla parece distinto al de esta atención${nombre?' ('+nombre+')':''}. Revise antes de continuar.`;
+    }
+  }catch(_e){}
+  if(!(await (window.iasynSiNo||window.confirm)(`Se emitirá una orden médica formal con ${data.detalle_json.items.length} ítem(s). ¿Continuar?${avisoPaciente}`))) return;
 
   if(txt(contexto().id)!==idEmision) return aviso('Cambió la atención. Emisión cancelada.','err');
   setGuardando(true);
@@ -1230,7 +1297,7 @@ function docHTMLBase06(data){
   // No sustituir datos históricos con cambios posteriores de Configuración del Centro.
   const centro=Object.assign({},normalizarConfig(configGlobal()),state.configuracion||{},d.centro||{});
   const medico=d.medico||{}; const items=itemsUnicos(d.items||[]);
-  const ciudad=txt(centro.ciudad||state.configuracion?.ciudad); const color=txt(centro.colorPrincipal)||'#8b1e5a'; const logo=txt(centro.logo);
+  const ciudad=txt(centro.ciudad||state.configuracion?.ciudad); const color=txt(centro.colorPrincipal)||'#8b1e5a'; const logo=logoPermitidoOrden()?txt(centro.logo):'';
   const ubicacion=[centro.direccion,centro.ciudad,centro.provincia,centro.pais].map(txt).filter(Boolean).join(' · ');
   const contactoInstitucional=filaContactoInstitucional('ubicacion',ubicacion)+filaContactoInstitucional('correo',centro.email)+filaContactoInstitucional('telefono',centro.telefono)+filaContactoInstitucional('web',centro.web);
   const registros=[medico.registro_msp?`Registro MSP/ACESS: ${medico.registro_msp}`:'',medico.registro_senescyt?`Registro SENESCYT: ${medico.registro_senescyt}`:''].filter(Boolean);
@@ -1300,14 +1367,112 @@ function docHTML(data){
       chunks.push(moving);
     }
   }
-  return chunks.map((indices,p)=>{
-    const last=p===chunks.length-1;
+  /* IASYN 2.29.0: reparto por MEDIDA REAL (adaptado de AUROSANAX 1.4.x). Las hojas se
+     arman en una ventana oculta y se mide cuánto ocupa cada fila; así la firma no
+     se corta ni queda una hoja con una sola fila suelta. Si algo falla, se usa
+     el reparto por estimación de siempre (el que está arriba). */
+  let medidos=null;
+  try{
+    medidos=chunksMedidosOrden({head,title,grid,dx,table,rows,obs,bottom,paper,total:items.length});
+  }catch(e){
+    console.warn('IASYN Órdenes: medición real no disponible; se usa el reparto estimado.',e);
+    medidos=null;
+  }
+  const chunksUsar=medidos||chunks;
+  return chunksUsar.map((indices,p)=>{
+    const last=p===chunksUsar.length-1;
     const continuation=p>0;
-    const hdr=continuation?`<div class="aom-page-continued">ORDEN MÉDICA · Continuación · Página ${p+1} de ${chunks.length}</div>`:
+    const hdr=continuation?`<div class="aom-page-continued">ORDEN MÉDICA · Continuación · Página ${p+1} de ${chunksUsar.length}</div>`:
       head.outerHTML+title.outerHTML+grid.outerHTML+(dx?dx.outerHTML:'');
     const tbl=`<table class="aom-doc-table">${table.querySelector('thead').outerHTML}<tbody>${indices.map(i=>rows[i].outerHTML).join('')}</tbody></table>`;
     return `<article class="aom-paper aom-page" style="${paper.getAttribute('style')||''}">${hdr}${tbl}${last&&obs?obs.outerHTML:''}${last?bottom.outerHTML:''}</article>`;
   }).join('');
+}
+
+/* IASYN 2.29.0 · Reparto de hojas con medidas reales.
+   Devuelve una lista de hojas (cada una, la lista de posiciones de fila) o null
+   si no se puede medir con seguridad. No toca datos ni guarda nada. */
+function chunksMedidosOrden(p){
+  const total=p.total;
+  if(!total||typeof document==='undefined'||!document.body) return null;
+  let marco=null;
+  try{
+    marco=document.createElement('iframe');
+    marco.setAttribute('aria-hidden','true');
+    marco.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;height:297mm;visibility:hidden;pointer-events:none;border:0';
+    document.body.appendChild(marco);
+    const d=marco.contentDocument;
+    if(!d) return null;
+    d.open();
+    d.write('<!doctype html><html><head><meta charset="utf-8"><style>'+estilosImpresion()+
+      '.aom-paper{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;margin:0!important}'+
+      '</style></head><body></body></html>');
+    d.close();
+    const regla=d.createElement('div');
+    regla.style.cssText='height:100mm;width:1mm;position:absolute;visibility:hidden';
+    d.body.appendChild(regla);
+    const pxmm=(regla.getBoundingClientRect().height||377.95)/100;
+    regla.remove();
+    const limite=265*pxmm-1;
+    const estiloPapel=p.paper.getAttribute('style')||'';
+    function alturaHoja(idx,primera,ultima,numero,de){
+      const art=d.createElement('article');
+      art.className='aom-paper aom-page';
+      art.setAttribute('style',estiloPapel);
+      let html='';
+      if(primera){
+        html+=p.head.outerHTML+p.title.outerHTML+p.grid.outerHTML+(p.dx?p.dx.outerHTML:'');
+      }else{
+        html+='<div class="aom-page-continued">ORDEN MÉDICA · Continuación · Página '+numero+' de '+de+'</div>';
+      }
+      html+='<table class="aom-doc-table">'+p.table.querySelector('thead').outerHTML+'<tbody>'+idx.map(i=>p.rows[i].outerHTML).join('')+'</tbody></table>';
+      if(ultima){
+        html+=(p.obs?p.obs.outerHTML:'')+p.bottom.outerHTML;
+      }
+      art.innerHTML=html;
+      d.body.appendChild(art);
+      const alto=art.getBoundingClientRect().height;
+      art.remove();
+      return alto;
+    }
+    const chunks=[[]];
+    for(let i=0;i<total;i++){
+      const actual=chunks[chunks.length-1];
+      const prueba=actual.concat(i);
+      const esPrimera=chunks.length===1;
+      if(actual.length && alturaHoja(prueba,esPrimera,false,chunks.length,9)>limite){
+        chunks.push([i]);
+      }else{
+        actual.push(i);
+      }
+    }
+    // La última hoja debe llevar también observaciones y firma.
+    let vueltas=0;
+    while(vueltas++<total+2){
+      const k=chunks.length-1;
+      const ult=chunks[k];
+      if(alturaHoja(ult,k===0,true,k+1,k+1)<=limite) break;
+      if(ult.length<=1) return null;          // no cabe ni una fila con firma: se usa el reparto anterior
+      chunks.push([ult.pop()]);                // la fila sobrante pasa a una hoja nueva
+    }
+    // La última hoja nunca queda con una sola fila suelta si la anterior puede cederle una.
+    vueltas=0;
+    while(chunks.length>1&&vueltas++<total+2){
+      const k=chunks.length-1;
+      const ult=chunks[k], ant=chunks[k-1];
+      if(ult.length>=2||ant.length<2) break;
+      const candidata=[ant[ant.length-1]].concat(ult);
+      if(alturaHoja(candidata,false,true,k+1,k+1)>limite) break;
+      ant.pop(); chunks[k]=candidata;
+    }
+    // Comprobaciones: cada fila una sola vez y en orden; ninguna hoja vacía.
+    const plano=[].concat(...chunks);
+    if(plano.length!==total||plano.some((v,i)=>v!==i)) return null;
+    if(chunks.some(c=>!c.length)) return null;
+    return chunks;
+  }finally{
+    if(marco) marco.remove();
+  }
 }
 
 function estilosImpresion(){
@@ -1375,6 +1540,7 @@ function logoFirmaOrdenCacheado(){
   return promesa;
 }
 async function resolverLogoFirmaOrden(data){
+  if(!logoPermitidoOrden()) return '';
   const cfg=data?.detalle_json?.centro||{};
   const fuente=txt(cfg.logo||state.configuracion?.logo);
   if(/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(fuente)) return fuente;
@@ -1454,8 +1620,11 @@ async function cargar(){
 
   const token=++state.token;
   try{
-    await cargarAuxiliares(ctx);
-    const r=await get('listarOrdenesMedicasPorAtencion',{id_atencion:ctx.id});
+    // IASYN 2.29.0: las tres lecturas salen a la vez (antes en fila).
+    const [,r]=await Promise.all([
+      cargarAuxiliares(ctx,token),
+      get('listarOrdenesMedicasPorAtencion',{id_atencion:ctx.id})
+    ]);
     if(token!==state.token) return [];
     if(!Array.isArray(r)&&!Array.isArray(r?.registros)&&!Array.isArray(r?.data)) throw Error('Respuesta del historial inválida o incompleta.');
     state.ordenesEmitidas=arr(r).filter(x=>txt(x.id_atencion)===ctx.id);
