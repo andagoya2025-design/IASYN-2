@@ -1,5 +1,5 @@
 /* ============================================================================
-   IASYN 2 · 2.25.0 · INFORME IMPRESO (A4 / Carta)
+   IASYN 2 · 2.28.1 · INFORME IMPRESO (A4 / Carta) · mejoras de AUROSANAX 1.13.1-1.13.3
    Hoja profesional para «Informe de la consulta» e «Informe clínico histórico».
    - Mismo método de paginación que recomendaciones.js V1.5: las hojas se arman
      midiendo lo que cabe (alto fijo), las tablas se parten por filas con su
@@ -38,7 +38,7 @@
       '.hoja{height:252mm;display:flex;flex-direction:column;break-after:page;page-break-after:always;overflow:hidden;box-sizing:content-box}' +
       '.hoja:last-child{break-after:auto;page-break-after:auto}' +
       '.hoja-main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}.hoja-main>*{flex:0 0 auto}' +
-      '.hoja.ultima .ip3-cierre{margin-top:auto}' +
+      
       '.rh{display:flex;justify-content:space-between;gap:4mm;font-size:7.5pt;color:#667085;border-bottom:.6pt solid #d0d5dd;padding-bottom:1.5mm;margin-bottom:4mm;flex:0 0 auto}.rh b{color:var(--c)}' +
       '.rf{display:flex;justify-content:space-between;gap:4mm;font-size:7.5pt;color:#667085;border-top:.6pt solid #e4e7ec;padding-top:1.5mm;margin-top:2mm;flex:0 0 auto}' +
       '.sigue{margin-top:0!important;border-top:0!important;padding-top:0!important}' +
@@ -65,7 +65,7 @@
       '.sec{margin-top:4.2mm}.sec>h3{font-size:8.8pt;font-weight:700;color:var(--c);text-transform:uppercase;letter-spacing:.6pt;margin:0 0 1.6mm;padding-bottom:1mm;border-bottom:.6pt solid var(--c)}' +
       '.kv{display:grid;grid-template-columns:42mm 1fr;border-bottom:.5pt dotted #d0d5dd;break-inside:avoid}.kv:last-child{border-bottom:0}' +
       '.kv>div{padding:1.2mm .5mm}.kv>div:first-child{font-size:8pt;color:#475467;font-weight:700}' +
-      'table{width:100%;border-collapse:collapse;font-size:9pt;line-height:1.35}thead{display:table-header-group}tr{break-inside:avoid}' +
+      'table{width:100%;border-collapse:collapse;font-size:9pt;line-height:1.45}thead{display:table-header-group}tr{break-inside:avoid}' +
       'th{text-align:left;font-size:7pt;font-weight:700;text-transform:uppercase;letter-spacing:.4pt;color:#475467;background:#f9fafb;padding:1.4mm 2mm;border:.5pt solid #e4e7ec}' +
       'td{padding:1.4mm 2mm;border:.5pt solid #e4e7ec;vertical-align:top}.c{text-align:center}' +
       '.tag{display:inline-block;font-size:7pt;font-weight:700;padding:.2mm 1.6mm;border-radius:2mm;border:.5pt solid}' +
@@ -76,13 +76,13 @@
       '.ch .num{font-size:13pt;font-weight:700;color:var(--c);white-space:nowrap}.ch .det{font-size:8.8pt;color:#344054;flex:1}' +
       '.ch .est{font-size:7.5pt;font-weight:700;color:#475467;border:.5pt solid #d0d5dd;border-radius:2mm;padding:.2mm 2mm;white-space:nowrap}.ch .est.ab{color:#92400e;border-color:#fcd34d}' +
       '.cb{padding-top:1.2mm}.cb .kv{grid-template-columns:34mm 1fr}' +
-      '.blk{margin-top:2.2mm}.bk{font-size:8pt;color:#475467;font-weight:700;margin:0 0 1mm .5mm}' +
+      '.blk{margin-top:4.6mm}.bk{font-size:8.6pt;color:var(--c);font-weight:700;text-transform:uppercase;letter-spacing:.5pt;margin:0 0 1.4mm;padding:0 0 .8mm 2mm;border-left:2.2pt solid var(--c);border-bottom:.5pt solid #e4e7ec;line-height:1.25}' +
       '.dl{font-size:9.2pt;padding:1mm .5mm;border-bottom:.5pt dotted #d0d5dd;break-inside:avoid}.dl b{color:#344054}' +
       '.vacia{font-size:9pt;color:#667085;font-style:italic;padding:2mm .5mm}' +
       /* contenido de los módulos del sistema (anamnesis, examen, obstetricia, plan…) */
       '.aih-module{margin:0}.aih-module-title,.sec .aih-major>h2,.aih-major-heading{display:none}.aih-major{margin:0}' +
-      '.aih-block{margin:0 0 1.2mm;break-inside:auto}.aih-block>h3{font-size:8pt;color:#475467;font-weight:700;margin:1.2mm 0 .6mm .5mm;text-transform:none;letter-spacing:0;border:0;padding:0}' +
-      '.aih-block-body{font-size:9.5pt;padding:0 .5mm}' +
+      '.aih-block{margin:0 0 2.6mm;break-inside:auto}.aih-block>h3{font-size:8.4pt;color:#344054;font-weight:700;margin:1.6mm 0 .7mm .5mm;text-transform:none;letter-spacing:0;border:0;padding:0}' +
+      '.aih-block-body{font-size:9.5pt;padding:0 .5mm;line-height:1.55}' +
       '.aih-mini-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 4mm}.aih-mini{padding:.8mm 0;border-bottom:.5pt dotted #d0d5dd;break-inside:avoid}' +
       '.aih-mini span{display:block;font-size:6.8pt;color:#667085;text-transform:uppercase;letter-spacing:.3pt}.aih-mini b{font-size:9pt}' +
       '.aih-pairs,.aih-list{margin:0;padding:0;list-style:none}.aih-pairs li,.aih-list li{padding:.6mm 0;border-bottom:.5pt dotted #e4e7ec;break-inside:avoid}' +
@@ -107,13 +107,28 @@
       '.aih-record{padding:.6mm 0}.aih-record-title{color:#475467;margin:.6mm 0}.ok{white-space:nowrap}' +
       /* cierre y firma (mismo bloque que certificados) */
       '.ip3-cierre{break-inside:avoid;margin-top:6mm}' +
+      '.hoja.ultima .ip3-cierre{margin-top:auto;padding-top:6mm}' +   /* 1.13.3: la firma va al pie de la última hoja (documento formal) */
       '.ip3-firma{display:grid;grid-template-columns:1fr 1fr;gap:15mm;align-items:end;padding-top:4mm}' +
       '.ip3-ctc{font-size:8pt;color:#475467;line-height:1.6}.ip3-ctc .ic{display:grid;grid-template-columns:4mm 1fr;gap:1.5mm;align-items:start}' +
       '.ip3-ctc svg{width:3.2mm;height:3.2mm;color:var(--c);margin-top:.4mm}' +
       '.ip3-sign{text-align:center;font-size:8.8pt;line-height:1.45}.ip3-sign b{font-size:9.5pt}' +
-      '.ip3-sello{height:22mm;margin-bottom:2mm}' +
+      '.ip3-sello{height:24mm;margin-bottom:2mm}' +   /* espacio real para firmar y sellar a mano */
       '.ip3-sign .ln{border-top:.8pt solid #111;margin-bottom:1.5mm}' +
-      '.ip3-ley{font-size:7pt;color:#667085;margin-top:4mm;line-height:1.4;border-top:.5pt solid #e4e7ec;padding-top:2mm}' +
+      '.ip3-ley{font-size:7.4pt;color:#667085;margin-top:4mm;line-height:1.45;border-top:.5pt solid #e4e7ec;padding-top:2mm;letter-spacing:0;word-spacing:0;text-align:left;font-kerning:normal;text-rendering:geometricPrecision}' +
+      /* 1.13.1 · hoja premium (AUROSANAX) */
+      '.ip3-hc{white-space:nowrap;font-size:8.4pt}' +
+      '.ip3-vit{display:flex;flex-wrap:wrap;border:.6pt solid #e4e7ec;border-radius:1.5mm;background:#fafbfc;margin:.4mm 0 .6mm;break-inside:avoid}' +
+      '.ip3-vit>div{flex:1 1 0;min-width:24mm;padding:1.4mm 2.4mm;border-right:.5pt solid #e4e7ec}.ip3-vit>div:last-child{border-right:0}' +
+      '.ip3-vit span{display:block;font-size:6.6pt;color:#667085;text-transform:uppercase;letter-spacing:.3pt;white-space:nowrap}.ip3-vit b{font-size:9.6pt;white-space:nowrap;color:#1f2937}' +
+      '.ip3-exr>div{display:grid;grid-template-columns:30mm 1fr;gap:3mm;padding:1.8mm .5mm;border-bottom:.5pt dotted #e4e7ec;break-inside:avoid}.ip3-exr>div:last-child{border-bottom:0}' +
+      '.ip3-exr b{font-size:8.6pt;color:#344054}.ip3-exr span{font-size:9.4pt;line-height:1.55}' +
+      '.ip3-tab{font-size:8.4pt;margin:.4mm 0}.ip3-tab th,.ip3-tab td{padding:1.1mm 1.4mm}.ip3-tab td small{display:block;color:#667085;font-size:8pt;font-weight:400}.ip3-tab td b{font-weight:600}' +
+      '.ip3-ind{columns:2;column-gap:8mm;margin:.4mm 0 0;padding:0 0 0 4.5mm;font-size:9.2pt;line-height:1.5}.ip3-ind li{break-inside:avoid;padding:.5mm 0}.ip3-ind li::marker{color:var(--c)}.ip3-ind.una{columns:1}' +
+      '.ip3-antr{display:grid;grid-template-columns:34mm 1fr;gap:3mm;padding:2.2mm .5mm;border-bottom:.5pt dotted #e4e7ec}.ip3-antv{grid-column:2;min-width:0}.ip3-antv>div{break-inside:avoid}.ip3-antr:last-child{border-bottom:0}' +
+      '.ip3-antt{font-size:8.4pt;font-weight:700;color:#344054;padding-top:.2mm}' +
+      '.ip3-antv>div{font-size:9.3pt;line-height:1.55;padding:.55mm 0}.ip3-antv>div.larga{padding:.9mm 0}.ip3-antv>div.larga b{display:block}.ip3-antv>div.larga b+span::before{content:none}.ip3-antv>div.larga span{display:block;padding-left:3mm;margin-top:.3mm;color:#475467}.ip3-antv>div.txt-sigue{padding-top:0}.ip3-antv>div.txt-sigue span{margin-top:0}.ip3-antv b{font-weight:600;color:#1f2937}.ip3-antv b+span::before{content:" · ";color:#98a2b3}.ip3-antv span{color:#344054}.ip3-antv .solo{color:#1f2937;font-weight:600}' +
+      '.ip3-antr.aih-ant-alert .ip3-antt,.ip3-antr.aih-ant-alert .solo,.ip3-antr.aih-ant-alert b{color:#b42318}' +
+      '.ip3-exr>div{grid-template-columns:34mm 1fr!important}' +
       '.ip3-anexo{break-before:page;page-break-before:always}';
   }
 
@@ -134,7 +149,7 @@
     }
     function cabe() { var r = main.getBoundingClientRect(), b = r.top; for (var i = 0; i < main.children.length; i++) { var q = main.children[i].getBoundingClientRect().bottom; if (q > b) b = q; } return (b - r.top) <= main.clientHeight - 2 * PX; }
     function titulo(el) { return el && el.nodeType === 1 && (el.tagName === 'H3' || el.classList.contains('ch') || el.classList.contains('bk')); }
-    function partible(x) { return x.nodeType === 1 && (x.tagName === 'TABLE' || x.tagName === 'TBODY' || /\b(sec|cons|cb|blk|aih-module|aih-block|aih-block-body|aih-table-wrap|aih-mini-grid|aih-pairs|aih-list|aih-lines|aih-ant-group|aih-ant-grid|aih-kv-grid|aih-vista-docs)\b/.test(x.className)); }
+    function partible(x) { return x.nodeType === 1 && (x.tagName === 'TABLE' || x.tagName === 'TBODY' || /\b(sec|cons|cb|blk|aih-module|aih-block|aih-block-body|aih-table-wrap|aih-mini-grid|aih-pairs|aih-list|aih-lines|aih-ant-group|aih-ant-grid|aih-kv-grid|aih-vista-docs|aih-major|ip3-exr|ip3-ind|ip3-antr|ip3-antv)\b/.test(x.className)); }
     function cadena(p) { var c = []; while (p && p !== main) { c.unshift(p); p = p.parentNode; } return c; }
     function vacio(el) {
       if (el.nodeType !== 1) return !(el.textContent || '').trim();
@@ -165,9 +180,81 @@
       arrastre.forEach(function (x) { p.appendChild(x); });
       return p;
     }
+    /* 1.13.3: un texto muy largo (un dato, un párrafo con renglones) se reparte en trozos para que no salte entero de hoja */
+    function partirTexto(x) {
+      if (x.nodeType !== 1 || x.querySelector('div,p,table,ul,ol,section,h2,h3,h4,li,tr')) return null;
+      var br = x.querySelectorAll('br');
+      if (br.length >= 5) {
+        var grupos = [[]], n = 0;
+        [].slice.call(x.childNodes).forEach(function (c) { grupos[grupos.length - 1].push(c); if (c.nodeName === 'BR' && ++n % 6 === 0) grupos.push([]); });
+        grupos = grupos.filter(function (g) { return g.some(function (c) { return (c.textContent || '').trim(); }); });
+        if (grupos.length < 2) return null;
+        return grupos.map(function (g, i) { var cl = x.cloneNode(false); if (i) cl.classList.add('txt-sigue'); g.forEach(function (c) { cl.appendChild(c.cloneNode(true)); }); while (cl.lastChild && cl.lastChild.nodeName === 'BR') cl.removeChild(cl.lastChild); return cl; });
+      }
+      var w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), t, largo = null;
+      while ((t = w.nextNode())) if (!largo || t.nodeValue.length > largo.nodeValue.length) largo = t;
+      if (!largo || largo.nodeValue.length < 300) return null;
+      var frases = largo.nodeValue.match(/[^.;]+[.;]*\s*/g) || [largo.nodeValue], trozos = [''];
+      frases.forEach(function (f) { if (trozos[trozos.length - 1].length + f.length > 380 && trozos[trozos.length - 1]) trozos.push(''); trozos[trozos.length - 1] += f; });
+      if (trozos.length < 2) return null;
+      var ruta = []; for (var e = largo; e !== x; e = e.parentNode) ruta.unshift([].indexOf.call(e.parentNode.childNodes, e));
+      return trozos.map(function (tx, i) {
+        var cl = x.cloneNode(true), nodo = cl; ruta.forEach(function (k) { nodo = nodo.childNodes[k]; });
+        nodo.nodeValue = i ? tx.replace(/^\s+/, '') : tx.replace(/\s+$/, '');
+        if (i) { cl.classList.add('txt-sigue'); [].slice.call(cl.childNodes).forEach(function (c) { if (c !== nodo && !(c.contains && c.contains(nodo))) cl.removeChild(c); }); }
+        return cl;
+      });
+    }
+    function cortarExacto(x, parent) {
+      if (x.nodeType !== 1 || x.querySelector('div,p,table,ul,ol,section,h2,h3,h4,li,tr')) return null;
+      var w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), t, largo = null;
+      while ((t = w.nextNode())) if (!largo || t.nodeValue.length > largo.nodeValue.length) largo = t;
+      var conBr = x.querySelectorAll('br').length >= 2;
+      if (conBr) {   /* párrafo con renglones: se corta entre renglones */
+        var hijos = [].slice.call(x.childNodes), cortes = [];
+        hijos.forEach(function (c, i) { if (c.nodeName === 'BR') cortes.push(i); });
+        var mejorBr = -1, lo = 0, hi = cortes.length - 1;
+        while (lo <= hi) {
+          var mid = (lo + hi) >> 1, cand = x.cloneNode(false);
+          hijos.slice(0, cortes[mid]).forEach(function (c) { cand.appendChild(c.cloneNode(true)); });
+          parent.appendChild(cand); var ok = cabe(); cand.remove();
+          if (ok) { mejorBr = mid; lo = mid + 1; } else hi = mid - 1;
+        }
+        if (mejorBr < 1 || cortes.length - mejorBr < 3) return null;   /* al menos 2 renglones en cada hoja */
+        var a1 = x.cloneNode(false), a2 = x.cloneNode(false); a2.classList.add('txt-sigue');
+        hijos.forEach(function (c, i) { (i < cortes[mejorBr] ? a1 : (i > cortes[mejorBr] ? a2 : null)) && (i < cortes[mejorBr] ? a1 : a2).appendChild(c.cloneNode(true)); });
+        parent.appendChild(a1); var p2 = saltar(parent); return add(a2, p2);
+      }
+      if (!largo || largo.nodeValue.length < 260) return null;
+      var ruta = []; for (var e = largo; e !== x; e = e.parentNode) ruta.unshift([].indexOf.call(e.parentNode.childNodes, e));
+      var nodoDe = function (cl) { var n = cl; ruta.forEach(function (k) { n = n.childNodes[k]; }); return n; };
+      var partes = largo.nodeValue.split(/(\s+)/).filter(function (z) { return z !== ''; });
+      var probar = function (k) { var cl = x.cloneNode(true); nodoDe(cl).nodeValue = partes.slice(0, k).join(''); parent.appendChild(cl); var ok = cabe(); cl.remove(); return ok; };
+      var lo2 = 1, hi2 = partes.length, mejor = 0;
+      while (lo2 <= hi2) { var m2 = (lo2 + hi2) >> 1; if (probar(m2)) { mejor = m2; lo2 = m2 + 1; } else hi2 = m2 - 1; }
+      var MIN = 170, resto = function (k) { return partes.slice(k).join('').trim().length; }, antes = function (k) { return partes.slice(0, k).join('').trim().length; };
+      while (mejor > 0 && resto(mejor) > 0 && resto(mejor) < MIN) mejor--;
+      if (!mejor || antes(mejor) < MIN || !resto(mejor)) return null;
+      /* cortar tras un punto si está cerca (sin perder más del 40 % de lo que cabe) */
+      for (var k = mejor; k > 1 && antes(k) > antes(mejor) * 0.6; k--) { if (/^\s+$/.test(partes[k - 1]) && /[.:;]$/.test(partes[k - 2] || '') && resto(k) >= MIN) { mejor = k; break; } }
+      var p1 = x.cloneNode(true); nodoDe(p1).nodeValue = partes.slice(0, mejor).join('').replace(/\s+$/, '');
+      var p2x = x.cloneNode(true), n2 = nodoDe(p2x); n2.nodeValue = partes.slice(mejor).join('').replace(/^\s+/, ''); p2x.classList.add('txt-sigue');
+      [].slice.call(p2x.childNodes).forEach(function (c) { if (c !== n2 && !(c.contains && c.contains(n2))) p2x.removeChild(c); });
+      parent.appendChild(p1); var dest = saltar(parent); return add(p2x, dest);
+    }
     function add(x, parent) {
       parent.appendChild(x); if (cabe()) return parent;
+      var altoX = x.getBoundingClientRect ? x.getBoundingClientRect().height : 0;
       x.remove();
+      if (!partible(x) && altoX > 14 * PX) {
+        /* 1.13.3 (como Recomendaciones): llenar la hoja palabra por palabra, sin renglones sueltos, cortando tras un punto si se puede */
+        var r = null; try { r = cortarExacto(x, parent); } catch (_eC) { r = null; }
+        if (r) return r;
+        if (altoX > 30 * PX) {
+          var piezas = null; try { piezas = partirTexto(x); } catch (_eT) { piezas = null; }
+          if (piezas && piezas.length > 1) { piezas.forEach(function (pz) { parent = add(pz, parent); }); return parent; }
+        }
+      }
       if (partible(x) && x.childNodes.length > 0 && x.querySelector && x.querySelector("*")) {
         var shell = x.cloneNode(false); parent.appendChild(shell);
         if (!cabe()) { shell.remove(); parent = saltar(parent); shell = x.cloneNode(false); parent.appendChild(shell); }
@@ -182,7 +269,52 @@
       nueva();
       var cierre = src.querySelector('.ip3-cierre'); if (cierre) cierre.remove();
       [].slice.call(src.childNodes).forEach(function (x) { add(x, main); });
-      if (cierre) { main.appendChild(cierre); if (!cabe()) { cierre.remove(); nueva(); main.appendChild(cierre); } page.classList.add('ultima'); }
+      /* 1.13.2: el bloque de firma nunca se achica (espacio completo para firma y sello) y nunca queda solo en una hoja. */
+      if (cierre) { main.appendChild(cierre); if (!cabe()) { {
+          cierre.remove();
+          /* que la firma no quede sola: los últimos bloques de la hoja (al menos ~3 cm de contenido) la acompañan a la siguiente */
+          var bls = [].filter.call(main.querySelectorAll('.aih-block,.blk'), function (b) { return !b.querySelector('.aih-block,.blk'); });
+          /* 1.13.3: solo sirve si después de ese bloque no hay nada más en la hoja (si no, se cambiaría el orden) */
+          var alFinal = function (el) { for (var e = el; e && e !== main; e = e.parentNode) { for (var n = e.nextSibling; n; n = n.nextSibling) { if ((n.textContent || '').trim()) return false; } } return true; };
+          var ult = bls.length ? bls[bls.length - 1] : null, llevar = [];
+          if (ult && !alFinal(ult)) ult = null;
+          if (ult) {
+            var par = ult.parentNode, alto = 0;
+            for (var k = bls.length - 1; k >= 0 && llevar.length < 3; k--) {
+              var b = bls[k]; if (b.parentNode !== par) break;
+              var hb = b.getBoundingClientRect().height;
+              if (llevar.length && alto + hb > 90 * PX) break;
+              llevar.unshift(b); alto += hb; if (alto >= 30 * PX) break;
+            }
+            /* si el único bloque es grande, solo se lleva su última parte (una fila, un párrafo) */
+            if (llevar.length === 1 && alto > 70 * PX) {
+              var u = llevar[0];
+              while (u.getBoundingClientRect().height > 70 * PX && u.lastElementChild && !titulo(u.lastElementChild)) { var h = u.lastElementChild; if (h.tagName === 'TBODY' && h.lastElementChild) h = h.lastElementChild; u = h; }
+              llevar = [u]; par = u.parentNode;
+            }
+            if (!llevar.length) ult = null;
+          }
+          if (!llevar.length) {
+            /* 1.13.3: respaldo para cualquier contenido (adjuntos, notas, tablas): el último elemento real de la hoja */
+            var u2 = main.lastElementChild;
+            while (u2 && u2.lastElementChild && !titulo(u2.lastElementChild) && (u2.getBoundingClientRect().height > 45 * PX || /^(SECTION|TBODY)$/.test(u2.tagName) || /\b(cons|sec|aih-module|aih-major)\b/.test(u2.className))) {
+              var h2 = u2.lastElementChild; if (h2.tagName === 'TBODY' && h2.lastElementChild) h2 = h2.lastElementChild; u2 = h2;
+            }
+            /* que lleve al menos ~2 cm: si es muy corto, también el anterior (mismo padre) */
+            if (u2 && u2 !== main) {
+              llevar = [u2]; par = u2.parentNode;
+              var prev = u2.previousElementSibling;
+              if (prev && !titulo(prev) && u2.getBoundingClientRect().height < 20 * PX && prev.getBoundingClientRect().height < 60 * PX) llevar.unshift(prev);
+            }
+          }
+          if (llevar.length) {
+            var quedan = main.textContent.replace(/\s+/g, '').length - llevar.reduce(function (t, b) { return t + b.textContent.replace(/\s+/g, '').length; }, 0);
+            if (quedan < 40) llevar = [];
+          }
+          if (llevar.length) { llevar.forEach(function (b) { b.remove(); }); var dest = saltar(par); llevar.forEach(function (b) { dest.appendChild(b); }); }
+          else nueva();
+          main.appendChild(cierre);
+        } } page.classList.add('ultima'); }
       src.remove();
     } catch (e) {
       /* Respaldo seguro (como recPaginarRespaldoSeguro): flujo normal sin hojas medidas. */

@@ -4468,6 +4468,7 @@
     o.id = 'auroVistaIntegralOverlay';
     o.className = 'avi-overlay';
     o.dataset.aviAtencion = id;
+    try{ const idPacAvi = String(a.id_paciente || a.paciente_id || '').trim(); if(idPacAvi) o.dataset.aviPaciente = idPacAvi; }catch(_eP){}   /* IASYN 2.28.1 (de AUROSANAX 1.13.1): el informe sabe de qué paciente es. Aditivo. */
     o.innerHTML =
       '<div class="avi-shell" role="dialog" aria-modal="true" aria-label="Vista integral de la atención">'+
         '<div class="avi-head">'+

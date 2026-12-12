@@ -1141,6 +1141,11 @@
     }).filter(x=>x && valorClinico(x.titulo));
 
     if(!normalizados.length) return '';
+    /* 1.13.1 · solo en la hoja impresa: textos más limpios (la pantalla no cambia). */
+    if(IP3_ACTIVO){
+      try{ const pul = ip3PulirAntecedentes(titulo, normalizados); if(pul && pul.length) return ip3AntecedenteHTML(titulo, pul, clase); }
+      catch(_eP){ console.warn(MODULO,'pulido de antecedentes no disponible',_eP); }
+    }
 
     /*
       V2.2 — MAQUETACIÓN DOCUMENTAL ADAPTATIVA / SOLO PRESENTACIÓN.
@@ -1283,7 +1288,7 @@
     const narrativa = txt(r.narrativa_generada);
 
     if(valorClinico(motivo)) partes.push(bloque('Motivo de consulta',esc(motivo).replace(/\n/g,'<br>')));
-    if(valorClinico(enfermedad)) partes.push(bloque('Enfermedad actual',esc(enfermedad).replace(/\n/g,'<br>')));
+    if(valorClinico(enfermedad)) partes.push(bloque('Enfermedad actual',esc(IP3_ACTIVO ? ip3LimpiarNarrativa(enfermedad) : enfermedad).replace(/\n/g,'<br>')));
     else if(valorClinico(narrativa)) partes.push(bloque('Enfermedad actual',esc(narrativa).replace(/\n/g,'<br>')));
 
     const respuestas = respuestasAnamnesisPares(parseJSON(r.respuestas_json,{}) || {},motivo,enfermedad || narrativa);
@@ -1341,6 +1346,10 @@
   }
 
   function renderExamen(examen, preatencionLista){
+    if(IP3_ACTIVO){
+      try{ const h = ip3Examen(examen, preatencionLista); if(h !== null) return h; }
+      catch(_eX){ console.warn(MODULO,'examen impreso: se usa el de antes',_eX); }
+    }
     const partes = [];
     const vitales = signosVitales(examen,preatencionLista);
     if(vitales.length) partes.push(bloque('Signos vitales',miniDatos(vitales)));
@@ -1583,7 +1592,9 @@
 
     const vistos = [];
     campos.forEach(([titulo,v])=>{
-      const c = (titulo === 'Medicamentos indicados en Plan' ? tablaMedicamentosPlan(v) : '') || contenidoEstructurado(v,opcionesPlan);
+      let cImp = '';
+      if(IP3_ACTIVO){ try{ cImp = ip3PlanCampo(titulo, v); }catch(_eI){ cImp = ''; } }
+      const c = cImp || (titulo === 'Medicamentos indicados en Plan' ? tablaMedicamentosPlan(v) : '') || contenidoEstructurado(v,opcionesPlan);
       if(!c) return;
       const comparable = norm(txt(v));
       if(comparable && vistos.some(x=>x === comparable)) return;
@@ -3127,6 +3138,213 @@
      (informe_impreso.js). La vista en pantalla NO cambia.
      Si informe_impreso.js no está cargado, se imprime como antes.
   ======================================================================== */
+  /* ========================================================================
+     1.13.1 · HOJA IMPRESA PREMIUM (pedido del dueño 11/12 20:31): solo cambia
+     CÓMO se escribe en el papel. No cambia datos, ni la vista en pantalla.
+     Si algo falla, cada parte vuelve sola a la forma anterior.
+  ======================================================================== */
+  var IP3_ACTIVO = false;
+  function ip3Fechas(t){
+    return txt(t).replace(/\b(\d{4})-(\d{2})-(\d{2})(?:T[\d:.]+Z?)?\b/g,(m,y,mo,d)=>`${d}/${mo}/${y}`);
+  }
+  /* 1.13.3 · inteligente: un dato sin llenar (número o palabra) no se imprime */
+  const IP3_SIN_DATO = /^(0+([.,]0+)?|[-–—_.?]+|n\/?a|s\/?d|no aplica|sin datos?|sin dato registrado|no registra(do|da)?|no especificad[oa]|no consignad[oa]|pendiente|seleccione.*|--+.*--+|null|undefined|vac[ií]o)$/i;
+  function ip3Vacio(v){ const t = txt(v).replace(/[.:;,\s]+$/,''); return !t || IP3_SIN_DATO.test(t) || esPlaceholder(t,{ceroVacio:true}); }
+  function ip3LimpiarDetalle(t){
+    let x = ip3Fechas(t);
+    x = x.split(/\s*·\s*/).filter(seg=>{ const m = seg.match(/^([^:]{1,45}):\s*([\s\S]*)$/); return m ? !ip3Vacio(m[2]) : !ip3Vacio(seg); }).join(' · ');
+    x = x.replace(/(^|·\s*)Detalle:\s*/gi,'$1');
+    x = x.replace(/\s*:\s*(?=\S)/g,': ').replace(/\s+·\s+/g,' · ').replace(/\s{2,}/g,' ').trim();
+    return x;
+  }
+  function ip3LimpiarNarrativa(t){
+    return String(t || '').split(/\r?\n/).map(l=>l.replace(/\s+$/,'')).filter(l=>!/^\s*[-–—•·*]?\s*$/.test(l)).join('\n');
+  }
+  function ip3Cap(t){ t = txt(t); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
+  /* Vacunas: «Dosis 1: Aplicada / Obs.: Al día…» ×4 → «4 dosis aplicadas · Al día según refiere». */
+  function ip3Vacuna(detalle){
+    const d = txt(detalle);
+    const marca = (d.match(/Marca:\s*([^·]+)/i) || [])[1];
+    const dosis = d.split(/·\s*(?=Dosis\b)/i).filter(x=>/^\s*Dosis\b/i.test(x));
+    if(!dosis.length) return ip3LimpiarDetalle(d);
+    let aplicadas = 0; const otras = [], obs = [], fechas = [];
+    dosis.forEach(x=>{
+      const num = txt((x.match(/^\s*Dosis\s*([^:]*):/i) || [])[1]);
+      if(/Aplicada/i.test(x)) aplicadas++;
+      const o = txt((x.match(/Obs\.?:\s*([^/·]+)/i) || [])[1]); if(o && !obs.some(y=>norm(y)===norm(o))) obs.push(o);
+      const ad = txt((x.match(/Administrada:\s*([^/·]+)/i) || [])[1]); if(ad) fechas.push(`${num || 'dosis'}: ${ip3Fechas(ad)}`);
+      const pr = txt((x.match(/Programada:\s*([^/·]+)/i) || [])[1]); if(pr && !/Aplicada/i.test(x)) otras.push(`${num ? 'dosis '+num : 'dosis'} programada ${ip3Fechas(pr)}`);
+    });
+    const partes = [];
+    if(aplicadas) partes.push(`${aplicadas} dosis aplicada${aplicadas===1?'':'s'}`);
+    if(fechas.length) partes.push(fechas.join(', '));
+    partes.push(...otras);
+    if(obs.length) partes.push(obs.join('; '));
+    if(marca && !/no recuerd|desconoc|no sabe/i.test(marca)) partes.push('Marca: ' + txt(marca).replace(/^[A-Z]{2,5}\s*\/\s*/,''));
+    return partes.join(' · ');
+  }
+  function ip3PulirAntecedentes(titulo, items){
+    const t = norm(titulo);
+    let lista = items.map(x=>({titulo:txt(x.titulo), detalle:txt(x.detalle)}));
+    if(/vacuna/.test(t)) lista = lista.map(x=>({titulo:x.titulo, detalle:ip3Vacuna(x.detalle)}));
+    else lista = lista.map(x=>{
+      const det0 = txt(x.detalle).replace(/^\s*detalle\s*:\s*/i,'');
+      const esCont = /^(gesta|gestas|partos?|ces[aá]reas?|abortos?|hijos? vivos?|hijos? muertos?|ect[oó]picos?|molas?)\s*#?\s*$/i.test(txt(x.titulo)) && /^\d+$/.test(det0);
+      return {titulo:x.titulo, detalle:esCont ? det0 : ip3LimpiarDetalle(x.detalle), _hubo:!esCont && valorClinico(x.detalle)};
+    });
+    /* si el dato venía con algo pero era todo vacío (0, -, «sin datos»…), la línea entera no sale */
+    lista = lista.filter(x=>!(x._hubo && !valorClinico(x.detalle)) && !ip3Vacio(x.titulo));
+    if(/habito/.test(t)){
+      /* mismos datos en varios hábitos → una sola línea («Tabaco, alcohol y café: …») */
+      const grupos = [];
+      lista.forEach(x=>{ const g = grupos.find(y=>norm(y.detalle) === norm(x.detalle)); if(g) g.nombres.push(x.titulo); else grupos.push({nombres:[x.titulo], detalle:x.detalle}); });
+      lista = grupos.map(g=>{
+        const n = g.nombres.map((y,i)=>i ? y.toLowerCase() : y);
+        return {titulo: n.length > 1 ? n.slice(0,-1).join(', ') + ' y ' + n[n.length-1] : n[0], detalle:g.detalle};
+      });
+    }
+    /* 1.13.3 · inteligente: lo que no tiene dato (0, -, N/A) no se imprime.
+       Contadores obstétricos: una sola línea (G·P·C·A·HV); si todos son 0 → «Nuligesta». */
+    const VACIO = /^(0+([.,]0+)?|-+|—|n\/?a|s\/?d|no aplica)$/i;
+    const CONT = /^(gesta|gestas|partos?|ces[aá]reas?|abortos?|hijos? vivos?|hijos? muertos?|ect[oó]picos?|molas?)\s*#?\s*$/i;
+    const SIGLA = t=>{ t = norm(t); return /gesta/.test(t)?'G':/parto/.test(t)?'P':/cesarea/.test(t)?'C':/aborto/.test(t)?'A':/vivo/.test(t)?'HV':/muerto/.test(t)?'HM':/ectopico/.test(t)?'E':/mola/.test(t)?'M':''; };
+    const contadores = lista.filter(x=>CONT.test(txt(x.titulo)) && /^\d+$/.test(txt(x.detalle)));
+    let resto = lista.filter(x=>contadores.indexOf(x) < 0 && !(valorClinico(x.detalle) && ip3Vacio(x.detalle)));
+    if(contadores.length){
+      const conValor = contadores.filter(x=>Number(x.detalle) > 0);
+      const linea = conValor.length
+        ? {titulo:'Fórmula obstétrica', detalle:contadores.map(x=>SIGLA(x.titulo) + txt(x.detalle)).join(' · ')}
+        : (contadores.some(x=>/gesta/i.test(x.titulo)) ? {titulo:'Nuligesta', detalle:''} : null);
+      if(linea){ const i = lista.indexOf(contadores[0]); const antes = resto.filter(x=>lista.indexOf(x) < i); resto = antes.concat([linea], resto.filter(x=>lista.indexOf(x) > i)); }
+    }
+    return resto.filter(x=>valorClinico(x.titulo));
+  }
+  function ip3AntecedenteHTML(titulo, items, clase){
+    /* 1.13.1 · simétrico: título del grupo a la izquierda, una línea por dato a la derecha (como el examen físico). */
+    return `<div class="ip3-antr ${clase || ''}"><div class="ip3-antt">${esc(titulo)}</div><div class="ip3-antv">${items.map(x=>
+      `<div${valorClinico(x.detalle) && (txt(x.titulo).length + txt(x.detalle).length) > 70 ? ' class="larga"' : ''}>${valorClinico(x.detalle) ? `<b>${esc(x.titulo)}</b><span>${esc(x.detalle)}</span>` : `<span class="solo">${esc(x.titulo)}</span>`}</div>`).join('')}</div></div>`;
+  }
+  /* Signos vitales en una sola franja, con unidades. */
+  function ip3ConUnidad(v, u){ v = txt(v); return /^[\d.,]+$/.test(v) && u ? `${v} ${u}` : v; }
+  function ip3Vitales(examen, preatencionLista, extra){
+    const pre = ultimoRegistro(preatencionLista) || {}, ex = examen || {};
+    const el = (claves,o={}) => vital(ex,claves,o) || vital(pre,claves,o);
+    const pa = el(['presion_arterial','pa']);
+    const pares = [
+      ['Presión arterial', pa ? (/mm\s*hg/i.test(pa) ? pa : `${txt(pa).replace(/\s+/g,'')} mmHg`) : ''],
+      ['Frec. cardíaca', ip3ConUnidad(el(['frecuencia_cardiaca','fc']),'lpm')],
+      ['Frec. respiratoria', ip3ConUnidad(el(['frecuencia_respiratoria','fr']) || (extra && extra.fr) || '','rpm')],
+      ['Temperatura', ip3ConUnidad(el(['temperatura']),'°C')],
+      ['Saturación O₂', ip3ConUnidad(el(['saturacion','spo2']),'%')],
+      ['Peso', ip3ConUnidad(el(['peso_kg','peso']),'kg')],
+      ['Talla', ip3ConUnidad(el(['talla_cm','talla']),'cm')],
+      ['IMC', ip3ConUnidad(el(['imc']),'kg/m²')]
+    ].filter(([,v])=>valorClinico(v));
+    return pares.length ? `<div class="ip3-vit">${pares.map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : '';
+  }
+  /* «Frecuencia respiratoria: 18 | Examen físico regional: Abdomen: … || Genitales: Observación: …»
+     → una línea por zona, sin repetir. Devuelve null si el texto no tiene esa forma. */
+  const IP3_ETIQ = /^(observaci[oó]n(es)?|hallazgos?( regionales| generales)?|detalle|descripci[oó]n|resultado)$/i;
+  const IP3_VITAL = /^(frecuencia respiratoria|fr|frecuencia card[ií]aca|fc|temperatura|saturaci[oó]n|presi[oó]n arterial|pa|peso|talla|imc)$/i;
+  function ip3ParsearExamen(texto){
+    const t = txt(texto);
+    if(!t || !/[|]/.test(t) || !/:/.test(t)) return null;
+    const zonas = [], vitales = {};
+    let actual = null;
+    const zona = n=>{ n = ip3Cap(txt(n).replace(/\s+/g,' ')); let z = zonas.find(x=>norm(x.n) === norm(n)); if(!z){ z = {n, f:[]}; zonas.push(z); } return z; };
+    t.split(/\|+/).map(x=>txt(x)).filter(Boolean).forEach(tok=>{
+      tok = tok.replace(/^examen f[ií]sico( regional| por sistemas| general)?\s*:\s*/i,'');
+      let m = tok.match(/^([^:]{2,40}):\s*([\s\S]*)$/);
+      if(m && IP3_VITAL.test(txt(m[1]))){ if(/respir|^fr$/i.test(txt(m[1]))) vitales.fr = txt(m[2]); return; }
+      if(m && !IP3_ETIQ.test(txt(m[1]))){ actual = zona(m[1]); tok = m[2]; }
+      if(!actual) actual = zona('General');
+      let resto = tok, antes;
+      do{ antes = resto; resto = txt(resto.replace(/^(observaci[oó]n(es)?|hallazgos?( regionales| generales)?|detalle)\s*:\s*/i,'').replace(new RegExp('^' + actual.n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '\\s*:\\s*','i'),'')); }while(resto !== antes);
+      if(valorClinico(resto)) actual.f.push(resto);
+    });
+    /* sin repetir: ni dentro de una zona ni entre zonas */
+    const vistos = [];
+    zonas.forEach(z=>{
+      z.f = z.f.filter(f=>{ const k = norm(f).replace(/[.;,\s]+$/,''); if(!k || vistos.some(v=>v === k || (k.length > 20 && v.includes(k)))) return false; vistos.push(k); return true; });
+    });
+    const ok = zonas.filter(z=>z.f.length);
+    return ok.length || vitales.fr ? {zonas:ok, vitales} : null;
+  }
+  function ip3Examen(examen, preatencionLista){
+    const general = examen ? primer(examen.examen_fisico, examen.examen_general, examen.hallazgos_generales, examen.observaciones_examen) : '';
+    const parseado = typeof general === 'string' ? ip3ParsearExamen(general) : null;
+    const partes = [];
+    const vit = ip3Vitales(examen, preatencionLista, parseado && parseado.vitales);
+    if(vit) partes.push(bloque('Signos vitales', vit));
+    if(parseado){
+      if(parseado.zonas.length) partes.push(bloque('Hallazgos por zona', `<div class="ip3-exr">${parseado.zonas.map(z=>
+        `<div><b>${esc(z.n)}</b><span>${esc(z.f.map(f=>ip3Cap(f).replace(/[.\s]+$/,'')).join('. ') + '.')}</span></div>`).join('')}</div>`));
+    }else if(examen){
+      const cGeneral = contenidoEstructurado(general,{});
+      if(cGeneral) partes.push(bloque('Hallazgos', cGeneral));
+    }
+    if(examen){
+      const sistemas = primer(examen.examenes_sistemas, examen.sistemas, examen.sistemas_json, examen.revision_sistemas_json, examen.revision_sistemas);
+      const regional = primer(examen.examenes_regionales, examen.regionales, examen.regional_json, examen.examen_regional);
+      const cS = contenidoEstructurado(sistemas,{excluirClaves:[/no_valorado/,/estado/]});
+      const cR = contenidoEstructurado(regional,{excluirClaves:[/no_valorado/,/estado/]});
+      if(cS && !contenidoEquivalente(txt(sistemas),txt(general))) partes.push(bloque('Examen por sistemas',cS));
+      if(cR && !contenidoEquivalente(txt(regional),txt(general)) && !parseado) partes.push(bloque('Examen regional',cR));
+    }
+    return partes.length ? `<section class="aih-module"><h3 class="aih-module-title">Examen físico</h3>${partes.join('')}</section>` : '';
+  }
+  /* Plan: órdenes e interconsultas en tabla (sin repetir) e indicaciones en viñetas a dos columnas. */
+  function ip3Lista(v){
+    const p = parseJSON(v,null);
+    if(Array.isArray(p)) return p;
+    if(p && typeof p === 'object') return Array.isArray(p.items) ? p.items : [p];
+    return txt(v) ? txt(v).split(/\r?\n+/).map(x=>txt(x).replace(/^\s*(\d+[.)]|[-–•·*])\s*/,'')).filter(Boolean) : [];
+  }
+  function ip3PlanCampo(titulo, v){
+    const t = norm(titulo);
+    if(/orden/.test(t)){
+      const filas = []; const vistos = new Set();
+      ip3Lista(v).forEach(o=>{
+        const n = typeof o === 'string' ? o : txt(o && (o.orden || o.nombre || o.examen || o.descripcion));
+        if(!valorClinico(n)) return;
+        const cat = typeof o === 'object' ? txt(o.cat || o.categoria) : '';
+        const obs = typeof o === 'object' ? txt(o.obs || o.observacion) : '';
+        const k = norm(n + '|' + cat); if(vistos.has(k)) return; vistos.add(k);
+        filas.push({n, obs, cat:ip3Cap(cat.toLowerCase())});
+      });
+      if(!filas.length) return '';
+      const conArea = filas.some(f=>valorClinico(f.cat));   /* sin áreas: una sola columna (no queda una columna vacía) */
+      return `<table class="ip3-tab"><thead><tr><th>Examen / procedimiento</th>${conArea?'<th style="width:38mm">Área</th>':''}</tr></thead><tbody>${filas.map(f=>
+        `<tr><td><b>${esc(f.n)}</b>${valorClinico(f.obs)?`<small>${esc(f.obs)}</small>`:''}</td>${conArea?`<td>${esc(f.cat)}</td>`:''}</tr>`).join('')}</tbody></table>`;
+    }
+    if(/interconsult/.test(t)){
+      const lista = [];
+      ip3Lista(v).forEach(o=>{
+        if(!o || typeof o !== 'object'){ if(valorClinico(o)) lista.push({especialidad:txt(o)}); return; }
+        const x = {tipo:txt(o.tipo), especialidad:txt(o.especialidad), prioridad:txt(o.prioridad), profesional:txt(o.profesional), motivo:txt(o.motivo), observaciones:txt(o.observaciones || o.observacion)};
+        if(![x.tipo,x.especialidad,x.motivo,x.observaciones].some(y=>valorClinico(y))) return;
+        const igual = lista.find(y=>norm(y.especialidad) === norm(x.especialidad) && norm(y.tipo) === norm(x.tipo) && (!y.profesional || !x.profesional || norm(y.profesional) === norm(x.profesional)));
+        if(igual){ ['prioridad','profesional','motivo','observaciones'].forEach(k=>{ if(!valorClinico(igual[k]) && valorClinico(x[k])) igual[k] = x[k]; }); return; }
+        lista.push(x);
+      });
+      if(!lista.length) return '';
+      return `<table class="ip3-tab"><thead><tr><th>Especialidad</th><th style="width:22mm">Tipo</th><th style="width:22mm">Prioridad</th><th>Motivo</th></tr></thead><tbody>${lista.map(x=>
+        `<tr><td><b>${esc(x.especialidad || '—')}</b>${valorClinico(x.profesional)?`<small>${esc(x.profesional)}</small>`:''}</td><td>${esc(x.tipo)}</td><td>${esc(x.prioridad)}</td><td>${esc([x.motivo,x.observaciones].filter(y=>valorClinico(y)).join(' · '))}</td></tr>`).join('')}</tbody></table>`;
+    }
+    if(/indicacion/.test(t)){
+      const items = ip3Lista(v).map(x=>typeof x === 'string' ? x : txt(x && (x.texto || x.indicacion || x.descripcion || x.nombre))).map(x=>txt(x)).filter(x=>valorClinico(x));
+      const unicos = items.filter((x,i)=>items.findIndex(y=>norm(y)===norm(x)) === i);
+      return unicos.length ? `<ul class="ip3-ind${unicos.length < 6 ? ' una' : ''}">${unicos.map(x=>`<li>${esc(ip3Cap(x))}</li>`).join('')}</ul>` : '';
+    }
+    return '';
+  }
+  function ip3Edad(nacimiento, ref){
+    const n = fechaISO(nacimiento), r = fechaISO(ref) || ahoraGuayaquil().slice(0,10);
+    if(!n || !r) return '';
+    const [ny,nm,nd] = n.split('-').map(Number), [ry,rm,rd] = r.split('-').map(Number);
+    let a = ry - ny; if(rm < nm || (rm === nm && rd < nd)) a--;
+    return a >= 0 && a < 130 ? `${a} año${a===1?'':'s'}` : '';
+  }
   function firmadoDe(tipo, id, version){
     if(!Array.isArray(firmadosInforme) || !txt(id)) return null;
     const T = txt(tipo).toUpperCase(), I = txt(id);
@@ -3255,10 +3473,15 @@
   function ip3NotaBorradores(borr){
     const k = Object.keys(borr); if(!k.length) return '';
     const t = k.reduce((s,x)=>s+borr[x],0);
-    return `<div class="note">No se incluyen ${t} documento${t===1?'':'s'} sin firmar (${k.map(x=>`${borr[x]} de ${x.toLowerCase()}`).join(', ')}). Se pueden incluir con la opción «Incluir borradores».</div>`;
+    return `<div class="note">No se ${t===1?'incluye':'incluyen'} ${t} documento${t===1?'':'s'} sin firmar (${k.map(x=>`${borr[x]} de ${x.toLowerCase()}`).join(', ')}). Se pueden incluir con la opción «Incluir borradores».</div>`;
   }
   /* opciones: {idAtencion?, modo:'completo'|'resumido'|'firmados', borradores:bool} → {o (para iasynImpreso.escribir), anexos} */
   function ip3Construir(modelo, opciones){
+    IP3_ACTIVO = true;
+    try{ return ip3ConstruirBase(modelo, opciones); }
+    finally{ IP3_ACTIVO = false; }
+  }
+  function ip3ConstruirBase(modelo, opciones){
     const inst = modelo.institucion, p = modelo.paciente;
     const centro = ip3Centro(inst);
     const emision = ahoraGuayaquil();
@@ -3290,10 +3513,11 @@
       const codigo = ip3Codigo('CON',[p.id_paciente,p.id_historia,a.id_atencion,ahoraGuayaquil().slice(0,10)].join('|'));
       const cuerpoCons = ip3Atencion(d, n, modelo.medicos, op).replace(/^<div class="cons primera">/,'<div class="cons primera ip3-una">');
       const sexo = valorClinico(p.sexo) ? `<div><span>Sexo</span>${esc(p.sexo)}</div>` : '';
-      const edad = valorClinico(p.edad) ? `<div><span>Edad</span>${esc(p.edad)}</div>` : '';
-      const cols = ['2.1fr','1fr'].concat(edad?['.7fr']:[]).concat(sexo?['.8fr']:[]).concat(pacienteNac?['1fr']:[]).concat(['1.6fr']).join(' ');
+      const edadTxt = valorClinico(p.edad) ? txt(p.edad) : ip3Edad(p.fecha_nacimiento, a.fecha_atencion || a.fecha_consulta || a.fecha);
+      const edad = edadTxt ? `<div><span>Edad</span>${esc(edadTxt)}</div>` : '';
+      const cols = ['1.9fr','1fr'].concat(edad?['.75fr']:[]).concat(sexo?['.8fr']:[]).concat(pacienteNac?['.95fr']:[]).concat(['2fr']).join(' ');
       const cuerpo = `<div class="ip3-h1">CONSULTA EXTERNA · ANAMNESIS Y EXAMEN FÍSICO</div><div class="ip3-sub">${[txt(a.tipo_atencion || a.tipo), firmaMed.nombre, firmaMed.especialidad, txt(a.estado_atencion || a.estado)].filter(valorClinico).map(esc).join(' · ')}</div>` +
-        `<div class="ip3-pac" style="grid-template-columns:${cols}"><div><span>Paciente</span><b>${esc(p.nombre)}</b></div><div><span>Cédula</span>${esc(p.documento)}</div>${edad}${sexo}${pacienteNac?`<div><span>Nacimiento</span>${esc(pacienteNac)}</div>`:''}<div><span>Historia clínica</span>${esc(p.id_historia)}</div></div>` +
+        `<div class="ip3-pac" style="grid-template-columns:${cols}"><div><span>Paciente</span><b>${esc(p.nombre)}</b></div><div><span>Cédula</span>${esc(p.documento)}</div>${edad}${sexo}${pacienteNac?`<div><span>Nacimiento</span>${esc(pacienteNac)}</div>`:''}<div class="ip3-hc"><span>Historia clínica</span>${esc(p.id_historia)}</div></div>` +
         `<div class="sec"><h3>Antecedentes</h3>${renderAntecedentes(modelo.historia) || ''}</div>` + cuerpoCons;
       return {anexos:op.anexos, o:{
         titulo:'Informe de la consulta', tituloVentana:`Informe de la consulta N.º ${n} · ${p.nombre}`, color:inst.color, centro,
@@ -3424,7 +3648,10 @@
   async function imprimirConsulta(idAtencion, opciones){
     opciones = opciones || {};
     if(!window.iasynImpreso) return false;
-    const idPaciente = txt(opciones.idPaciente) || idPacienteSeleccionado();
+    let idPacVista = '';
+    try{ const ov = document.getElementById('auroVistaIntegralOverlay'); if(ov && txt(ov.dataset.aviAtencion) === txt(idAtencion)) idPacVista = txt(ov.dataset.aviPaciente); }catch(_eV){}
+    /* 1.13.1: primero el paciente de la consulta abierta en la vista integral (antes solo el elegido en Historia clínica). */
+    const idPaciente = txt(opciones.idPaciente) || idPacVista || idPacienteSeleccionado();
     if(!txt(idAtencion) || !idPaciente) return false;
     const v = window.open('','_blank');
     try{ if(v) v.opener = null; }catch(_e){}
