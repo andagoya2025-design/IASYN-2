@@ -574,7 +574,7 @@
     const f = fechaVista(hallado.firmado_en || hallado.fecha_firma);
     return `<span class="aih-sello aih-sello-ok">Firmado electrónicamente ✓${f?` · ${esc(f)}`:''}</span>`;
   }
-  async function prepararLoteInforme(idPaciente){
+  async function prepararLoteInforme(idPaciente, soloAtencion){
     loteInforme = null;
     firmadosInforme = null;
     if(typeof window.iasynLeerEnLote !== 'function' || typeof window.iasynClaveLote !== 'function') return;
@@ -585,7 +585,10 @@
     ].map(accion=>({accion}));
     generales.push({accion:'iasynFirmadosPaciente',params:{id_paciente:txt(idPaciente)}});
     const inicio = relojMs();
-    const mapa = await window.iasynLeerEnLote(generales,{
+    /* 2.28.2: el informe de UNA consulta pide solo esa atención (antes: todas las del paciente). */
+    const idSolo = txt(soloAtencion);
+    if(idSolo) ACCIONES_POR_ATENCION_LOTE.forEach(accion=>generales.push({accion, params:{id_atencion:idSolo}}));
+    const mapa = await window.iasynLeerEnLote(generales, idSolo ? {} : {
       por_atencion:{id_paciente:txt(idPaciente),acciones:ACCIONES_POR_ATENCION_LOTE}
     });
     loteInforme = mapa && mapa.size ? mapa : null;
@@ -2950,7 +2953,7 @@
   /* ========================================================================
      ORQUESTADOR PRINCIPAL
   ======================================================================== */
-  async function construirModelo(idPaciente, token){
+  async function construirModelo(idPaciente, token, soloAtencion){
     /*
       V2.3 — SOLAPAMIENTO SEGURO DE LECTURAS
       Todas las fuentes conservan sus mismos GET. La única diferencia es temporal:
@@ -2960,7 +2963,7 @@
     */
     /* IASYN 2.4.0: primero el pedido único; si no está disponible, nada cambia. */
     avanceCarga('Leyendo el expediente del paciente…',10);
-    try{ await prepararLoteInforme(idPaciente); }catch(_e){ loteInforme = null; }
+    try{ await prepararLoteInforme(idPaciente, soloAtencion); }catch(_e){ loteInforme = null; }
     avanceCarga('Expediente leído. Ordenando atenciones…',55);
     if(token !== state.token) throw new Error('La generación anterior fue cancelada por un nuevo contexto.');
 
@@ -2980,10 +2983,16 @@
       globales arrancan después de conocer las atenciones, evitando ocupar antes
       la cola con lecturas globales que todavía no pueden asociarse.
     */
-    const totalAt = (atenciones || []).length;
+    /* 2.28.2: con soloAtencion se lee el detalle solo de esa consulta (si no aparece, todas, como antes). */
+    let paraDetalle = atenciones || [];
+    if(txt(soloAtencion)){
+      const una = paraDetalle.filter(a=>txt(a?.id_atencion) === txt(soloAtencion));
+      if(una.length) paraDetalle = una;
+    }
+    const totalAt = paraDetalle.length;
     let listasAt = 0;
     const detalleAtencionesP = Promise.all(
-      (atenciones || []).map(a=>cargarModuloAtencion(a).then(r=>{
+      paraDetalle.map(a=>cargarModuloAtencion(a).then(r=>{
         listasAt++;
         avanceCarga(`Atención ${listasAt} de ${totalAt}…`,55 + Math.round(35*listasAt/Math.max(1,totalAt)));
         return r;
@@ -3600,10 +3609,38 @@
   /* 2.25.3 · VELOCIDAD: al abrir la vista integral se deja listo el expediente en segundo plano
      (solo lectura). Así «Informe de la consulta» abre casi al instante, como antes. */
   let ip3Precarga = null;
+  /* 2.28.2: precarga corta de UNA consulta (la abierta en la vista integral). */
+  let ip3PrecargaC = null;
+  function memoConsultaVale(idPaciente, idAtencion){
+    const m = state.memoConsulta;
+    return !!(m && m.idPaciente === idPaciente && m.idAtencion === idAtencion && (Date.now()-m.t) < 300000);
+  }
+  function guardarMemoConsulta(idPaciente, idAtencion, modelo){
+    state.memoConsulta = {idPaciente, idAtencion, t:Date.now(), modelo, firmados:firmadosInforme, configuracion:configuracionInforme};
+  }
   function precargarConsulta(idPacienteDado){
     try{
       const idPaciente = txt(idPacienteDado) || idPacienteSeleccionado();
       if(!idPaciente) return;
+      /* 2.28.2: si viene de la vista integral, primero se deja lista SOLO esa consulta (rápido)
+         y después, como antes, el expediente completo para el informe histórico. */
+      let idAtVista = '';
+      try{ const ov = document.getElementById('auroVistaIntegralOverlay'); if(ov && txt(ov.dataset.aviPaciente) === idPaciente) idAtVista = txt(ov.dataset.aviAtencion); }catch(_eV){}
+      if(idAtVista && !memoConsultaVale(idPaciente, idAtVista) && !(ip3PrecargaC && ip3PrecargaC.idPaciente === idPaciente && ip3PrecargaC.idAtencion === idAtVista) && !state.cargando){
+        const promC = (async ()=>{
+          const modeloC = await construirModelo(idPaciente, state.token, idAtVista);
+          guardarMemoConsulta(idPaciente, idAtVista, modeloC);
+          try{ ip3Logo(modeloC && modeloC.institucion && modeloC.institucion.logo); }catch(_e){}
+        })();
+        ip3PrecargaC = {idPaciente, idAtencion:idAtVista, t:Date.now(), promesa:promC};
+        promC.catch(()=>{}).then(()=>{ if(ip3PrecargaC && ip3PrecargaC.promesa === promC) ip3PrecargaC = null; setTimeout(()=>{ try{ precargarCompleta(idPaciente); }catch(_e){} }, 300); });
+        return;
+      }
+      precargarCompleta(idPaciente);
+    }catch(_e){}
+  }
+  function precargarCompleta(idPaciente){
+    try{
       const memo = state.memoInforme;
       if(memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 300000) return;
       if(ip3Precarga && ip3Precarga.idPaciente === idPaciente && (Date.now()-ip3Precarga.t) < 300000) return;
@@ -3656,25 +3693,39 @@
     const v = window.open('','_blank');
     try{ if(v) v.opener = null; }catch(_e){}
     if(!v){ alert('El navegador bloqueó la ventana de impresión. Habilite las ventanas emergentes para este sitio.'); return true; }
+    let ip3Reloj = null;
     try{
-      v.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Informe de la consulta</title><body style="font:16px Arial,sans-serif;padding:24px;color:#475467">Preparando el informe de la consulta…</body>');
-      /* 2.25.3: si la vista integral ya lo dejó cargando, se espera esa misma carga. */
-      if(ip3Precarga && ip3Precarga.idPaciente === idPaciente){ try{ await ip3Precarga.promesa; }catch(_e){} }
+      v.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Informe de la consulta</title><body style="font:16px Arial,sans-serif;padding:24px;color:#475467">Preparando el informe de la consulta…<div id="ip3Esp" style="margin-top:10px;font-size:14px;color:#667085"></div></body>');
+      /* 2.28.2: avance visible mientras se lee el expediente (antes solo «Preparando…»). Solo muestra; no cambia la lectura. */
+      const idAtTxt = txt(idAtencion);
+      if(!((ip3PrecargaC && ip3PrecargaC.idPaciente === idPaciente) || (ip3Precarga && ip3Precarga.idPaciente === idPaciente))) state.ultimoAvance = null;
+      const ip3T0 = Date.now();
+      ip3Reloj = setInterval(()=>{ try{ if(v.closed){ clearInterval(ip3Reloj); return; } const el = v.document.getElementById('ip3Esp'); if(!el) return; const av = state.ultimoAvance || {}; const seg = Math.round((Date.now()-ip3T0)/1000); el.textContent = (av.paso ? av.paso + ' ' + av.pct + ' %' : 'Leyendo el expediente…') + ' · ' + seg + ' s'; }catch(_e){} }, 500);
+      /* 2.28.2: primero la precarga corta de ESTA consulta; la del expediente completo solo se espera si ya corría. */
+      if(ip3PrecargaC && ip3PrecargaC.idPaciente === idPaciente && ip3PrecargaC.idAtencion === idAtTxt){ try{ await ip3PrecargaC.promesa; }catch(_e){} }
+      else if(!memoConsultaVale(idPaciente, idAtTxt) && ip3Precarga && ip3Precarga.idPaciente === idPaciente){ try{ await ip3Precarga.promesa; }catch(_e){} }
       const memo = state.memoInforme;
       let modelo;
       if(memo && memo.idPaciente === idPaciente && (Date.now()-memo.t) < 300000){
         modelo = memo.modelo; firmadosInforme = memo.firmados; configuracionInforme = memo.configuracion;
+      }else if(memoConsultaVale(idPaciente, idAtTxt)){
+        const mc = state.memoConsulta;
+        modelo = mc.modelo; firmadosInforme = mc.firmados; configuracionInforme = mc.configuracion;
       }else{
         const token = ++state.token;
-        modelo = await construirModelo(idPaciente, token);
-        state.memoInforme = {idPaciente, t:Date.now(), modelo, firmados:firmadosInforme, configuracion:configuracionInforme, fuentes:Object.assign({},state.fuentes || {}), advertencias:(state.advertencias || []).slice()};
+        modelo = await construirModelo(idPaciente, token, idAtTxt);
+        guardarMemoConsulta(idPaciente, idAtTxt, modelo);
+        /* 2.28.2: NO se guarda como expediente completo (solo trae esta consulta). */
       }
+      try{ const el = v.document.getElementById('ip3Esp'); if(el) el.textContent = 'Armando la hoja…'; }catch(_e){}
       await ip3Imprimir(modelo, {idAtencion, modo:opciones.modo || 'completo', borradores:opciones.borradores === true}, v);
       return true;
     }catch(e){
       console.warn(MODULO,'Informe de la consulta (2.25.0) no disponible; se usa el de antes.',e);
       try{ v.close(); }catch(_e){}
       return false;
+    }finally{
+      try{ clearInterval(ip3Reloj); }catch(_e){}
     }
   }
 
