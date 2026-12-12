@@ -2,6 +2,7 @@
  "nota": "Lista de archivos de la página que copia el generador (herramientas-proveedor/generador-paquete.html). No incluye herramientas-proveedor.",
  "archivos": [
   "agenda.js",
+  "ajustes_pantalla.js",
   "anamnesis.js",
   "antecedentes.js",
   "apoyoIA.html",

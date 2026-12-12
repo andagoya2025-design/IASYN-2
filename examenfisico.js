@@ -1561,6 +1561,122 @@ function auroSetCheckboxesPorTexto(selector, texto){
   });
 }
 
+/* ==========================================================
+   IASYN 2 · 2.28.0 · REHIDRATAR OBSERVACIONES REGIONALES (adaptado de AUROSANAX 2026-09-01)
+   ----------------------------------------------------------
+   OBJETIVO EXCLUSIVO:
+   - Rehidratar en pantalla las observaciones regionales ya
+     persistidas dentro de examen_fisico.
+   - Funciona para TODAS las regiones configuradas.
+   - Tolera formatos históricos "Observación:", "Observaciones:"
+     y "Obs:" y duplicaciones antiguas del título regional.
+
+   NO TOCA:
+   - Guardado / POST / Apps Script / Google Sheets
+   - id_examen / id_atencion / timestamps
+   - checks regionales (mantiene su cargador histórico)
+   - Diagnóstico / Plan / Recetas / Anamnesis / Antecedentes
+   ========================================================== */
+function auroCargarObservacionesRegionalesDesdeTexto(textoRegional){
+  try{
+    if(typeof renderHcRegionalPanels === 'function'){
+      renderHcRegionalPanels();
+    }
+
+    const config = window.auroExamenFisicoRegionalConfig || {};
+    const normalizar = function(valor){
+      return String(valor || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+
+    const bloques = String(textoRegional || '')
+      .split(/\s*\|\|\s*/)
+      .map(function(item){ return String(item || '').trim(); })
+      .filter(Boolean);
+
+    Object.keys(config).forEach(function(regionKey){
+      const cfg = config[regionKey] || {};
+      const titulo = String(cfg.titulo || regionKey).trim();
+      if(!titulo) return;
+
+      const tituloNormalizado = normalizar(titulo);
+
+      const bloque = bloques.find(function(item){
+        const idx = String(item || '').indexOf(':');
+        if(idx === -1) return false;
+        const etiqueta = String(item || '').substring(0, idx).trim();
+        return normalizar(etiqueta) === tituloNormalizado;
+      });
+
+      if(!bloque) return;
+
+      const idxPrimero = bloque.indexOf(':');
+      let contenido = idxPrimero === -1
+        ? ''
+        : bloque.substring(idxPrimero + 1).trim();
+
+      if(!contenido) return;
+
+      let observacion = '';
+
+      contenido
+        .split(/\s*\|\s*/)
+        .map(function(parte){ return String(parte || '').trim(); })
+        .filter(Boolean)
+        .forEach(function(parte){
+          const match = parte.match(/^(?:Observaci[oó]n(?:es)?|Obs)\s*:\s*(.*)$/i);
+          if(match && String(match[1] || '').trim()){
+            observacion = String(match[1] || '').trim();
+          }
+        });
+
+      if(!observacion) return;
+
+      /*
+        Compatibilidad con registros antiguos que quedaron como:
+        "Genitales: Observación: Genitales: Observación: ...".
+        Solo limpia la duplicación de presentación; no cambia lo persistido.
+      */
+      const prefijoDuplicado = new RegExp(
+        '^' +
+        titulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+        '\\s*:\\s*(?:Observaci[oó]n(?:es)?|Obs)\\s*:\\s*',
+        'i'
+      );
+      observacion = observacion.replace(prefijoDuplicado, '').trim();
+
+      if(!observacion) return;
+
+      if(
+        typeof auroEsNoValoradoExamen === 'function' &&
+        auroEsNoValoradoExamen(observacion)
+      ){
+        return;
+      }
+
+      const id = typeof hcRegionalInputId === 'function'
+        ? hcRegionalInputId(regionKey)
+        : 'hcRegional_' + regionKey + '_obs';
+
+      if(typeof setValueIfExists === 'function'){
+        setValueIfExists(id, observacion);
+      }else{
+        const campo = document.getElementById(id);
+        if(campo) campo.value = observacion;
+      }
+    });
+  }catch(error){
+    console.warn(
+      'IASYN EXAMEN: no se pudieron rehidratar observaciones regionales.',
+      error
+    );
+  }
+}
+
 function auroCargarExamenFisicoDesdeHistoria(h, modo){
   if(!h) return;
 
@@ -1612,6 +1728,7 @@ function auroCargarExamenFisicoDesdeHistoria(h, modo){
   auroSetCheckboxesPorTexto('.hcUrinarioCheck', urinario);
   auroSetCheckboxesPorTexto('.hcMusculoEsqueleticoCheck', musculo);
   auroSetCheckboxesPorTexto('.hcRegionalCheck', regional);
+  auroCargarObservacionesRegionalesDesdeTexto(regional);
 
   if(sentidos.includes('No valorado')) document.getElementById('hcSentidosNoValorado') && (document.getElementById('hcSentidosNoValorado').checked = true);
   if(respiratorio.includes('No valorado')) document.getElementById('hcRespiratorioNoValorado') && (document.getElementById('hcRespiratorioNoValorado').checked = true);

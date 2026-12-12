@@ -2,8 +2,15 @@
  IASYN ERP
  Archivo: documentos.js
  Módulo: Documentos clínicos por atención
- Versión: 1.3.1
- Fecha: 2026-08-14
+ Versión: 1.4.0
+ Fecha: 2026-12-12
+ 1.4.0 (IASYN 2 · 2.28.0): blindaje de identidad adaptado de AUROSANAX 1.4 a 1.4.4.
+   Solo identidad y cambio de atención; sin WhatsApp/correo. Se conserva «adjuntar después de finalizar».
+   - La atención sale SOLO de la atención activa (ya no se adivina desde Plan/Examen/Diagnóstico).
+   - Si la copia local contradice a la atención activa (otro paciente/historia): Documentos se bloquea y avisa.
+   - Una lectura lenta de la atención anterior ya no deja vacía la nueva (cola de última atención).
+   - Se escucha «atención limpiada»: al quedar sin atención se limpia lo que se veía.
+   - Última barrera de identidad justo antes de subir un archivo.
  -----------------------------------------------------------------------
  ARQUITECTURA / ANTIRREGRESIÓN
  - Módulo funcional independiente.
@@ -31,7 +38,7 @@
   }
 
   const MODULO = 'IASYN DOCUMENTOS';
-  const VERSION = '1.3.1';
+  const VERSION = '1.4.0';
   const JSON_VERSION = 'IASYN_DOCUMENTOS_JSON_V1';
 
   /*
@@ -141,6 +148,8 @@
     cargando:false,
     subiendo:false,
     tokenCarga:0,
+    recargaPendiente:false,
+    idAtencionPendiente:'',
     idAtencion:'',
     contexto:null,
     registros:[],
@@ -244,10 +253,14 @@
       }
     }catch(e){}
 
-    return window.atencionesState?.atencionActual ||
-           window.currentAttention ||
-           window.atencionActual ||
-           null;
+    /* 1.4.0: solo una atención que traiga id_atencion cuenta como atención activa. */
+    const candidatos = [
+      window.atencionesState?.atencionActual,
+      window.currentAttention,
+      window.atencionActual
+    ];
+
+    return candidatos.find(a=>a && txt(a.id_atencion)) || null;
   }
 
   function idAtencionActiva(){
@@ -258,13 +271,12 @@
       }
     }catch(e){}
 
-    const a = atencionActiva();
-    return txt(
-      a?.id_atencion ||
-      window.planState?.atencionActual ||
-      window.examenFisicoState?.atencionActual ||
-      window.auroDiagnosticosState?.atencionActual
-    );
+    /*
+      1.4.0: Documentos solo acepta la identidad de la atención activa.
+      Plan, Examen Físico y Diagnóstico pueden consumir el contexto,
+      pero no fabricar la identidad de Documentos.
+    */
+    return txt(atencionActiva()?.id_atencion);
   }
 
   function atencionesLocales(){
@@ -275,6 +287,12 @@
     }catch(e){
       return [];
     }
+  }
+
+  function conflictoId(a,b){
+    const x = txt(a);
+    const y = txt(b);
+    return !!(x && y && x !== y);
   }
 
   function contextoAtencion(){
@@ -288,6 +306,8 @@
         editable:false,
         bloqueada:false,
         finalizada:false,
+        inconsistente:false,
+        motivoInvalido:'',
         idPaciente:'',
         idHistoria:'',
         idMedico:'',
@@ -298,6 +318,16 @@
     const local = atencionesLocales();
     const respaldo = local.find(x=>txt(x?.id_atencion) === id) || {};
     const a = Object.assign({}, respaldo, activa);
+
+    /*
+      1.4.0: la copia local solo puede COMPLETAR datos de la MISMA atención.
+      Si contradice al paciente o a la historia de la atención activa,
+      se bloquea Documentos en lugar de «arreglarlo» en silencio.
+    */
+    const contradicciones = [];
+    if(conflictoId(activa.id_paciente,respaldo.id_paciente)) contradicciones.push('id_paciente');
+    if(conflictoId(activa.id_historia,respaldo.id_historia)) contradicciones.push('id_historia');
+    const inconsistente = contradicciones.length > 0;
 
     const estado = norm(
       activa.estado_atencion ||
@@ -318,11 +348,13 @@
     return {
       id,
       atencion:a,
-      editable:!bloqueada,
+      editable:!bloqueada && !inconsistente,
       bloqueada,
       finalizada,
       // Contrato explícito para resultados.js: no aceptar atención sin paciente.
-      valido:!!(id && txt(a.id_paciente) && !bloqueada),
+      valido:!!(id && txt(a.id_paciente) && !bloqueada && !inconsistente),
+      inconsistente,
+      motivoInvalido:inconsistente ? 'Contexto clínico inconsistente: '+contradicciones.join(', ')+'.' : '',
       idPaciente:txt(a.id_paciente),
       idHistoria:txt(a.id_historia),
       idMedico:txt(a.id_medico),
@@ -928,7 +960,10 @@
   function renderContexto(){
     const ctx = state.contexto || contextoAtencion();
 
-    setText('auroDocPaciente', ctx.id ? nombrePaciente(ctx) : 'Sin atención seleccionada');
+    setText(
+      'auroDocPaciente',
+      ctx.id ? (ctx.inconsistente ? 'Contexto clínico no válido' : nombrePaciente(ctx)) : 'Sin atención seleccionada'
+    );
     setText(
       'auroDocAtencion',
       ctx.id
@@ -947,6 +982,8 @@
 
       if(!ctx.id){
         estado.innerHTML = '<i class="bi bi-lock"></i> Sin atención';
+      }else if(ctx.inconsistente){
+        estado.innerHTML = '<i class="bi bi-shield-exclamation"></i> Contexto bloqueado';
       }else if(ctx.bloqueada){
         estado.innerHTML = '<i class="bi bi-lock"></i> Atención bloqueada';
       }else if(ctx.finalizada){
@@ -959,6 +996,10 @@
     document.querySelectorAll('[data-auro-doc-upload]').forEach(btn=>{
       btn.disabled = !ctx.id || !ctx.editable || state.subiendo;
     });
+
+    if(ctx.id && ctx.inconsistente){
+      setMsg(ctx.motivoInvalido || 'El contexto clínico no es seguro. Documentos quedó bloqueado.','error');
+    }
 
     renderTodasLasColas();
   }
@@ -1116,11 +1157,35 @@
       Cargar catálogo de médicos una sola vez por sesión del módulo.
       No bloquea otras áreas y no escribe en base de datos.
     */
+    /*
+      1.4.0: la identidad se pinta de inmediato con el contexto ya disponible.
+      El catálogo de médicos completa el dato después, pero nunca debe dejar
+      visible al paciente anterior.
+    */
+    renderContexto();
+
     if(ctx.id && !state.medicosCargados){
       await cargarMedicosActivos();
-    }
 
-    renderContexto();
+      /* Una respuesta tardía solo puede refrescar la MISMA atención. */
+      if(state.contexto?.id === ctx.id){
+        renderContexto();
+      }
+
+      /* Si la atención cambió mientras cargaban los médicos, se sigue con la más reciente. */
+      const actualTrasMedicos = contextoAtencion();
+      if(
+        actualTrasMedicos.id !== ctx.id ||
+        conflictoId(actualTrasMedicos.idPaciente,ctx.idPaciente) ||
+        conflictoId(actualTrasMedicos.idHistoria,ctx.idHistoria)
+      ){
+        state.contexto = actualTrasMedicos;
+        renderContexto();
+        renderLista();
+        if(panelActivo()) return await cargar(true);
+        return state.registros;
+      }
+    }
 
     if(!ctx.id){
       state.idAtencion = '';
@@ -1130,7 +1195,25 @@
       return [];
     }
 
-    if(state.cargando) return state.registros;
+    if(ctx.inconsistente){
+      state.idAtencion = ctx.id;
+      state.registros = [];
+      renderLista();
+      setMsg(ctx.motivoInvalido || 'Contexto clínico inconsistente. Documentos fue bloqueado por seguridad.','error');
+      return [];
+    }
+
+    if(state.cargando){
+      /*
+        1.4.0 · COLA DE ÚLTIMA ATENCIÓN
+        Si hay una lectura anterior en curso no se pierde la solicitud nueva:
+        se guarda solo la atención más reciente y se relanza al terminar.
+        tokenCarga sigue impidiendo que una respuesta vieja se publique.
+      */
+      state.recargaPendiente = true;
+      state.idAtencionPendiente = ctx.id;
+      return state.registros;
+    }
 
     /*
       Si ya tenemos el índice de la misma atención y no se pidió recarga,
@@ -1175,6 +1258,9 @@
 
       return state.registros;
     }catch(error){
+      /* Una petición antigua no puede publicar su error sobre la atención nueva. */
+      if(token !== state.tokenCarga) return state.registros;
+
       console.error(MODULO+':',error);
       state.ultimoError = txt(error.message || error);
       state.registros = [];
@@ -1188,6 +1274,26 @@
       return [];
     }finally{
       state.cargando = false;
+
+      /*
+        1.4.0 · REANUDACIÓN: si durante la lectura llegó otra atención, se relanza
+        SOLO la más reciente y solo si sigue siendo la atención activa y el panel está visible.
+      */
+      const pendiente = state.recargaPendiente;
+      const idPendiente = txt(state.idAtencionPendiente);
+      state.recargaPendiente = false;
+      state.idAtencionPendiente = '';
+
+      if(pendiente && idPendiente && panelActivo()){
+        const actual = contextoAtencion();
+        if(actual.id === idPendiente && !actual.inconsistente){
+          setTimeout(()=>{
+            cargar(true).catch(error=>{
+              console.error(MODULO+': no se pudo completar la recarga pendiente.', error);
+            });
+          },0);
+        }
+      }
     }
   }
 
@@ -1359,7 +1465,26 @@
   }
 
   async function construirPayload(preparado, categoria){
-    const ctx = state.contexto || contextoAtencion();
+    /*
+      1.4.0 · Última barrera antes de persistir: se reconstruye el contexto en este
+      mismo instante. Un state antiguo no puede autorizar la subida.
+    */
+    const ctx = contextoAtencion();
+    const previo = state.contexto;
+
+    if(!ctx.id || ctx.inconsistente){
+      throw new Error(ctx.motivoInvalido || 'El contexto clínico dejó de ser válido antes de guardar.');
+    }
+
+    if(previo?.id && (
+      previo.id !== ctx.id ||
+      conflictoId(previo.idPaciente,ctx.idPaciente) ||
+      conflictoId(previo.idHistoria,ctx.idHistoria)
+    )){
+      throw new Error('Cambió la identidad clínica antes de guardar el documento.');
+    }
+
+    state.contexto = ctx;
     const base64 = await blobToBase64(preparado.blob);
     const sha256 = await sha256Blob(preparado.blob);
 
@@ -1439,6 +1564,20 @@
     const payload = await construirPayload(preparado,categoria);
     actualizarProgreso(index,55,'Enviando a Drive');
 
+    /*
+      1.4.0 · Revisión final justo antes de enviar: preparar y codificar el archivo toma tiempo.
+      Si en ese lapso cambió la atención, el paciente o la historia, NO se envía.
+    */
+    const ahora = contextoAtencion();
+    if(
+      !ahora.id || ahora.inconsistente ||
+      ahora.id !== txt(payload.id_atencion) ||
+      conflictoId(ahora.idPaciente,payload.id_paciente) ||
+      conflictoId(ahora.idHistoria,payload.id_historia)
+    ){
+      throw new Error('Cambió la atención o el paciente mientras se preparaba el archivo. No se envió por seguridad.');
+    }
+
     const r = await apiPost(ENDPOINTS.subir,payload);
 
     if(!r || r.success === false){
@@ -1457,6 +1596,12 @@
 
     if(!ctx.id){
       setMsg('Seleccione una atención antes de elegir documentos.','error');
+      limpiarCola(categoria);
+      return;
+    }
+
+    if(ctx.inconsistente){
+      setMsg(ctx.motivoInvalido || 'Contexto clínico inconsistente. No se permite seleccionar documentos.','error');
       limpiarCola(categoria);
       return;
     }
@@ -1521,6 +1666,12 @@
     if(!ctx.id){
       limpiarCola(categoria);
       setMsg('La atención dejó de estar seleccionada. La selección pendiente fue limpiada por seguridad.','error');
+      return;
+    }
+
+    if(ctx.inconsistente){
+      limpiarCola(categoria);
+      setMsg(ctx.motivoInvalido || 'Contexto clínico inconsistente. La carga fue bloqueada.','error');
       return;
     }
 
@@ -1961,15 +2112,29 @@
   }
 
   function onAtencionCambio(){
-    const nuevoId = idAtencionActiva();
+    const nuevoContexto = contextoAtencion();
+    const nuevoId = txt(nuevoContexto.id);
+    const anterior = state.contexto || {};
 
-    if(nuevoId !== state.idAtencion){
+    /*
+      1.4.0: no basta comparar id_atencion. Si la misma id aparece asociada a otro
+      paciente/historia, o el contexto pasó a ser inconsistente, se trata como CAMBIO
+      DE CONTEXTO y se invalidan colas y cargas visuales igualmente.
+    */
+    const cambioContexto = (
+      nuevoId !== state.idAtencion ||
+      conflictoId(anterior.idPaciente,nuevoContexto.idPaciente) ||
+      conflictoId(anterior.idHistoria,nuevoContexto.idHistoria) ||
+      (anterior.id && !anterior.inconsistente && nuevoContexto.inconsistente)
+    );
+
+    if(cambioContexto){
       const teniaPendientes = CATEGORIAS.some(c=>colaCategoria(c.key).files.length > 0);
 
       state.tokenCarga++;
       state.idAtencion = nuevoId;
       state.registros = [];
-      state.contexto = contextoAtencion();
+      state.contexto = nuevoContexto;
 
       /*
         Nunca arrastrar archivos seleccionados de una consulta/paciente
@@ -1979,11 +2144,17 @@
 
       if(state.montado){
         const refrescarContexto = async ()=>{
-          if(state.contexto?.id && !state.medicosCargados){
-            await cargarMedicosActivos();
-          }
+          /* 1.4.0: primero se refleja la identidad y la lista vacía de la nueva atención. */
           renderContexto();
           renderLista();
+
+          if(state.contexto?.id && !state.medicosCargados){
+            const idContexto = state.contexto.id;
+            await cargarMedicosActivos();
+            if(state.contexto?.id === idContexto){
+              renderContexto();
+            }
+          }
         };
 
         refrescarContexto().catch(error=>{
@@ -2004,8 +2175,45 @@
         setTimeout(()=>cargar(true),60);
       }
     }else if(state.montado){
-      state.contexto = contextoAtencion();
+      state.contexto = nuevoContexto;
       renderContexto();
+    }
+  }
+
+  /*
+    1.4.0 · LIMPIEZA AL QUEDAR SIN ATENCIÓN
+    El núcleo de Atenciones emite «atención limpiada» cuando una atención deja de
+    estar seleccionada. Esta rutina SOLO invalida el estado visual/transitorio de
+    Documentos: invalida respuestas antiguas, descarta recargas pendientes y vacía
+    contexto, lista y colas. NO selecciona otra atención y NO escribe en Sheets,
+    Drive ni Apps Script. La siguiente atención entra por los eventos de selección.
+  */
+  function onAtencionLimpiada(){
+    state.tokenCarga++;
+    state.recargaPendiente = false;
+    state.idAtencionPendiente = '';
+    state.idAtencion = '';
+    state.registros = [];
+    state.contexto = {
+      id:'',
+      atencion:{},
+      editable:false,
+      bloqueada:false,
+      finalizada:false,
+      inconsistente:false,
+      motivoInvalido:'',
+      idPaciente:'',
+      idHistoria:'',
+      idMedico:'',
+      numeroConsulta:''
+    };
+
+    limpiarTodasLasColas();
+
+    if(state.montado){
+      renderContexto();
+      renderLista();
+      setMsg('Seleccione una atención para consultar o cargar documentos.','info');
     }
   }
 
@@ -2016,6 +2224,7 @@
   window.addEventListener('aurosanax:atencion-cambiada',onAtencionCambio);
   window.addEventListener('aurosanax:atencion-seleccionada',onAtencionCambio);
   window.addEventListener('aurosanax:atencion-actualizada',onAtencionCambio);
+  window.addEventListener('aurosanax:atencion-limpiada',onAtencionLimpiada);
   window.addEventListener('aurosanax:paciente-cambiado',onAtencionCambio);
   window.addEventListener('aurosanax:paciente-seleccionado',onAtencionCambio);
 

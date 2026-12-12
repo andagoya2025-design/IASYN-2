@@ -4888,7 +4888,7 @@
 </div>
 
 <script src="iasyn-config.js?v=2.16.0"></script>
-<script src="iasyn-capa.js?v=2.27.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.28.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
 const MODO_LAB = true;
 
@@ -11780,7 +11780,7 @@ if(typeof showScreen==='function'){
   <script src="dictado_clinico.js?v=20261127_iasyn_voz"></script>
   <!-- ===== FIN DICTADO CLÍNICO ===== -->
 
-  <script src="examenfisico.js?v=2.27.0"></script>
+  <script src="examenfisico.js?v=2.28.0"></script>
   <!-- AUROSANAX - Módulo CIE-10 Inteligente -->
   <script src="cie10_inteligente.js?v=2.4.0"></script>
   <script src="consentimientos.js?v=20260824_1"></script>
@@ -12729,6 +12729,8 @@ if(typeof showScreen==='function'){
 <script src="pediatria_documentos.js?v=2.27.0"></script>
 <script src="mastologia.js?v=2.27.0"></script>
 <script src="modulos.js?v=2.27.0"></script>
+<!-- IASYN 2 2.28.0 · «Pantalla de la consulta» (adaptado de AUROSANAX 1.12.2). Para deshacer: quitar esta línea. -->
+<script src="ajustes_pantalla.js?v=2.28.0"></script>
 
 <!-- AUROSANAX - Centro de integración clínica Diagnósticos
      Carga al final, después de Plan, Atenciones, Ginecología y Obstetricia. -->
@@ -12739,7 +12741,7 @@ if(typeof showScreen==='function'){
 <script src="certificado.js?v=2.4.0"></script>
 <!-- AUROSANAX - Documentos clínicos por atención
      Fallback seguro: si este JS no carga, el panel antiguo de #hc_docs permanece visible. -->
-<script src="documentos.js?v=2.4.0"></script>
+<script src="documentos.js?v=2.28.0"></script>
 <!-- IASYN-2: resultados aislados; emision bloqueada hasta validar backend. -->
 <script src="resultados_firma.js?v=20261027_INTEGRACION_V1"></script>
 <script src="resultados.js?v=2.2.0"></script>
@@ -13685,7 +13687,7 @@ if(typeof showScreen==='function'){
       btn.innerHTML = '<i class="bi bi-arrow-repeat me-1 auro-hc-spin"></i> Guardando anamnesis…';
       timer = setTimeout(function(){
         if(ciclo) pintar('error','Guardado no confirmado');
-      }, 9000);
+      }, 30000); /* 2.28.0: 30 s (antes 9 s; el guardado casi siempre llega después de 9 s y daba un aviso rojo falso) */
       return;
     }
 
@@ -14378,6 +14380,12 @@ if(typeof showScreen==='function'){
     const m = textoProfesional(mensaje);
     if(!m){ cerrarAviso(); return; }
 
+    /* 2.28.0 · Pantalla de la consulta: con «Solo importantes» no salen los avisos de trabajo y el error queda hasta cerrarlo.
+       Sin esa opción guardada (por defecto) todo se comporta como antes. */
+    let soloImportantes = false;
+    try{ soloImportantes = !!(window.iasynAjustesPantalla && window.iasynAjustesPantalla.soloImportantes()); }catch(_e){ soloImportantes = false; }
+    if(soloImportantes && t !== 'error'){ cerrarAviso(); return; }
+
     notice.className = 'is-visible is-' + t;
     noticeText.textContent = m;
 
@@ -14388,7 +14396,7 @@ if(typeof showScreen==='function'){
         : (t === 'error' ? 'bi bi-exclamation-lg' : (t === 'saving' ? 'bi bi-arrow-repeat' : 'bi bi-info-lg'));
     }
 
-    if(t !== 'saving'){
+    if(t !== 'saving' && !(t === 'error' && soloImportantes)){
       const ms = t === 'success' ? 2400 : (t === 'error' ? 4000 : 3200);
       noticeTimer = setTimeout(cerrarAviso, ms);
     }
