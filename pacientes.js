@@ -362,6 +362,10 @@ function auroCitaPertenecePaciente(c, p){
   const cedulaPaciente = String(p.cedula || p.numero_documento || '').replace(/\D/g,'');
   if(cedulaCita && cedulaPaciente && cedulaCita === cedulaPaciente) return true;
 
+  /* Hermanos/gemelos: comparten el teléfono del representante. Si la cita y el
+     paciente tienen ID y son distintos, no se comparan por teléfono ni nombre. */
+  if(idCita && idPaciente && idCita !== idPaciente) return false;
+
   const telCita = String(c.whatsapp || c.telefono || c.celular || '').replace(/\D/g,'');
   const telPaciente = String(p.telefono || p.whatsapp || p.celular || '').replace(/\D/g,'');
   if(telCita && telPaciente && telCita.slice(-8) === telPaciente.slice(-8)) return true;
@@ -740,13 +744,13 @@ function auroValidarCedulaPacienteAntesDeGuardar(){
     }
 
     input.value = '';
-    auroAvisoPacientesV1('La cédula es obligatoria para registrar un paciente.');
+    auroAvisoPacientesV1('La cédula o NUI es obligatoria para registrar un paciente.');
     input.focus();
     return {ok:false, valor:''};
   }
 
   if(soloDigitos.length !== 10){
-    auroAvisoPacientesV1('La cédula debe contener exactamente 10 dígitos.');
+    auroAvisoPacientesV1('La cédula o NUI debe contener exactamente 10 dígitos.');
     input.focus();
     return {ok:false, valor:soloDigitos};
   }
