@@ -186,11 +186,17 @@ function estilos(){if($('auroPediatriaCSS'))return;const s=document.createElemen
 #pediatria .ped-shell.ped-adulto .ped-panel,#pediatria .ped-shell.ped-adulto .ped-barra,#pediatria .ped-shell.ped-adulto #pedAlertaDocumento{display:none!important}
 @media(min-width:761px){#pediatria .ped-barra{margin-right:150px}}
 #pediatria .ped-head .ped-record{width:auto;max-width:340px;text-align:right}
-#pediatria .ped-barra{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:18px;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border:1px solid #a5f3fc;box-shadow:0 14px 32px rgba(14,116,144,.14)}
+#pediatria .ped-barra{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;border-radius:18px;background:#fff;backdrop-filter:blur(8px);border:1px solid #a5f3fc;box-shadow:0 14px 32px rgba(14,116,144,.14)}
 #pediatria .ped-barra-estado{font-size:13px;font-weight:750;color:#475569}
 #pediatria .ped-barra-estado.pendiente{color:#b45309}
 #pediatria .ped-barra-botones{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:760px){#pediatria .ped-barra{flex-direction:column;align-items:stretch;bottom:8px}#pediatria .ped-barra-botones button{flex:1}#pediatria .ped-head .ped-record{text-align:left;max-width:none;margin-top:8px}}
+/* IASYN 2.30.1 · aspecto: casillas de una fila a la misma altura aunque el título use 2 líneas; espacio para la mascota; volver desde Examen físico. */
+#pediatria .row.g-3>[class*="col-"]{display:flex;flex-direction:column}
+#pediatria .row.g-3>[class*="col-"]>.form-control,#pediatria .row.g-3>[class*="col-"]>.form-select{margin-top:auto}
+#pediatria .ped-alert .ped-ir-examen{margin-left:10px;background:#fff;color:#0e7490;border:1px solid #a5f3fc;border-radius:11px;padding:4px 10px;font-weight:800;font-size:13px}
+@media(min-width:761px){#pediatria .pdoc-acc{margin-right:70px}}
+#pedVolverChip{display:inline-flex;align-items:center;margin:0 0 10px;background:#ecfeff;color:#0e7490;border:1px solid #a5f3fc;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13px}
 @media(max-width:760px){#pediatria .ped-head{display:block}#pediatria .ped-actions-block{margin-top:12px;min-width:0;justify-items:stretch}#pediatria .ped-actions button{flex:1}#pediatria .ped-grid4,#pediatria .ped-checks{grid-template-columns:1fr}#pediatria .ped-z{grid-template-columns:repeat(2,1fr)}}
 `;document.head.appendChild(s)}
 function chk(id,l){return `<label class="ped-check"><input id="${id}" type="checkbox"><span>${esc(l)}</span></label>`}
@@ -223,19 +229,19 @@ function renderizar(){
 <div class="col-md-2"><label class="form-label fw-bold">PC al nacer (cm)</label><input id="pedNacPc" type="number" step="0.1" class="form-control"></div>
 <div class="col-md-2"><label class="form-label fw-bold">Apgar 1 min</label><input id="pedApgar1" type="number" min="0" max="10" class="form-control"></div>
 <div class="col-md-2"><label class="form-label fw-bold">Apgar 5 min</label><input id="pedApgar5" type="number" min="0" max="10" class="form-control"></div>
-<div class="col-md-3"><label class="form-label fw-bold">Tipo de parto</label>${sel('pedTipoParto',['Vaginal','Cesárea','Instrumentado'])}</div>
-<div class="col-md-3"><label class="form-label fw-bold">Tamizaje metabólico</label>${sel('pedTamMetabolico',TAM)}</div>
-<div class="col-md-2"><label class="form-label fw-bold">Tamizaje auditivo</label>${sel('pedTamAuditivo',TAM)}</div>
-<div class="col-md-2"><label class="form-label fw-bold">Reflejo rojo (visual)</label>${sel('pedTamVisual',TAM)}</div>
-<div class="col-md-2"><label class="form-label fw-bold">Tamizaje cardiaco</label>${sel('pedTamCardiaco',TAM)}</div>
-<div class="col-md-4"><label class="form-label fw-bold">Lactancia al nacer</label>${sel('pedLactanciaInicial',['Primera hora','Después de la primera hora','No recibió'])}</div></div></div>
+<div class="col-md-4"><label class="form-label fw-bold">Tipo de parto</label>${sel('pedTipoParto',['Vaginal','Cesárea','Instrumentado'])}</div>
+<div class="col-md-4"><label class="form-label fw-bold">Tamizaje metabólico</label>${sel('pedTamMetabolico',TAM)}</div>
+<div class="col-md-4"><label class="form-label fw-bold">Lactancia al nacer</label>${sel('pedLactanciaInicial',['Primera hora','Después de la primera hora','No recibió'])}</div>
+<div class="col-md-4"><label class="form-label fw-bold">Tamizaje auditivo</label>${sel('pedTamAuditivo',TAM)}</div>
+<div class="col-md-4"><label class="form-label fw-bold">Reflejo rojo (visual)</label>${sel('pedTamVisual',TAM)}</div>
+<div class="col-md-4"><label class="form-label fw-bold">Tamizaje cardiaco</label>${sel('pedTamCardiaco',TAM)}</div></div></div>
 
 <div class="ped-panel"><div class="ped-title"><i class="bi bi-graph-up"></i>Crecimiento<span class="ped-note">Tablas OMS · sugerencia, decide el médico</span></div>
 <div class="row g-3 mb-2"><div class="col-md-3"><label class="form-label fw-bold">Peso (kg)</label><input id="pedPesoLectura" class="form-control" readonly placeholder="De Examen físico"></div>
 <div class="col-md-3"><label class="form-label fw-bold">Talla (cm)</label><input id="pedTallaLectura" class="form-control" readonly placeholder="De Examen físico"></div>
 <div class="col-md-3"><label class="form-label fw-bold">Perímetro cefálico (cm)</label><input id="pedPc" type="number" step="0.1" min="20" max="65" class="form-control" readonly placeholder="De Examen físico"></div>
 <div class="col-md-3 d-flex align-items-end"><button type="button" class="ped-soft w-100" id="pedBtnCalcular"><i class="bi bi-calculator me-1"></i>Calcular</button></div></div>
-<div id="pedAvisoMedidas" class="ped-alert warn"><i class="bi bi-info-circle me-1"></i>Registre peso y talla en Examen físico para calcular el crecimiento.</div>
+<div id="pedAvisoMedidas" class="ped-alert warn"><i class="bi bi-info-circle me-1"></i>Registre peso y talla en Examen físico para calcular el crecimiento.<button type="button" id="pedBtnIrExamen" class="ped-ir-examen"><i class="bi bi-arrow-right-circle me-1"></i>Ir a Examen físico</button></div>
 <div class="ped-z"><div class="ped-item" id="pedZBoxPE"><small>Peso / edad</small><b id="pedZPE">—</b></div><div class="ped-item" id="pedZBoxTE"><small>Talla / edad</small><b id="pedZTE">—</b></div><div class="ped-item" id="pedZBoxPT"><small>Peso / talla</small><b id="pedZPT">—</b></div><div class="ped-item" id="pedZBoxIMC"><small>IMC / edad</small><b id="pedZIMC">—</b></div><div class="ped-item" id="pedZBoxPC"><small>PC / edad</small><b id="pedZPC">—</b></div></div>
 <div class="row g-3 mt-1"><div class="col-md-12"><label class="form-label fw-bold">Estado nutricional</label><input id="pedEstadoNutricional" class="form-control" placeholder="Se sugiere al calcular; puede corregirlo"></div></div>
 <div class="mt-3"><svg id="pedGrafico" class="ped-chart" viewBox="0 0 640 220" role="img" aria-label="Evolución de la puntuación z"></svg><div class="ped-muted mt-1">Evolución en puntuación z por consulta (línea verde: 0; zona sombreada: −2 a +2).</div></div></div>
@@ -276,6 +282,7 @@ ${chk('pedSospechaMaltrato','Sospecha de violencia o maltrato')}
   $('pedBtnCalcular')?.addEventListener('click',()=>{calcularCrecimiento(true);cambiosUsuario=true});
   $('pedBtnAgregarVacuna')?.addEventListener('click',()=>{agregarFilaVacuna({fecha:fechaHoy(),lugar:'Este establecimiento'});cambiosUsuario=true});
   $('pedBtnCarnet')?.addEventListener('click',mostrarCarnet);
+  $('pedBtnIrExamen')?.addEventListener('click',irExamen);
   llenarDosis();$('pedDosisMed')?.addEventListener('change',pintarDosis);$('hcPeso')?.addEventListener('input',pintarDosis);$('hcPerimetroCefalico')?.addEventListener('change',()=>{try{if($('pediatria')&&contextoActual().id_atencion)calcularCrecimiento(false)}catch(_){}});
   sec.addEventListener('change',ev=>{const id=ev.target?.id||'';if(id.startsWith('pedSigno_'))pintarAlertas();if(id==='pedSospechaMaltrato')pintarAlertas();if(id==='pedPc')calcularCrecimiento(false)});
   sec.addEventListener('input',ev=>{const e=ev.target;if(e&&e.matches('input,select,textarea')&&!e.readOnly&&!e.disabled&&!e.closest('.ped-dosis')){cambiosUsuario=true;pintarBarra()}});
@@ -302,6 +309,24 @@ function pintarHitos(meses,guardados){
   lista.forEach((it,i)=>{const e=ctl('pedHito_'+i);if(e)e.checked=!!(typeof it==='object'?it.logrado:(g.logrados||[]).includes(it))})
 }
 function hitosPantalla(){const box=ctl('pedHitos');const items=[...(box?.querySelectorAll('label.ped-check')||[])].map((l,i)=>({texto:txt(l.textContent),logrado:!!ctl('pedHito_'+i)?.checked}));return{rango:box?.dataset.rango||'',items,valoracion:getV('pedDesarrolloValor'),nota:getV('pedDesarrolloNota')}}
+
+/* 2.30.1: ir a Examen físico para registrar peso y talla, con botón para volver a Pediatría. No guarda nada. */
+function botonAtencion(panel){return [...document.querySelectorAll('.menu-attention button')].find(x=>(x.getAttribute('onclick')||'').includes("'"+panel+"'"))||null}
+function irPanel(panel){
+  if(typeof window.navegarAtencionActiva==='function'){window.navegarAtencionActiva(panel,botonAtencion(panel));return}
+  const t=[...document.querySelectorAll('.clinical-tabs button')].find(x=>(x.getAttribute('onclick')||'').includes("'"+panel+"'"));
+  if(typeof window.showClinicalTab==='function')window.showClinicalTab(panel,t||null)
+}
+function chipVolver(mostrar){
+  const viejo=$('pedVolverChip');if(!mostrar){if(viejo)viejo.remove();return}
+  const panel=$('hc_examen');if(!panel||viejo)return;
+  const c=document.createElement('button');c.type='button';c.id='pedVolverChip';c.innerHTML='<i class="bi bi-arrow-left me-1"></i>Volver a Pediatría';
+  c.addEventListener('click',()=>{c.remove();irPanel('hc_pediatria');setTimeout(()=>{try{calcularCrecimiento(false);pintarDosis()}catch(_){}},350)});
+  panel.insertBefore(c,panel.firstChild)
+}
+function irExamen(){
+  try{irPanel('hc_examen');chipVolver(true);setTimeout(()=>{try{const p=$('hcPeso');if(p){p.scrollIntoView({block:'center',behavior:'smooth'});p.focus({preventScroll:true})}}catch(_){}},400)}catch(e){console.warn(MODULO,e)}
+}
 
 /* ---------------- Crecimiento ---------------- */
 function medidasExamen(){return{peso:txt($('hcPeso')?.value).replace(',','.'),talla:txt($('hcTalla')?.value).replace(',','.'),pc:txt($('hcPerimetroCefalico')?.value).replace(',','.')}}
@@ -464,6 +489,20 @@ async function guardar(){
       try{if(nv)window.AURO_NOTIFICACIONES?.nvConfirm?.(nv,{kind:'pediatria',action:nvAccion,success:j?.success!==false,confirmed:!!txt(j?.id||j?.id_pediatria||r.id_pediatria),id:txt(j?.id||j?.id_pediatria||r.id_pediatria),attention:txt(r.id_atencion)})}catch(_){}}
     if(cambiaRep){await post('editarPaciente',Object.assign({id_paciente:cA.id_paciente},representante()));firmaBaseRepresentante=fR;hechos.push('representante');try{const p=cA.paciente;if(p&&typeof p==='object')Object.assign(p,representante());if(fichaServidor.paciente)Object.assign(fichaServidor.paciente,representante())}catch(_){}}
     if(cambiaNac){if(!cA.id_historia)throw new Error('No se encontró la historia clínica del paciente para guardar los datos del nacimiento.');await post('editarHistoriaClinica',Object.assign({id_historia:cA.id_historia,id_paciente:cA.id_paciente},nacimiento()));firmaBaseNacimiento=fN;actualizarHistoriaLocal(cA.id_historia,nacimiento());hechos.push('nacimiento')}
+    /* 2.30.1: el servidor puede responder «guardado» sin guardar (columna inexistente en un script viejo).
+       Se comprueba con UNA lectura, solo si se envió representante o nacimiento. Si la lectura falla, no se avisa nada. */
+    if(cambiaRep||cambiaNac){
+      const perdidos=await comprobarGuardado(cA,cambiaRep,cambiaNac);
+      if(perdidos.length){
+        if(perdidos.includes('representante'))firmaBaseRepresentante='__sin_guardar__';
+        if(perdidos.includes('nacimiento'))firmaBaseNacimiento='__sin_guardar__';
+        cambiosUsuario=true;
+        const texto='El servidor respondió, pero NO quedó guardado: '+perdidos.join(' y ')+'. Lo escrito sigue en pantalla. Avise al administrador: hay que actualizar el script del servidor (SCRIB 40 o posterior).';
+        notificar(texto,'error');errorBoton='No quedó guardado · Reintentar';botonGuardar('error',errorBoton);
+        try{if(typeof window.auroAvisoPremiumV1==='function')window.auroAvisoPremiumV1(texto,{titulo:'Pediatría no se guardó completa',icono:'⚠️',color:'#b45309'})}catch(_){}
+        await new Promise(r=>setTimeout(r,1500));return{success:false,no_guardado:perdidos}
+      }
+    }
     cambiosUsuario=false;notificar('Se guardó correctamente: '+hechos.join(', ')+'.','success');botonGuardar('ok','Pediatría guardada ✓');
     try{window.dispatchEvent(new CustomEvent('aurosanax:pediatria-guardada',{detail:{id_atencion:cA.id_atencion,id_pediatria:txt(registroActual?.id_pediatria)}}))}catch(_){}
     await new Promise(r=>setTimeout(r,1200));return{success:true}
@@ -477,8 +516,22 @@ async function guardar(){
     await new Promise(r=>setTimeout(r,1500));return{success:false,error:e}
   }finally{guardando=false;actualizarEstado()}
 }
+async function comprobarGuardado(c,rep,nac){
+  try{
+    const j=await getJSON('iasynHistorialPaciente',{id_paciente:c.id_paciente});
+    if(!j||!j.success)return [];
+    const out=[],norm=v=>txt(v).replace(/\.0+$/,'');
+    if(rep){const p=j.paciente;if(p&&txt(p.id_paciente)===c.id_paciente){const r=representante();
+      const campos=['representante_nombres','representante_apellidos','representante_parentesco','representante_numero_documento'];
+      const igual=(k,a,b)=>k==='representante_numero_documento'?txt(a).replace(/\D/g,'').replace(/^0+/,'')===txt(b).replace(/\D/g,'').replace(/^0+/,''):norm(a).toLowerCase()===norm(b).toLowerCase();
+      if(campos.some(k=>txt(r[k])&&!igual(k,p[k],r[k])))out.push('representante')}}
+    if(nac&&c.id_historia){const h=(j.datos&&j.datos.historias_clinicas||[]).find(x=>txt(x.id_historia)===c.id_historia);if(h){const n=nacimiento();
+      if(Object.keys(n).some(k=>txt(n[k])&&norm(h[k])!==norm(n[k])))out.push('nacimiento')}}
+    return out
+  }catch(_){return []}
+}
 function limpiar(){
-  errorBoton='';registroActual=null;zActual={};historialPaciente=[];fichaServidor={paciente:null,historia:null};
+  errorBoton='';try{chipVolver(false)}catch(_){}registroActual=null;zActual={};historialPaciente=[];fichaServidor={paciente:null,historia:null};
   const sec=$('pediatria');if(sec)sec.querySelectorAll('input,select,textarea').forEach(e=>{if(e.type==='checkbox')e.checked=false;else e.value=''});
   const tb=ctl('pedVacunasBody');if(tb)tb.innerHTML='';const cn=ctl('pedCarnet');if(cn)cn.innerHTML='';
   pintarZ({});pintarHitos(null,null);pintarAlertas();pintarGrafico();

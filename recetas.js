@@ -130,6 +130,8 @@
     No modifica guardado, Plan, backend ni base de datos.
   */
   let recetaVentanaPaciente = null;
+  /* IASYN 2.30.1: ventana abierta en el mismo clic (antes de consultar al servidor) para que Chrome no la bloquee. */
+  let recetaVentanaPreabierta = null;
   let recetaPreviewVisible = false;
   let recetaModoTrabajo = 'lectura';
 
@@ -4964,13 +4966,17 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
     );
 
     if(!r.paciente || !r.paciente.nombre){
+      try{ if(recetaVentanaPreabierta && !recetaVentanaPreabierta.closed) recetaVentanaPreabierta.close(); }catch(_e){}
+      recetaVentanaPreabierta = null;
       alert('Seleccione primero un paciente para generar la receta.');
       if(typeof showScreen === 'function') showScreen('pacientes');
       return;
     }
 
     const html = construirHTMLRecetaPacienteDobleA4(r);
-    const ventana = window.open('', '_blank');
+    const preabierta = recetaVentanaPreabierta;
+    recetaVentanaPreabierta = null;
+    const ventana = (preabierta && !preabierta.closed) ? preabierta : window.open('', '_blank');
 
     if(!ventana){
       alert('El navegador bloqueó la vista previa. Permita ventanas emergentes para este sitio.');
@@ -5503,14 +5509,44 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
       return recetaVentanaPaciente;
     }
 
-    const datos = await auroRecetaDatosOficialesAtencionActual();
+    /* IASYN 2.30.1: se abre la ventana YA (en el clic) con «Preparando la receta…» y se llena
+       cuando llegan los datos del servidor. Así Chrome no la bloquea. Si falla, se cierra. */
+    let preabierta = null;
+    try{
+      preabierta = window.open('', '_blank');
+      if(preabierta){
+        preabierta.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Preparando la receta…</title></head><body style="margin:0;height:100vh;display:grid;place-items:center;font-family:Arial,system-ui,sans-serif;color:#475569;font-size:16px">Preparando la receta…</body></html>');
+        preabierta.document.close();
+      }
+    }catch(_e){ preabierta = null; }
+    const cerrarPreabierta = () => {
+      try{ if(preabierta && !preabierta.closed && preabierta !== recetaVentanaPaciente) preabierta.close(); }catch(_e){}
+      if(recetaVentanaPreabierta === preabierta) recetaVentanaPreabierta = null;
+    };
+
+    let datos = null;
+    try{
+      datos = await auroRecetaDatosOficialesAtencionActual();
+    }catch(e){
+      cerrarPreabierta();
+      throw e;
+    }
 
     if(!datos?.paciente || !datos.paciente.nombre){
+      cerrarPreabierta();
       alert('Seleccione primero un paciente para generar la receta.');
       return null;
     }
 
-    return auroGenerarPDFRecetaUnificada(datos);
+    recetaVentanaPreabierta = preabierta;
+    try{
+      const ventana = auroGenerarPDFRecetaUnificada(datos);
+      if(!ventana) cerrarPreabierta();
+      return ventana;
+    }catch(e){
+      cerrarPreabierta();
+      throw e;
+    }
   }
 
   async function auroRecetaToggleVistaPaciente(){
