@@ -6,7 +6,9 @@
      NO se borra ningún dato.
    - Solo el administrador ve y usa los interruptores.
    - Se guarda en la pestaña «configuracion» (clave modulo_<nombre>_activo = SI/NO).
-   - Convive con iasyn-modulos.js (no lo reemplaza). Sin tarjeta de Recetas (va con recetas de menores).
+   - Convive con iasyn-modulos.js (no lo reemplaza).
+   - 1.3.0 (IASYN 2.30.0): interruptores «Recetas de menores» y «Cédula del representante en la receta»
+     (sin pestaña: solo los leen recetas.js y pediatria_receta.js). Por defecto encendidos.
    - El evento aurosanax:modulos-cambiados se conserva como contrato interno heredado entre módulos.
    Para quitarlo: borrar su <script>. Todo vuelve a verse como antes.
 ============================================================ */
@@ -17,7 +19,14 @@ const MODULOS=[
   {id:'obstetricia',panel:'hc_obstetricia',nombre:'Obstetricia',icono:'bi-person-hearts',desc:'Control prenatal por atención.'},
   {id:'pediatria',panel:'hc_pediatria',nombre:'Pediatría',icono:'bi-balloon-heart',desc:'Niños y adolescentes: crecimiento, desarrollo, vacunas.'},
   {id:'mastologia',panel:'hc_mastologia',nombre:'Mastología',icono:'bi-gender-female',desc:'Mapa de mamas, BI-RADS, biopsia y tamizaje.'},
-  {id:'estetica',panel:'hc_estetica',nombre:'Estética',icono:'bi-stars',desc:'Evaluación estética funcional por atención.'}
+  {id:'estetica',panel:'hc_estetica',nombre:'Estética',icono:'bi-stars',desc:'Evaluación estética funcional por atención.'},
+  /* IASYN 2.30.0: interruptores de la receta (no son pestañas de la historia). */
+  {id:'recetas_menores',panel:'',nombre:'Recetas de menores',icono:'bi-capsule',desc:'Menores de 18: edad en años y meses, representante y ayuda de dosis (solo sugiere).',
+    msgOn:'¿Encender Recetas de menores? Las recetas de menores de 18 mostrarán edad en años y meses, representante y la ayuda de dosis.',
+    msgOff:'¿Apagar Recetas de menores? Las recetas volverán a verse como antes. No se borra ningún dato.'},
+  {id:'receta_rep_cedula',panel:'',nombre:'Cédula del representante en la receta',icono:'bi-person-vcard',desc:'Imprime «C.I.» del representante junto a su nombre en la receta del menor.',
+    msgOn:'¿Imprimir la cédula del representante en la receta del menor?',
+    msgOff:'¿Dejar de imprimir la cédula del representante? Solo saldrá su nombre y parentesco. No se borra ningún dato.'}
 ];
 const txt=v=>String(v??'').trim();
 let config=null;
@@ -32,6 +41,7 @@ function rol(){
 }
 function aplicar(){
   MODULOS.forEach(m=>{
+    if(!m.panel)return;
     const on=activo(m.id);
     document.querySelectorAll(`.menu-attention button[onclick*="'${m.panel}'"],.clinical-tabs button[onclick*="'${m.panel}'"]`).forEach(b=>{
       b.style.display=on?'':'none';b.setAttribute('aria-hidden',on?'false':'true')
@@ -52,11 +62,11 @@ async function cargar(){
 }
 async function cambiar(id,encender){
   const m=MODULOS.find(x=>x.id===id);if(!m)return;
-  const texto=encender?`¿Encender ${m.nombre}? Volverá a aparecer en la historia clínica con todos sus datos.`:`¿Suspender ${m.nombre}? Desaparecerá del menú y de la historia clínica. Sus datos NO se borran y puede encenderlo cuando quiera.`;
+  const texto=(encender?m.msgOn:m.msgOff)||(encender?`¿Encender ${m.nombre}? Volverá a aparecer en la historia clínica con todos sus datos.`:`¿Suspender ${m.nombre}? Desaparecerá del menú y de la historia clínica. Sus datos NO se borran y puede encenderlo cuando quiera.`);
   const ok=await (typeof window.auroConfirmarPremiumV1==='function'?window.auroConfirmarPremiumV1(texto,{textoSi:encender?'Encender':'Suspender',textoNo:'Cancelar'}):Promise.resolve(confirm(texto)));
   if(!ok){pintarTarjeta();return}
   try{
-    const r=await fetch(api(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({accion:'guardarConfiguracion',data:{clave:clave(id),valor:encender?'SI':'NO',descripcion:`Módulo ${m.nombre} visible en la historia clínica (SI/NO)`,modulo:'modulos',tipo_dato:'texto',estado:'Activo'}})});
+    const r=await fetch(api(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({accion:'guardarConfiguracion',data:{clave:clave(id),valor:encender?'SI':'NO',descripcion:m.panel?`Módulo ${m.nombre} visible en la historia clínica (SI/NO)`:`${m.nombre} (SI/NO)`,modulo:'modulos',tipo_dato:'texto',estado:'Activo'}})});
     let j=null;try{j=await r.json()}catch(_){}
     if(!j||j.success===false)throw new Error((j&&j.message)||'El servidor no confirmó el cambio.');
     config=Object.assign({},config||{},{[clave(id)]:encender?'SI':'NO'});
@@ -78,10 +88,10 @@ function pintarTarjeta(){
     box=document.createElement('div');box.id='auroModulosCard';box.className='cardx p-4';
     (pantalla.querySelector('.cardx')||pantalla).insertAdjacentElement('afterend',box);
   }
-  box.innerHTML=`<h5 class="fw-bold mb-1"><i class="bi bi-toggles me-2"></i>Módulos de la historia clínica</h5><p class="text-muted mb-3">Encienda o suspenda módulos para toda la clínica. Suspender solo los oculta: <b>no se borra ningún dato</b>.</p><div class="aum-lista">${MODULOS.map(m=>{const on=activo(m.id);return `<div class="aum-item ${on?'':'off'}"><div><b><i class="bi ${m.icono} me-1"></i>${m.nombre}</b><small>${on?'Encendido':'Suspendido'} · ${m.desc}</small></div><label class="aum-switch" title="${on?'Suspender':'Encender'} ${m.nombre}"><input type="checkbox" data-modulo="${m.id}" ${on?'checked':''}><span class="aum-slider"></span></label></div>`}).join('')}</div>`;
+  box.innerHTML=`<h5 class="fw-bold mb-1"><i class="bi bi-toggles me-2"></i>Módulos de la historia clínica</h5><p class="text-muted mb-3">Encienda o suspenda módulos para toda la clínica. Suspender solo los oculta: <b>no se borra ningún dato</b>.</p><div class="aum-lista">${MODULOS.map(m=>{const on=activo(m.id);return `<div class="aum-item ${on?'':'off'}"><div><b><i class="bi ${m.icono} me-1"></i>${m.nombre}</b><small>${on?'Encendido':(m.panel?'Suspendido':'Apagado')} · ${m.desc}</small></div><label class="aum-switch" title="${on?'Suspender':'Encender'} ${m.nombre}"><input type="checkbox" data-modulo="${m.id}" ${on?'checked':''}><span class="aum-slider"></span></label></div>`}).join('')}</div>`;
   box.querySelectorAll('input[data-modulo]').forEach(i=>i.addEventListener('change',()=>cambiar(i.dataset.modulo,i.checked)));
 }
-window.AuroModulos={version:'1.2.0',activo,aplicar,cargar,lista:()=>MODULOS.map(m=>({id:m.id,nombre:m.nombre,activo:activo(m.id)}))};
+window.AuroModulos={version:'1.3.0',activo,aplicar,cargar,lista:()=>MODULOS.map(m=>({id:m.id,nombre:m.nombre,activo:activo(m.id)}))};
 function iniciar(){
   aplicar();
   /* VELOCIDAD: usa la configuración que la página ya carga; solo la pide si a los 10 s no llegó. */

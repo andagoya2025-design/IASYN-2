@@ -57,6 +57,7 @@
   "pediatria.js",
   "pediatria_documentos.js",
   "pediatria_dosis.js",
+  "pediatria_receta.js",
   "pediatria_oms.js",
   "plan.js",
   "preatencion.js",

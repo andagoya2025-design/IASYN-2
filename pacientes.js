@@ -933,6 +933,14 @@ async function cargarPacientesDesdeSheets(){
       alergias: p.alergias || '',
       tipo_sangre: p.tipo_sangre || p.grupo_sanguineo || '',
       antecedentes_importantes: p.antecedentes_importantes || '',
+      /* IASYN 2.30.0: representante del menor (ficha). Solo se leen; la receta los usa con el id exacto. */
+      representante_nombres: p.representante_nombres || '',
+      representante_apellidos: p.representante_apellidos || '',
+      representante_parentesco: p.representante_parentesco || '',
+      representante_tipo_documento: p.representante_tipo_documento || '',
+      representante_numero_documento: p.representante_numero_documento || '',
+      representante_telefono: p.representante_telefono || '',
+      representante_whatsapp: p.representante_whatsapp || '',
       servicio: p.servicio_principal || 'Ginecología',
       /* Metadatos conservados solo para el respaldo histórico de Última atención. */
       fecha_registro: p.fecha_registro || '',
