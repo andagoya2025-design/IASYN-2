@@ -1813,7 +1813,7 @@
     if(desdeAtencion.nombre) return desdeAtencion.nombre;
     const campo = val('recMedico');
     if(campo) return campo;
-    return 'Profesional tratante';
+    return '';
   }
 
   function obtenerIdMedicoReal(){
@@ -3561,6 +3561,25 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
     return p;
   }
 
+  /* IASYN 2.30.2: aviso suave (no bloquea, no se imprime) cuando falta un dato que la receta ya no inventa. */
+  const auroRecetaAvisosDados = {};
+  function auroRecetaAvisarDatosFaltantes(r){
+    try{
+      const cfg = auroRecetaConfigInstitucional();
+      const faltan = [];
+      if(!cfg.nombre) faltan.push('el nombre del centro');
+      if(!cfg.ciudad) faltan.push('la ciudad del centro');
+      if(!String(auroRecetaMedicoEmisor(r).nombre || '').trim()) faltan.push('el nombre del médico');
+      if(!faltan.length) return;
+      const clave = faltan.join('|');
+      if(auroRecetaAvisosDados[clave]) return;
+      auroRecetaAvisosDados[clave] = true;
+      const msg = 'La receta no tiene ' + faltan.join(', ') + '. Complételo en Configuración.';
+      if(typeof window.mostrarToast === 'function') window.mostrarToast(msg, 'warning');
+      else console.warn('IASYN RECETAS:', msg);
+    }catch(_e){}
+  }
+
   function auroRecetaConfigInstitucional(){
     const candidatos = [
       window.auroConfiguracionCentro,
@@ -3579,7 +3598,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
       direccion: String(cfg.direccion_clinica || cfg.direccion || '').trim(),
       ciudad: String(cfg.ciudad_clinica || cfg.ciudad || '').trim(),
       provincia: String(cfg.provincia_clinica || cfg.provincia || '').trim(),
-      pais: String(cfg.pais_clinica || cfg.pais || 'Ecuador').trim(),
+      pais: String(cfg.pais_clinica || cfg.pais || '').trim(),
       telefono: String(cfg.telefono_clinica || cfg.whatsapp_clinica || cfg.telefono || cfg.whatsapp || '').trim(),
       email: String(cfg.email_clinica || cfg.correo_clinica || cfg.email || cfg.correo || '').trim(),
       web: String(cfg.sitio_web_clinica || cfg.web_clinica || cfg.web || '').trim(),
@@ -3679,7 +3698,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
 
     return {
       id_medico: idEncontrado || idBuscado,
-      nombre: nombreEncontrado || nombreGuardado || 'Profesional tratante',
+      nombre: nombreEncontrado || (/^profesional tratante$/i.test(nombreGuardado) ? '' : nombreGuardado),
       especialidad: String(
         encontrado?.especialidad_principal ||
         encontrado?.especialidad ||
@@ -4258,7 +4277,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
     const idReceta = r.id_receta || '—';
     const idAtencion = r.id_atencion || '—';
     const idMedico = medico.id_medico || '—';
-    const centro = cfg.nombre || 'IASYN ERP';
+    const centro = cfg.nombre || '';
     const estadoClass = String(r.estado).toLowerCase().includes('anulada') ? 'badge-danger' : 'badge-ok';
     const diagnosticosRepresentacion = auroRecetaDiagnosticosRepresentacionHTML(r);
     const diagnosticosPaciente = auroRecetaDiagnosticosListaImpresion(r);
@@ -4279,11 +4298,19 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
     ].filter(Boolean);
     const registroProfesional = medico.registro_msp || medico.registro_senescyt || '—';
     const especialidadProfesional = medico.especialidad || '—';
-    const nombreProfesional = medico.nombre || 'Profesional tratante';
+    const nombreProfesional = medico.nombre || '';
 
     const logo = cfg.mostrarLogo && cfg.logo
       ? `<img class="auro-receta-logo" src="${safe(cfg.logo)}" alt="Logo institucional" onerror="this.style.display='none';this.parentElement.classList.add('sin-logo');">`
       : '';
+
+    /* IASYN 2.30.2: «Ciudad, fecha» se achica solo si es larga (mínimo legible); si aun así no cabe, se parte en 2 líneas. */
+    const ciudadFechaTxt = [cfg.ciudad, fechaVisual(r.fecha)].filter(Boolean).join(', ');
+    const ciudadFechaCabe = esMenorRx ? 22 : 34;
+    const ciudadFechaEscala = ciudadFechaTxt.length > ciudadFechaCabe ? Math.max(0.75, ciudadFechaCabe / ciudadFechaTxt.length) : 1;
+    const ciudadFechaHtml = ciudadFechaEscala < 1
+      ? `<em style="display:block;font-style:normal;line-height:1.1;font-size:${ciudadFechaEscala.toFixed(2)}em">${safe(ciudadFechaTxt)}</em>`
+      : safe(ciudadFechaTxt);
 
     const datosPaciente = esAdministrativo
       ? `
@@ -4298,7 +4325,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
           <div class="auro-rx-dato auro-rx-cedula"><span>Cédula</span><b>${safe(cedula)}</b></div>
           <div class="auro-rx-dato auro-rx-sexo"><span>Sexo</span><b>${safe(sexo)}</b></div>
           <div class="auro-rx-dato auro-rx-edad"><span>Edad</span><b>${safe(edadImpresa)}</b></div>
-          <div class="auro-rx-dato auro-rx-fecha"><span>Fecha de emisión</span><b>${safe(fechaVisual(r.fecha))}</b></div>
+          <div class="auro-rx-dato auro-rx-fecha"><span>${cfg.ciudad ? 'Ciudad y fecha' : 'Fecha de emisión'}</span><b>${ciudadFechaHtml}</b></div>
           <div class="auro-rx-dato auro-rx-numero"><span>N.º de receta</span><b>${safe(idReceta === '—' ? '—' : idReceta)}</b></div>
           <div class="auro-rx-dato auro-rx-especialidad auro-rx-profesional"><span>Especialidad</span><b>${safe(especialidadProfesional)}</b></div>
           <div class="auro-rx-dato auro-rx-medico auro-rx-profesional"><span>Médico</span><b>${safe(nombreProfesional)}</b></div>
@@ -4320,15 +4347,16 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
           .modo-paciente .auro-receta-grid .auro-rx-cedula{grid-column:4/6}
           .modo-paciente .auro-receta-grid .auro-rx-sexo{grid-column:6/7}
           .modo-paciente .auro-receta-grid .auro-rx-edad{grid-column:7/8}
-          .modo-paciente .auro-receta-grid .auro-rx-fecha{grid-column:8/10}
-          .modo-paciente .auro-receta-grid .auro-rx-numero{grid-column:10/13;border-right:0}
+          .modo-paciente .auro-receta-grid .auro-rx-fecha{grid-column:8/11}
+          .modo-paciente .auro-receta-grid .auro-rx-numero{grid-column:11/13;border-right:0}
           .modo-paciente .auro-receta-grid .auro-rx-especialidad{grid-column:1/5;border-top:1px solid #eef2f7;margin-top:2px;padding-top:6px}
           .modo-paciente .auro-receta-grid .auro-rx-medico{grid-column:5/9;border-top:1px solid #eef2f7;margin-top:2px;padding-top:6px}
           .modo-paciente .auro-receta-grid .auro-rx-registro{grid-column:9/13;border-top:1px solid #eef2f7;margin-top:2px;padding-top:6px;padding-left:12px;border-right:0}
           .modo-paciente .auro-receta-grid span{font-size:7.8px;line-height:1.05;margin-bottom:2px;letter-spacing:.025em}
           .modo-paciente .auro-receta-grid b{font-size:9.6px;line-height:1.22}
           .modo-paciente .auro-rx-paciente b,.modo-paciente .auro-rx-medico b,.modo-paciente .auro-rx-especialidad b{white-space:normal;overflow-wrap:anywhere;font-size:9.8px}
-          .modo-paciente .auro-rx-cedula b,.modo-paciente .auro-rx-sexo b,.modo-paciente .auro-rx-edad b,.modo-paciente .auro-rx-fecha b,.modo-paciente .auro-rx-registro b{white-space:nowrap;overflow-wrap:normal;word-break:normal;font-size:9.2px!important}
+          .modo-paciente .auro-rx-cedula b,.modo-paciente .auro-rx-sexo b,.modo-paciente .auro-rx-edad b,.modo-paciente .auro-rx-registro b{white-space:nowrap;overflow-wrap:normal;word-break:normal;font-size:9.2px!important}
+          .modo-paciente .auro-rx-fecha b{white-space:normal;overflow-wrap:anywhere;word-break:normal;font-size:9.2px!important}
           .modo-paciente .auro-rx-numero b{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;font-size:8.8px!important;letter-spacing:-.035em}
           .auro-rx-alergias-linea{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;width:100%;box-sizing:border-box;margin:0 0 7px;padding:5px 9px;border:1px solid #efd8e6;border-left:3px solid #8b1e5a;border-radius:8px;background:#fffafb}
           .auro-rx-alergias-linea span{color:#8b1e5a;font-size:7.8px;font-weight:900;text-transform:uppercase;letter-spacing:.025em;white-space:nowrap}
@@ -4562,8 +4590,8 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
         .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-cedula{grid-column:4/6!important}
         .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-sexo{grid-column:6/7!important}
         .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-edad{grid-column:7/8!important}
-        .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-fecha{grid-column:8/10!important}
-        .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-numero{grid-column:10/13!important;border-right:0!important}
+        .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-fecha{grid-column:8/11!important}
+        .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-numero{grid-column:11/13!important;border-right:0!important}
         .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-especialidad{grid-column:1/5!important;border-top:1px solid #eef2f7!important;margin-top:0!important;padding-top:1px!important}
         .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-medico{grid-column:5/9!important;border-top:1px solid #eef2f7!important;margin-top:0!important;padding-top:1px!important}
         .auro-media-receta .modo-paciente .auro-receta-grid .auro-rx-registro{grid-column:9/13!important;border-top:1px solid #eef2f7!important;margin-top:0!important;padding-top:1px!important;padding-left:9px!important;border-right:0!important}
@@ -4946,6 +4974,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
       return r;
     }
     if(box) box.innerHTML = construirHTMLReceta(r, 'paciente');
+    auroRecetaAvisarDatosFaltantes(r);
     return r;
   };
 
@@ -4974,6 +5003,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
     }
 
     const html = construirHTMLRecetaPacienteDobleA4(r);
+    auroRecetaAvisarDatosFaltantes(r);
     const preabierta = recetaVentanaPreabierta;
     recetaVentanaPreabierta = null;
     const ventana = (preabierta && !preabierta.closed) ? preabierta : window.open('', '_blank');

@@ -756,6 +756,11 @@
             <input id="cfgCiudadClinica" class="form-control" placeholder="Ej. Quito" autocomplete="address-level2">
             <div class="text-muted small mt-1">Aparece en certificados, recetas e informes.</div>
           </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold" for="cfgPaisClinica">País del centro</label>
+            <input id="cfgPaisClinica" class="form-control" placeholder="Ej. Ecuador" autocomplete="country-name">
+            <div class="text-muted small mt-1">Se imprime al final de la dirección en recetas e informes.</div>
+          </div>
           <div class="col-md-8">
             <label class="form-label fw-bold">Logo URL</label>
             <input id="cfgLogoUrl" class="form-control" placeholder="Pegue aquí el enlace público del logo propio del centro en Drive" oninput="actualizarPreviewLogoCentro()">
@@ -1342,7 +1347,7 @@
 <div class="modalx" id="modalConfig" onclick="cerrarModal(event)"><div class="modal-panel" onclick="event.stopPropagation()"><div class="modal-head"><h5 id="modalTitle">Nuevo registro</h5><button class="modal-close" onclick="cerrarModal()"><i class="bi bi-x-lg"></i></button></div><div class="modal-bodyx" id="modalBody"></div></div></div>
 
 <script src="iasyn-config.js?v=2.16.0"></script>
-<script src="iasyn-capa.js?v=2.30.1"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.30.2"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
   const API_URL = String(
     (window.IASYN_CONFIG && window.IASYN_CONFIG.apiUrl) || ''
@@ -2766,7 +2771,7 @@ function showSecurityPanel(id,btn){
 
   document.addEventListener('keydown',e=>{if(e.key==='Escape')cerrarModal()});
 </script>
-<script src="config-centro.js?v=2.9.2"></script>
+<script src="config-centro.js?v=2.30.2"></script>
 <script src="config-finanzas.js?v=2.4.0"></script>
 <script src="rentabilidad.js?v=2.25.8"></script> <!-- IASYN 2.21.0: Rentabilidad + Cierre de caja (SCRIB 37). Para deshacer: quitar esta línea. -->
 <script src="seguridad.js?v=2.14.2"></script>

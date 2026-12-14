@@ -554,6 +554,8 @@
       document.getElementById('cfgDireccionClinica').value = valorConfigCentro('direccion_clinica', '');
       document.getElementById('cfgCiudadClinica').value = valorConfigCentro('ciudad_clinica', '');
       document.getElementById('cfgCiudadClinica').disabled = false;
+      const campoPaisCentro = document.getElementById('cfgPaisClinica');
+      if(campoPaisCentro){ campoPaisCentro.value = valorConfigCentro('pais_clinica', ''); campoPaisCentro.disabled = false; }
       const logoUrlGuardado = valorConfigCentro('logo_url', '');
       const logoFileIdGuardado = valorConfigCentro('logo_file_id', '');
       document.getElementById('cfgLogoUrl').value = logoUrlGuardado || (logoFileIdGuardado ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(logoFileIdGuardado) + '&sz=w400' : '');
@@ -603,6 +605,7 @@
         ciudad_clinica: document.getElementById('cfgCiudadClinica').value.trim(),
         logo_url: document.getElementById('cfgLogoUrl').value.trim()
       };
+      if(document.getElementById('cfgPaisClinica')) datosSeguros.pais_clinica = document.getElementById('cfgPaisClinica').value.trim();
 
       for(const [clave, valor] of Object.entries(datosSeguros)){
         const r = await apiPost('editarConfiguracion', {clave, valor});
