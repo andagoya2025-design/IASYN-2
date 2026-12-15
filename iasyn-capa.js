@@ -766,11 +766,17 @@
     return [];
   }
   function sinTildes(s) { return txt(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' '); }
+  /* 2.30.3: «editingPatientId» es un let de index.html (no cuelga de window): se lee directo.
+     Sin esto, al editar un paciente el aviso lo comparaba consigo mismo («posible paciente repetido»). */
+  function idPacienteEnEdicion() {
+    try { if (typeof editingPatientId !== 'undefined' && editingPatientId) return txt(editingPatientId); } catch (_e) {}  // eslint-disable-line no-undef
+    return txt(w.editingPatientId || '');
+  }
   function buscarDuplicado(ids) {
     var doc = txt((d.getElementById(ids.doc) || {}).value).replace(/\D/g, '');
     var tel = normalizarTelefono((d.getElementById(ids.tel) || {}).value);
     var nom = sinTildes(((d.getElementById(ids.nom) || {}).value || '') + ' ' + ((d.getElementById(ids.ape) || {}).value || ''));
-    var editando = txt((d.getElementById(ids.id) || {}).value) || txt(w.editingPatientId || '');
+    var editando = txt((d.getElementById(ids.id) || {}).value) || idPacienteEnEdicion();
     var ya = listaPacientes().filter(function (p) {
       var pid = txt(p.id_paciente || p.id);
       if (editando && pid === editando) return false;
@@ -1041,7 +1047,7 @@
       setTimeout(function () {
         ['iasynLopdp_pModal', 'iasynLopdp_secPac'].forEach(function (id) {
           var c = d.getElementById(id); if (!c) return;
-          var editando = (id === 'iasynLopdp_pModal') ? !!w.editingPatientId : !!txt((d.getElementById('secPacId') || {}).value);
+          var editando = (id === 'iasynLopdp_pModal') ? !!idPacienteEnEdicion() : !!txt((d.getElementById('secPacId') || {}).value);
           c.checked = editando;
         });
       }, 120);
@@ -1479,7 +1485,7 @@
  * REGLA al subir cualquier versión: cambiar version.json + IASYN_VERSION (aquí abajo) + ?v= de iasyn-capa.js en las pantallas. */
 (function (w, d) {
   'use strict';
-  var IASYN_VERSION = '2.30.2';
+  var IASYN_VERSION = '2.30.3';
   w.IASYN_VERSION = IASYN_VERSION;
   if (!w.fetch || w.__iasynActualizador) return; w.__iasynActualizador = true;
   function mayor(a, b) {

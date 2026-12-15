@@ -4888,7 +4888,7 @@
 </div>
 
 <script src="iasyn-config.js?v=2.16.0"></script>
-<script src="iasyn-capa.js?v=2.30.2"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.30.3"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
 const MODO_LAB = true;
 
@@ -14754,6 +14754,128 @@ if(typeof showScreen==='function'){
   setInterval(pintar, 30000);
   [3000, 8000, 15000].forEach(function(ms){ setTimeout(pintar, ms); }); /* 2.8.1: cuando ya cargaron los pacientes */
   window.iasynAtencionesAbiertas = { contar: function(){ return abiertas().length; }, pintar: pintar, abrir: abrirVentana };
+})();
+</script>
+<script>
+/* ============================================================
+   IASYN 2 · 2.30.3 | HISTORIA EXISTENTE = MODO EDICIÓN SEGURO V1 — BLOQUE AGREGADO
+   (misma idea que AUROSANAX 1.14.3, adaptada a IASYN 2)
+   Problema: al entrar por Paciente, Agenda o la lista, un paciente que YA tiene
+   historia quedaba en «modo nueva» (botón «Guardar historia», antecedentes vacíos).
+   Al guardar, el ERP abría la historia en modo edición, BORRABA lo escrito y
+   limpiaba la atención: no se guardaba nada.
+   Ahora, por cualquier entrada:
+   - si el paciente tiene UNA sola historia, queda en modo edición desde el inicio
+     («Actualizar historia») y se cargan sus antecedentes guardados (solo si el
+     médico todavía no escribió nada en Antecedentes);
+   - al guardar en «modo nueva» con historia existente, se pasa a modo edición
+     SIN recargar ni limpiar: se guarda lo escrito y la atención se mantiene.
+   Controles: la historia debe ser del paciente elegido; si la atención activa
+   es de otro paciente u otra historia, o hay 2+ historias, no hace nada (camino
+   de antes). No toca: firma, receta, script, hoja, otros módulos.
+   Para deshacer: quitar este bloque.
+============================================================ */
+(function(){
+  'use strict';
+  if(window.__IASYN_HC_MODO_EDICION_SEGURO_V1__) return;
+  window.__IASYN_HC_MODO_EDICION_SEGURO_V1__ = true;
+
+  function t(v){ return String(v == null ? '' : v).trim(); }
+  function idEdicion(){
+    try{ if(typeof editingHistoryId !== 'undefined' && editingHistoryId) return t(editingHistoryId); }catch(_e){}
+    return t(window.editingHistoryId);
+  }
+  function ponerEdicion(id){
+    try{ editingHistoryId = id; }catch(_e){}
+    window.editingHistoryId = id;
+  }
+  function historias(){
+    try{ if(typeof historiasClinicas !== 'undefined' && Array.isArray(historiasClinicas)) return historiasClinicas; }catch(_e){}
+    return [];
+  }
+  function pacienteElegido(){
+    var s = document.getElementById('hcPacienteSelect');
+    return t(s && s.value);
+  }
+  function historiaUnica(idPac){
+    var hs = historias().filter(function(h){ return h && t(h.id_paciente || h.paciente_id) === idPac && t(h.id_historia); });
+    return hs.length === 1 ? hs[0] : null;
+  }
+
+  /* ¿El médico ya escribió algo en Antecedentes para este paciente? */
+  var escrito = { paciente: '', sucio: false };
+  document.addEventListener('input', function(ev){
+    var panel = ev.target && ev.target.closest && ev.target.closest('#hc_antecedentes');
+    if(panel){ escrito.sucio = true; escrito.paciente = pacienteElegido(); }
+  }, true);
+
+  function asegurar(cargar){
+    var idPac = pacienteElegido();
+    if(!idPac) return false;
+    if(idEdicion()) return false; /* ya está en modo edición */
+    var h = historiaUnica(idPac);
+    if(!h) return false;
+    var idH = t(h.id_historia);
+
+    /* La atención activa debe ser de este mismo paciente e historia. */
+    try{
+      var a = typeof window.getAtencionActiva === 'function' ? window.getAtencionActiva() : null;
+      if(a){
+        if(t(a.id_paciente) && t(a.id_paciente) !== idPac) return false;
+        if(t(a.id_historia) && t(a.id_historia) !== idH) return false;
+      }
+    }catch(_e){}
+
+    ponerEdicion(idH);
+    window.auroHistoriaSeleccionadaId = idH;
+    window.historiaActual = h;
+    window.currentHistoria = h;
+    window.auroModoAperturaHistoria = 'existente';
+    window.auroPacienteHistoriaNuevaId = '';
+
+    var yaEscribio = escrito.sucio && escrito.paciente === idPac;
+    if(cargar && !yaEscribio && typeof window.auroCargarAntecedentesCompletosGuardados === 'function'){
+      try{ window.auroCargarAntecedentesCompletosGuardados(h); }catch(_e){}
+    }
+    try{ if(typeof window.auroPlanActualizarBotonesHistoria === 'function') window.auroPlanActualizarBotonesHistoria(); }catch(_e){}
+    return true;
+  }
+  window.iasynHistoriaAsegurarModoEdicionSeguro = asegurar;
+
+  /* 1) Al elegir paciente (lista, Paciente, Agenda…): después de la carga normal. */
+  var selOriginal = window.seleccionarPacienteHistoria;
+  if(typeof selOriginal === 'function'){
+    window.seleccionarPacienteHistoria = function(){
+      var antes = pacienteElegido();
+      if(antes !== escrito.paciente){ escrito.sucio = false; escrito.paciente = antes; }
+      var r = selOriginal.apply(this, arguments);
+      setTimeout(function(){
+        if(pacienteElegido() === antes) asegurar(true);
+      }, 300);
+      return r;
+    };
+  }
+
+  /* 2) Al guardar en «modo nueva» con historia existente: modo edición sin recargar ni limpiar.
+        Corre ANTES que todo (clic en captura) y también si se llama por código. */
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest && ev.target.closest('button[onclick*="guardarHistoriaClinicaERP"]');
+    if(!b) return;
+    try{ if(!idEdicion()) asegurar(false); }catch(_e){}
+  }, true);
+  function envolverGuardar(){
+    var actual = window.guardarHistoriaClinicaERP;
+    if(typeof actual !== 'function' || actual.__iasynModoEdicionSeguroV1) return;
+    var envuelto = function(){
+      try{ if(!idEdicion()) asegurar(false); }catch(_e){}
+      return actual.apply(this, arguments);
+    };
+    Object.keys(actual).forEach(function(k){ try{ envuelto[k] = actual[k]; }catch(_e){} });
+    envuelto.__iasynModoEdicionSeguroV1 = true;
+    window.guardarHistoriaClinicaERP = envuelto;
+  }
+  envolverGuardar();
+  window.addEventListener('load', function(){ setTimeout(envolverGuardar, 1500); });
 })();
 </script>
 </body>
