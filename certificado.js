@@ -879,6 +879,8 @@ async function cargarFirmasCertificados(idAtencion, token=state.token){
     /* IASYN backend devuelve {success, documentos:[...], total, documento}.
        Compatibilidad adicional con respuestas legacy en registros/data. */
     const lista=Array.isArray(r?.documentos) ? r.documentos : arr(r);
+    /* 2.32.0: se anota que ya se sabe qué certificados de esta atención están firmados (solo lectura). */
+    if(r && r.success!==false && token===state.token){ try{ (state.firmasConsultadas232||(state.firmasConsultadas232=new Set())).add(txt(idAtencion)); }catch(_e){} }
     lista.forEach(f=>{
       const id=txt(f.id_documento_origen||f.id_certificado);
       const tipo=txt(f.tipo_documento).toUpperCase();
@@ -931,7 +933,47 @@ async function cargarHistorial(id, token=state.token){
     .catch(()=>{});
 }
 
+/* 2.32.0 (idea AUROSANAX 1.14.12 y 1.14.13) · REGLA DEL DUEÑO: ¿crear un certificado NUEVO
+   en vez de escribir encima?
+   - Certificado FIRMADO, o con la firma en curso → nuevo (su PDF firmado ya no coincidiría).
+   - Si todavía no se confirmó qué certificados están firmados (la consulta tarda o falló) → nuevo.
+   - Atención abierta (no finalizada) → se corrige encima, como siempre.
+   - Atención finalizada hoy o ayer → se corrige encima. Finalizada hace 2+ días (o sin fecha) → nuevo.
+   El nuevo sale con la fecha de hoy y lleva detalle_json.reemplaza_a; el anterior queda intacto.
+   Solo LEE el estado de firma; no toca la firma ni el motor.
+   Freno sin publicar: localStorage iasyn_cert_sobrescribir = 1 (siempre como antes). */
+function certCrearNuevo232(){
+  const id=txt(state.editandoId);
+  if(!id) return false;
+  try{ if(localStorage.getItem('iasyn_cert_sobrescribir')==='1') return false; }catch(_e){}
+  const c=state.contexto||contexto();
+  const idAt=txt(state.idAtencion||c.id);
+  if(!(state.firmasConsultadas232 && state.firmasConsultadas232.has(idAt))) return true;
+  if(state.firmasPorDocumento[id]) return true;
+  if(state.firmando && txt(state.firmaDocumentoId)===id) return true;
+  const a=c.atencion||{};
+  const est=norm(a.estado_atencion||a.estado||a.estado_consulta);
+  if(!/(finaliz|cerrad|terminad|complet|atendid)/.test(est)) return false;
+  const dia=diaDe(c.fechaAtencion);
+  if(!dia) return true;
+  const h=hoy().split('-').map(Number);
+  const ay=new Date(Date.UTC(h[0],h[1]-1,h[2]-1));
+  const ayer=isNaN(ay)?'':ay.toISOString().slice(0,10);
+  return !(ayer && dia>=ayer);
+}
+/* 2.32.0: el botón dice lo que realmente va a pasar. */
+function actualizarBotonGuardar232(){
+  try{
+    const g=document.getElementById('acGuardar');
+    if(!g) return;
+    const nuevoCert=certCrearNuevo232();
+    g.textContent=nuevoCert?'Guardar como certificado nuevo':'Emitir / Guardar certificado';
+    g.title=nuevoCert?'Se crea otro certificado con la fecha de hoy. El anterior (firmado o de una atención pasada) se conserva sin cambios.':'';
+  }catch(_e){}
+}
+
 function renderHistorial(){
+  actualizarBotonGuardar232();
   const b=document.getElementById('acHistorial');
   if(!b) return;
 
@@ -940,9 +982,15 @@ function renderHistorial(){
     return;
   }
 
+  const reemplazados=new Map(); /* 2.32.0: id anterior → id nuevo */
+  state.certificados.forEach(x=>{ const r=txt(parse(x.detalle_json).reemplaza_a); if(r) reemplazados.set(r,txt(x.id_certificado)); });
   b.innerHTML=[...state.certificados].reverse().map(c=>{
     const d=parse(c.detalle_json);
     const id=txt(c.id_certificado);
+    const porNuevo=reemplazados.get(id)||'';
+    const marcaR=porNuevo
+      ? `<div style="margin-top:4px;font-size:12px;color:#8a6d00;font-weight:650">Reemplazado por ${esc(porNuevo)} · se conserva como respaldo</div>`
+      : (txt(d.reemplaza_a)?`<div style="margin-top:4px;font-size:12px;color:#1f7a4d;font-weight:650">Nuevo · reemplaza a ${esc(d.reemplaza_a)}</div>`:'');
     const firmado=state.firmasPorDocumento[id];
     const esProceso=state.firmando && txt(state.firmaDocumentoId)===id;
     const preparando=esProceso && !txt(state.firmaSolicitudId);
@@ -964,11 +1012,12 @@ function renderHistorial(){
       ? `<button class="ac-btn ac-firma-cancelar" data-accancelarfirma="${esc(id)}">Cancelar firma</button>`
       : '';
 
-    return `<div class="ac-item">
+    return `<div class="ac-item"${porNuevo?' style="opacity:.72"':''}>
       <div class="ac-item-top">
         <div>
           <b>${esc(c.tipo_certificado||d.tipo_certificado||'Certificado')}</b>
           <div class="ac-meta">${esc(fechaVisual(c.fecha_emision||d.fecha_emision))} · ${esc(id)}</div>
+          ${marcaR}
           <div style="margin-top:5px">${estado}</div>
         </div>
         <div class="ac-actions" style="margin-top:0;justify-content:flex-end">
@@ -1115,10 +1164,21 @@ async function guardar(){
       if(rei===false){ msg('warn','No se volvió a emitir el certificado: falta el motivo. Lo escrito sigue en pantalla.'); return; }
       if(typeof rei==='string') data.detalle_json=rei;
     }
-    const r=await post(state.editandoId?'editarCertificado':'guardarCertificado',data);
+    /* 2.32.0: firmado o de una atención pasada → certificado NUEVO; el anterior queda intacto. */
+    let reemplazaA='';
+    if(certCrearNuevo232()){
+      reemplazaA=txt(state.editandoId);
+      const dn=parse(data.detalle_json);
+      dn.fecha_emision=hoy();
+      dn.reemplaza_a=reemplazaA;
+      data.detalle_json=JSON.stringify(dn);
+      data.fecha_emision=hoy();
+      delete data.id_certificado;
+    }
+    const r=await post(state.editandoId&&!reemplazaA?'editarCertificado':'guardarCertificado',data);
     if(r?.success===false) throw Error(r.message||'No se pudo guardar.');
-    state.editandoId=txt(r.id||r.id_certificado||data.id_certificado);
-    msg('ok','Certificado guardado correctamente.');
+    state.editandoId=txt(r.id||r.id_certificado||(reemplazaA?'':data.id_certificado));
+    msg('ok',reemplazaA?('Certificado nuevo guardado. El anterior ('+reemplazaA+') se conserva sin cambios.'):'Certificado guardado correctamente.');
     try{ if(txt(window.getIdAtencionActiva?.())===txt(c.id)) document.dispatchEvent(new CustomEvent('aurosanax:certificado-guardado',{detail:{id_atencion:txt(c.id),contexto_epoch:window.getContextoAtencionEpoch?.(),confirmado:true}})); }catch(_e){} /* IASYN2 VOZ V1: solo aviso, tras respuesta OK */
     await cargarHistorial(c.id);
     actualizarControlesFirma();
@@ -1161,6 +1221,7 @@ function abrir(id){
 
   msg('ok','Certificado cargado para revisión.');
   actualizarControlesFirma();
+  actualizarBotonGuardar232();
   /* Estado visual inmediato; no reconstruir historial ni consultar servidor. */
   document.querySelectorAll('[data-aceditar]').forEach(b=>{
     const elegido=txt(b.dataset.aceditar)===txt(id);
@@ -1196,6 +1257,7 @@ function nuevo(){
   state.firmaSolicitudId='';
   state.firmaDocumentoId='';
   actualizarControlesFirma();
+  actualizarBotonGuardar232();
   msg('','');
 }
 

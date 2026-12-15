@@ -252,6 +252,8 @@
     if(n === 'PLAN') return 'Plan terapéutico';
     if(n === 'RECETA') return 'Receta';
     if(n === 'HISTORIA_CLINICA') return 'Historia clínica';
+    if(n === 'CERTIFICADO') return 'Certificado';          /* 2.32.0 (SCRIB 41) */
+    if(n === 'RECOMENDACION') return 'Recomendación';      /* 2.32.0 (SCRIB 41) */
     return texto(valor) || '—';
   }
 
@@ -262,6 +264,7 @@
     if(n === 'EMISION') return 'Emisión';
     if(n === 'CORRECCION') return 'Corrección';
     if(n === 'ENMIENDA') return 'Enmienda';
+    if(n === 'REEMISION') return 'Reemisión';              /* 2.32.0 (SCRIB 41) */
     return texto(valor) || '—';
   }
 

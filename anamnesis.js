@@ -3126,7 +3126,11 @@ Función:
       }
 
       state.cacheAtenciones[idAtencion] = auroClonarAnamnesis(data);
-      state.firmaPersistidaPorAtencion[idAtencion] = auroFirmaAnamnesis(data);
+      /* 2.32.0 (idea AUROSANAX 1.14.14): si lo que se muestra NO vino de Google (solo la copia de
+         este equipo), no se marca como guardado: así el siguiente guardado sí lo envía.
+         Freno: localStorage iasyn_dictado_guardar_cada_frase = 1 (vuelve a lo anterior). */
+      state.firmaPersistidaPorAtencion[idAtencion] =
+        (remoto || iasynDictadoComoAntes232()) ? auroFirmaAnamnesis(data) : '';
 
       const cacheLocal = auroLeerCacheAnamnesisLocal();
       cacheLocal[idAtencion] = auroClonarAnamnesis(data);
@@ -3311,7 +3315,18 @@ Función:
           auroTokenContextoValido(token, false)) {
         state.cambiosUsuarioPorAtencion[idAtencionActual] = false;
       }
-    }, 700);
+    }, iasynEsperaGuardadoAnamnesis232());
+  }
+
+  /* 2.32.0 (idea AUROSANAX 1.14.14): lo escrito a mano se guarda solo 2 s después del último
+     cambio (antes 0,7 s), para no guardar a mitad de una serie de clics.
+     Freno: localStorage iasyn_anamnesis_espera_corta = 1 (vuelve a 0,7 s). */
+  function iasynEsperaGuardadoAnamnesis232() {
+    try { if (localStorage.getItem('iasyn_anamnesis_espera_corta') === '1') return 700; } catch (_) {}
+    return 2000;
+  }
+  function iasynDictadoComoAntes232() {
+    try { return localStorage.getItem('iasyn_dictado_guardar_cada_frase') === '1'; } catch (_) { return false; }
   }
 
   /*
