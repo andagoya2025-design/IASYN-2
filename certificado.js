@@ -182,6 +182,27 @@ function hoy(){
   return `${p.year}-${p.month}-${p.day}`;
 }
 
+/* 2.31.0 · Fechas: día de la atención (hora de Ecuador) y base del reposo */
+function diaDe(v){
+  const s=txt(v);
+  if(/^\d{4}-\d{2}-\d{2}T/.test(s)&&/(Z|[+-]\d{2}:?\d{2})$/.test(s)){
+    const d=new Date(s);
+    if(!isNaN(d)){
+      try{
+        const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Guayaquil',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).reduce((a,x)=>{a[x.type]=x.value;return a;},{});
+        return `${p.year}-${p.month}-${p.day}`;
+      }catch(_e){}
+    }
+  }
+  const m=s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m?m[1]:'';
+}
+function fechaBase(){
+  let c=null;
+  try{ c=state.contexto||contexto(); }catch(_e){}
+  return diaDe(c&&c.fechaAtencion)||hoy();
+}
+
 function sumarDias(f,dias){
   const m=txt(f).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if(!m) return '';
@@ -547,7 +568,7 @@ function html(){
                 <option>Certificado prequirúrgico</option>
               </select>
             </div>
-            <div class="ac-field"><label>Fecha de emisión</label><input id="acFecha" type="date"></div>
+            <div class="ac-field"><label>Fecha de emisión</label><input id="acFecha" type="date" readonly title="Fecha de emisión automática: se pone sola el día en que se guarda." style="background:#f8fafc;cursor:default"></div>
             <div class="ac-field"><label>Días de reposo</label><input id="acDias" type="number" min="0" max="365" value="0"></div>
             <div class="ac-field"><label>Tipo de contingencia</label>
               <select id="acContingencia">
@@ -561,7 +582,7 @@ function html(){
               </select>
             </div>
             <div class="ac-field"><label>Reposo desde</label><input id="acDesde" type="date"></div>
-            <div class="ac-field"><label>Reposo hasta</label><input id="acHasta" type="date" readonly></div>
+            <div class="ac-field"><label>Reposo hasta</label><input id="acHasta" type="date"></div>
 
             <div class="ac-field full">
               <label>Diagnósticos de esta atención</label>
@@ -682,19 +703,70 @@ function msg(t,s){
 function v(id){return txt(document.getElementById(id)?.value);}
 function sv(id,x){const e=document.getElementById(id);if(e)e.value=x??'';}
 
+/* 2.31.0 · Reposo: días o fecha «hasta» (se calcula la otra) y tipos sin reposo */
+function certSinReposo(t){ return /asistencia|prequir/i.test(txt(t)); }
+function certMaternidad(){ return /maternidad/i.test(v('acContingencia')); }
+function desdeValido(x){
+  const base=fechaBase();
+  const d=diaDe(x)||base;
+  return (d<base && !certMaternidad())?base:d;
+}
+function aplicarTipoCert(limpiar){
+  const sin=certSinReposo(v('acTipo'));
+  ['acDias','acDesde','acHasta','acContingencia'].forEach(id=>{
+    const e=document.getElementById(id); if(!e) return;
+    e.disabled=sin;
+    e.title=sin?'No aplica a este tipo de certificado.':'';
+  });
+  if(sin && limpiar){ sv('acDias','0'); sv('acDesde',''); sv('acHasta',''); sv('acContingencia',''); }
+  const desde=document.getElementById('acDesde');
+  if(desde){ if(!certMaternidad()) desde.min=fechaBase(); else desde.removeAttribute('min'); }
+}
+function hastaCambio(){
+  const hasta=diaDe(v('acHasta'));
+  if(!hasta){ calcularHasta(); return; }
+  const desde=desdeValido(v('acDesde'));
+  if(v('acDesde')!==desde) sv('acDesde',desde);
+  if(hasta<desde){
+    msg('warn','El reposo no puede terminar antes de empezar ('+fechaVisual(desde)+').');
+    calcularHasta();
+    return;
+  }
+  const a=desde.split('-').map(Number), b=hasta.split('-').map(Number);
+  const dias=Math.round((Date.UTC(b[0],b[1]-1,b[2])-Date.UTC(a[0],a[1]-1,a[2]))/864e5)+1;
+  sv('acDias',String(Math.min(365,dias)));
+  calcularHasta();
+  msg('','');
+}
+
 function eventos(){
-  document.getElementById('acDias')?.addEventListener('input',()=>{
-    const d=Number(v('acDias')||0);
-    if(d>0 && !v('acDesde')) sv('acDesde',v('acFecha')||hoy());
+  aplicarTipoCert(false);
+  document.getElementById('acTipo')?.addEventListener('change',()=>{ aplicarTipoCert(true); msg('',''); calcularHasta(); });
+  document.getElementById('acHasta')?.addEventListener('change',hastaCambio);
+  document.getElementById('acContingencia')?.addEventListener('change',()=>{
+    aplicarTipoCert(false);
+    if(Number(v('acDias')||0)>0 && v('acDesde')){
+      const ok=desdeValido(v('acDesde'));
+      if(ok!==v('acDesde')){ sv('acDesde',ok); msg('warn','El reposo empieza el día de la consulta ('+fechaVisual(ok)+') o después.'); }
+    }
     calcularHasta();
   });
-  document.getElementById('acDesde')?.addEventListener('change',calcularHasta);
-  document.getElementById('acFecha')?.addEventListener('change',()=>{
-    if(Number(v('acDias')||0)>0){
-      sv('acDesde',v('acFecha')||hoy());
-      calcularHasta();
-    }
+  document.getElementById('acDias')?.addEventListener('input',()=>{
+    const d=Number(v('acDias')||0);
+    if(d>0 && !v('acDesde')) sv('acDesde',fechaBase());
+    calcularHasta();
   });
+  document.getElementById('acDesde')?.addEventListener('change',()=>{
+    const base=fechaBase();
+    if(v('acDesde')&&v('acDesde')<base&&v('acContingencia')!=='Maternidad'){
+      sv('acDesde',base);
+      msg('warn','El reposo empieza el día de la consulta ('+fechaVisual(base)+') o después.');
+    }else{
+      msg('','');
+    }
+    calcularHasta();
+  });
+  /* 2.31.0: la fecha de emisión ya no mueve el reposo; el reposo sale del día de la atención */
   document.getElementById('acGuardar')?.addEventListener('click',guardar);
   document.getElementById('acVista')?.addEventListener('click',()=>vista(false));
   document.getElementById('acImprimir')?.addEventListener('click',()=>vista(true));
@@ -746,7 +818,7 @@ function abrirEditorAmpliado(id){
 
 function calcularHasta(){
   const d=Number(v('acDias')||0);
-  const f=v('acDesde')||v('acFecha')||hoy();
+  const f=v('acDesde')||fechaBase();
   if(d>0){
     if(!v('acDesde')) sv('acDesde',f);
     sv('acHasta',sumarDias(f,d));
@@ -960,7 +1032,7 @@ function datos(){
   const a=c.atencion||{};
   const fecha=v('acFecha')||hoy();
   const dias=Number(v('acDias')||0);
-  const desde=v('acDesde')||(dias?fecha:'');
+  const desde=v('acDesde')||(dias?fechaBase():'');
   const hasta=v('acHasta')||(dias?sumarDias(desde,dias):'');
 
   const paciente=snapshotPaciente(c);
@@ -1020,6 +1092,7 @@ async function guardar(){
   if(!c.id) return msg('warn','Seleccione una atención antes de emitir el certificado.');
   if(c.bloqueada) return msg('warn','La atención está anulada, cancelada o archivada.');
 
+  sv('acFecha',hoy()); /* 2.31.0: la emisión es el día en que se guarda */
   const data=datos();
   if(!data.nombre_paciente) return msg('warn','No se pudo identificar al paciente de la atención.');
   if(!data.id_medico) return msg('warn','La atención seleccionada no tiene un médico responsable identificado.');
@@ -1029,6 +1102,19 @@ async function guardar(){
   if(b) b.disabled=true;
 
   try{
+    /* 2.31.0: si se vuelve a emitir un certificado de OTRO día, se pide el motivo (queda dentro del documento). */
+    if(state.editandoId){
+      let rei=null;
+      try{
+        const reg=(state.certificados||[]).find(x=>txt(x.id_certificado)===txt(state.editandoId));
+        if(reg&&typeof window.iasynMotivoReemision==='function'){
+          const dprev=parse(reg.detalle_json);
+          rei=await window.iasynMotivoReemision({tipo:'certificado',art:'el',este:'Este',diaCrudo:reg.fecha_emision||dprev.fecha_emision,detallePrevio:dprev,detalleNuevo:data.detalle_json});
+        }
+      }catch(_e){ rei=null; }
+      if(rei===false){ msg('warn','No se volvió a emitir el certificado: falta el motivo. Lo escrito sigue en pantalla.'); return; }
+      if(typeof rei==='string') data.detalle_json=rei;
+    }
     const r=await post(state.editandoId?'editarCertificado':'guardarCertificado',data);
     if(r?.success===false) throw Error(r.message||'No se pudo guardar.');
     state.editandoId=txt(r.id||r.id_certificado||data.id_certificado);
@@ -1052,11 +1138,12 @@ function abrir(id){
   state.editandoId=txt(c.id_certificado);
 
   sv('acTipo',c.tipo_certificado||d.tipo_certificado);
-  sv('acFecha',c.fecha_emision||d.fecha_emision);
+  sv('acFecha',diaDe(c.fecha_emision||d.fecha_emision)||c.fecha_emision||d.fecha_emision); /* 2.31.0: la hoja da «…T05:00:00Z» y el campo de fecha quedaba vacío */
   sv('acDias',d.dias_reposo??0);
   sv('acContingencia',d.contingencia);
   sv('acDesde',d.reposo_desde);
   sv('acHasta',d.reposo_hasta);
+  aplicarTipoCert(false);
   sv('acContacto',d.contacto);
   sv('acEmpresa',d.institucion_empresa);
   sv('acResumen',d.resumen_clinico);
@@ -1099,6 +1186,7 @@ function nuevo(){
   sv('acContingencia','');
   sv('acDesde','');
   sv('acHasta','');
+  aplicarTipoCert(false);
 
   document.querySelectorAll('[data-acdx]').forEach(x=>x.checked=true);
 

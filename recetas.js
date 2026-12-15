@@ -165,6 +165,25 @@
     return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
   }
 
+  /* 2.31.0 · Fechas (idea AUROSANAX 1.14.4): día guardado (YYYY-MM-DD, hora de Ecuador).
+     La hoja puede entregar «2026-12-11T05:00:00.000Z»; el campo date no lo acepta y quedaba vacío. */
+  function auroRecetaFechaDia_(v){
+    const s = String(v || '').trim();
+    if(!s) return '';
+    if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if(/^\d{4}-\d{2}-\d{2}T/.test(s) && /(Z|[+-]\d{2}:?\d{2})$/.test(s)){
+      const d = new Date(s);
+      if(!isNaN(d)){
+        try{ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Guayaquil',year:'numeric',month:'2-digit',day:'2-digit'}).format(d); }catch(_e){}
+      }
+    }
+    const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+    if(m) return m[1];
+    const m2 = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if(m2) return m2[3] + '-' + m2[2] + '-' + m2[1];
+    return '';
+  }
+
   function fechaHoraVisual(){
     const d = new Date();
     return d.toLocaleString('es-EC', {
@@ -3193,7 +3212,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
       id_atencion: obtenerIdAtencionActivaSeguro(),
       diagnosticos: auroRecetaDiagnosticosActualesSincronos(obtenerIdAtencionActivaSeguro()),
       paciente: paciente || {},
-      fecha: val('recFecha') || fechaHoyReceta(),
+      fecha: fechaHoyReceta(), /* 2.31.0: emisión = día en que se guarda/firma (automática) */
       medico: obtenerNombreMedicoReal(),
       id_medico: obtenerIdMedicoReal(),
       codigo_medico: obtenerCodigoCortoMedico(),
@@ -5638,7 +5657,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
     recetaModoTrabajo = 'edicion';
     recetaEditandoId = receta.id_receta || receta.id || '';
     recetaAtencionActualId = receta.id_atencion || obtenerIdAtencionActivaSeguro() || '';
-    setVal('recFecha', receta.fecha_receta || receta.fecha || fechaHoyReceta());
+    setVal('recFecha', auroRecetaFechaDia_(receta.fecha_receta || receta.fecha) || fechaHoyReceta()); /* 2.31.0 */
     setVal('recMedico', receta.medico || obtenerNombreMedicoReal());
     setVal('recCie10', receta.diagnostico_cie10 || receta.cie10 || '');
     setVal('recEstado', receta.estado || 'Emitida');

@@ -157,7 +157,7 @@ No guarda datos, no usa Apps Script ni Google Sheets.
   }
 
   function instalar(campo){
-    if(!campoPermitido(campo) || campo.dataset.iasynDictadoClinico === '1') return;
+    if(campo.dataset.iasynDictadoClinico === '1' || !campoPermitido(campo)) return; /* 2.31.0: primero la marca (más barato) */
     campo.dataset.iasynDictadoClinico = '1';
     campo.setAttribute('lang','es-EC');
 
@@ -188,9 +188,20 @@ No guarda datos, no usa Apps Script ni Google Sheets.
     estilos();
     escanear();
 
+    /* 2.31.0 · velocidad (idea AUROSANAX 1.14.6): la revisión de campos se junta en una sola
+       vez por cuadro de pantalla (antes corría en cada cambio de la página).
+       Mismo resultado. El corte por «salir del módulo» sigue siendo inmediato.
+       Freno: localStorage iasyn_dictado_sin_juntar = 1 */
+    let revisionPendiente = false;
+    let juntar = true;
+    try{ juntar = localStorage.getItem('iasyn_dictado_sin_juntar') !== '1'; }catch(_e){}
+    const programar = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : (fn => setTimeout(fn, 16));
     const obs = new MutationObserver(() => {
-      escanear();
       if(state.listening && state.target && !esVisible(state.target)) detener('Dictado detenido al salir del módulo.');
+      if(!juntar){ escanear(); return; }
+      if(revisionPendiente) return;
+      revisionPendiente = true;
+      programar(() => { revisionPendiente = false; try{ escanear(); }catch(_e){} });
     });
     obs.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden','aria-hidden']});
 

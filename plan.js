@@ -3088,7 +3088,11 @@ function renderMedicamentosPlanTabla(){
             <tr>
               <td>${escapeHtmlPlan(m.med)}</td>
               <td>${escapeHtmlPlan(m.pres)}</td>
-              <td><span class="auro-plan-via-chip">${escapeHtmlPlan(auroPlanNombreViaCompleta(m.via))}</span></td><td>${
+              <td>${
+                  (String(m.via || '').trim() || String((window.auroConfiguracionCentro || {}).receta_avisos || '').toUpperCase() === 'NO')
+                      ? `<span class="auro-plan-via-chip">${escapeHtmlPlan(auroPlanNombreViaCompleta(m.via))}</span>`
+                      : '<span class="auro-plan-pendiente" title="Falta la vía de administración (la norma de la receta la pide). Elíjala al editar el medicamento.">Falta vía</span>'
+              }</td><td>${
                   String(m.cantidad || '').trim()
                       ? escapeHtmlPlan(m.cantidad)
                       : '<span class="auro-plan-pendiente" title="Complete la cantidad antes de emitir la receta">Pendiente</span>'

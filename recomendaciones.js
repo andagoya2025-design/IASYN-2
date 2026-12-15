@@ -889,11 +889,23 @@
       'hcSeguimiento'
     ];
 
+    /* 2.31.0 (idea AUROSANAX 1.14.4): solo si el Plan visible es de la MISMA atención;
+       una fecha va a «Próxima cita / control» (antes se copiaba como texto en «Motivo»). */
+    const idCtx2310=txt((state.contexto||contextoAtencion())?.id);
+    const idPlan2310=txt(window.planState?.atencionActual);
+    if(!idCtx2310||!idPlan2310||idCtx2310!==idPlan2310) return false;
+
     for(const id of candidatos){
       const el=document.getElementById(id);
       const valor=txt(el?.value || el?.textContent);
       if(!valor) continue;
 
+      const dia2310=/^\d{4}-\d{2}-\d{2}/.test(valor)?valor.slice(0,10):'';
+      if(dia2310){
+        if(getValue('auroRecProximaCita')) return false;
+        setValue('auroRecProximaCita',dia2310);
+        return true;
+      }
       setValue('auroRecMotivoControl',valor);
       return true;
     }
@@ -1612,6 +1624,24 @@
 
     try{
       const data=datosGuardar(ctx,detalle);
+      /* 2.31.0: si se vuelve a guardar una recomendación de OTRO día, se pide el motivo (queda dentro del documento). */
+      try{
+        const idRei=txt(data.id_recomendacion);
+        if(idRei && txt(data.forzar_nueva_recomendacion).toUpperCase()!=='SI' && typeof window.iasynMotivoReemision==='function'){
+          const reg=(state.registro && txt(state.registro.id_recomendacion)===idRei)
+            ? state.registro
+            : (state.registros||[]).find(x=>txt(x&&x.id_recomendacion)===idRei);
+          if(reg){
+            const dprev=parseDetalle(reg.detalle_json);
+            const rei=await window.iasynMotivoReemision({tipo:'recomendación',art:'la',este:'Esta',diaCrudo:reg.actualizado_en||reg.creado_en,detallePrevio:dprev,detalleNuevo:data.detalle_json});
+            if(rei===false){
+              setMsg('No se volvió a emitir la recomendación: falta el motivo. Lo escrito sigue en pantalla.','info');
+              return;
+            }
+            if(typeof rei==='string') data.detalle_json=rei;
+          }
+        }
+      }catch(_eRei){ /* si falla la revisión, se guarda como siempre */ }
       const r=await apiPost('guardarRecomendacion',data);
 
       if(!guardadoSigueVigente()) return;
