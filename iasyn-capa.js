@@ -407,7 +407,10 @@
     w.fetch = async function (recurso, opciones) {
       var url = typeof recurso === 'string' ? recurso : (recurso && recurso.url) || '';
       if (!esApi(url)) return fetchNativo(recurso, opciones);
+      /* 2.33.0: si la barrita del botón ya muestra este guardado, no sale además la pastilla (un solo aviso). */
+      var conBarrita = !!(opciones && opciones.__iasynBarrita233);
       opciones = Object.assign({}, opciones || {});
+      delete opciones.__iasynBarrita233;
       var metodo = String(opciones.method || 'GET').toUpperCase();
       try {
         if (metodo === 'GET' && typeof recurso === 'string') {
@@ -426,13 +429,14 @@
           /* 3) sin doble clic: el mismo pedido en curso se reutiliza */
           var clave = mostrar ? accion + '|' + opciones.body.length + '|' + opciones.body.slice(0, 400) + opciones.body.slice(-400) : '';
           if (clave && enCurso[clave]) return enCurso[clave].then(function (r) { return r.clone(); });
-          if (mostrar) mostrarGuardando();
+          var pastilla = mostrar && !conBarrita;
+          if (pastilla) mostrarGuardando();
           var promesa = fetchNativo(recurso, opciones);
           if (clave) enCurso[clave] = promesa;
           promesa.then(function (r) {
-            if (mostrar) finGuardando(r.ok || r.type === 'opaque');
+            if (pastilla) finGuardando(r.ok || r.type === 'opaque');
           }, function () {
-            if (mostrar) finGuardando(false);
+            if (pastilla) finGuardando(false);
           }).finally(function () { if (clave) setTimeout(function () { delete enCurso[clave]; }, 800); });
           return clave ? promesa.then(function (r) { return r.clone(); }) : promesa;
         }
@@ -1485,7 +1489,7 @@
  * REGLA al subir cualquier versión: cambiar version.json + IASYN_VERSION (aquí abajo) + ?v= de iasyn-capa.js en las pantallas. */
 (function (w, d) {
   'use strict';
-  var IASYN_VERSION = '2.32.0';
+  var IASYN_VERSION = '2.33.0';
   w.IASYN_VERSION = IASYN_VERSION;
   if (!w.fetch || w.__iasynActualizador) return; w.__iasynActualizador = true;
   function mayor(a, b) {
