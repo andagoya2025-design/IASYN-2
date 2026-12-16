@@ -36,6 +36,7 @@
     var s = txt(v);
     if (!s) return '';
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    if(/^\d{4}-\d{2}-\d{2}T00:00(?::00(?:\.0+)?)?Z$/.test(s) && (function(){ try{ return localStorage.getItem('iasyn_fecha_como_antes')!=='1'; }catch(_f){ return true; } })()) return s.slice(0,10);   /* 2.34.0 (idea AUROSANAX 1.14.10): «AAAA-MM-DDT00:00:00Z» es una fecha SIN hora (medianoche de Greenwich): se toma el día tal cual. Antes restaba 5 h y salía un día antes. Freno: iasyn_fecha_como_antes=1 */
     if (/^\d{4}-\d{2}-\d{2}T/.test(s) && /(Z|[+-]\d{2}:?\d{2})$/.test(s)) {
       var d = new Date(s);
       if (!isNaN(d)) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); } catch (_e) {} }

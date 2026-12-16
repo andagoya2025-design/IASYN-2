@@ -57,6 +57,10 @@ No guarda datos, no usa Apps Script ni Google Sheets.
       .iasyn-dictado-status{font-size:12px;color:#6b7280}
       .iasyn-dictado-status.activo{color:#b91c1c;font-weight:700}
       .iasyn-dictado-status.listo{color:#15803d;font-weight:700}
+      .iasyn-ampliar-btn{border:1px solid #d1d5db;background:#fff;color:#374151;border-radius:10px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer}
+      .iasyn-ampliar-btn:hover{background:#f9fafb}
+      textarea.iasyn-campo-ampliado{min-height:62vh!important;height:62vh;font-size:16px!important;line-height:1.65!important;resize:vertical}
+      @media print{.iasyn-ampliar-btn{display:none!important}}
     `;
     document.head.appendChild(st);
   }
@@ -269,7 +273,28 @@ No guarda datos, no usa Apps Script ni Google Sheets.
       iniciar(campo, btn);
     });
 
-    wrap.append(btn,status);
+    /* 2.34.0 (idea AUROSANAX 1.14.15): «Ampliar campo». El mismo campo se agranda ahí mismo
+       (se puede seguir dictando o escribiendo dentro). No guarda nada ni cambia el texto;
+       solo cambia el tamaño. Freno: localStorage iasyn_sin_ampliar_campo = 1 */
+    let sinAmpliar = false;
+    try{ sinAmpliar = localStorage.getItem('iasyn_sin_ampliar_campo') === '1'; }catch(_e){}
+    if(sinAmpliar){ wrap.append(btn,status); campo.insertAdjacentElement('beforebegin',wrap); return; }
+    const amp = document.createElement('button');
+    amp.type = 'button';
+    amp.className = 'iasyn-ampliar-btn';
+    amp.textContent = '⛶ Ampliar campo';
+    amp.addEventListener('click', ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const grande = !campo.classList.contains('iasyn-campo-ampliado');
+      if(grande){ campo.__iasynAltoAntes = campo.style.height || ''; campo.style.height = ''; }
+      else { campo.style.height = campo.__iasynAltoAntes || ''; }
+      campo.classList.toggle('iasyn-campo-ampliado', grande);
+      amp.textContent = grande ? '↙ Reducir campo' : '⛶ Ampliar campo';
+      try{ if(grande) wrap.scrollIntoView({block:'start', behavior:'smooth'}); }catch(_e){}
+      try{ campo.focus({preventScroll:true}); }catch(_e){}
+    });
+
+    wrap.append(btn,amp,status);
     campo.insertAdjacentElement('beforebegin',wrap);
   }
 

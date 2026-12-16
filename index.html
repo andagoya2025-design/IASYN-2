@@ -4888,7 +4888,7 @@
 </div>
 
 <script src="iasyn-config.js?v=2.16.0"></script>
-<script src="iasyn-capa.js?v=2.33.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
+<script src="iasyn-capa.js?v=2.34.0"></script> <!-- IASYN 2.3.0: capa común (sesión, mensajes, marca blanca, privacidad) -->
 <script>
 const MODO_LAB = true;
 
@@ -11777,7 +11777,7 @@ if(typeof showScreen==='function'){
        la etiqueta <script> que carga dictado_clinico.js.
        NO modifica anamnesis.js, guardado, Apps Script ni Sheets.
   ========================================================== -->
-  <script src="dictado_clinico.js?v=2.32.0"></script>
+  <script src="dictado_clinico.js?v=2.34.0"></script>
   <!-- ===== FIN DICTADO CLÍNICO ===== -->
 
   <script src="examenfisico.js?v=2.28.0"></script>
@@ -11785,7 +11785,7 @@ if(typeof showScreen==='function'){
   <script src="cie10_inteligente.js?v=2.4.0"></script>
   <script src="consentimientos.js?v=20260824_1"></script>
   <script src="firma_electronica.js?v=2.18.0"></script>
-  <script src="recetas.js?v=2.31.0"></script>
+  <script src="recetas.js?v=2.34.0"></script>
 
 <script>
 /* =====================================================
@@ -12733,7 +12733,7 @@ if(typeof showScreen==='function'){
 <!-- IASYN 2 2.28.0 · «Pantalla de la consulta» (adaptado de AUROSANAX 1.12.2). Para deshacer: quitar esta línea. -->
 <script src="ajustes_pantalla.js?v=2.28.0"></script>
 <script src="receta_avisos.js?v=2.31.0"></script>
-<script src="reemision_motivo.js?v=2.31.0"></script>
+<script src="reemision_motivo.js?v=2.34.0"></script>
 <script src="boton_progreso.js?v=2.33.0"></script> <!-- IASYN 2.33.0: el botón Guardar/Actualizar se vuelve barrita «Guardando %» hasta «✓ Guardado 100 %» (un solo aviso). Solo visual. Freno: localStorage iasyn_sin_boton_progreso=1. Para deshacer: quitar esta línea. -->
 
 <!-- AUROSANAX - Centro de integración clínica Diagnósticos
@@ -12742,7 +12742,7 @@ if(typeof showScreen==='function'){
 <!-- AUROSANAX - Recomendaciones clínicas por atención -->
 <script src="recomendaciones.js?v=2.31.0"></script>
 <!-- AUROSANAX - Certificados médicos por atención -->
-<script src="certificado.js?v=2.32.0"></script>
+<script src="certificado.js?v=2.34.0"></script>
 <!-- AUROSANAX - Documentos clínicos por atención
      Fallback seguro: si este JS no carga, el panel antiguo de #hc_docs permanece visible. -->
 <script src="documentos.js?v=2.28.0"></script>
@@ -14389,6 +14389,13 @@ if(typeof showScreen==='function'){
     let soloImportantes = false;
     try{ soloImportantes = !!(window.iasynAjustesPantalla && window.iasynAjustesPantalla.soloImportantes()); }catch(_e){ soloImportantes = false; }
     if(soloImportantes && t !== 'error'){ cerrarAviso(); return; }
+
+    /* 2.34.0 · Menos avisos: «Guardando…» y «Guardado» ya se ven en el botón (barrita) y en la
+       línea de estado de abajo; este globo repetía lo mismo. Ahora solo sale para errores e
+       información. Freno: localStorage iasyn_aviso_espejo = 1 (o la barrita apagada) → como antes. */
+    let sinEspejo = false;
+    try{ sinEspejo = localStorage.getItem('iasyn_aviso_espejo') !== '1' && localStorage.getItem('iasyn_sin_boton_progreso') !== '1'; }catch(_e){ sinEspejo = false; }
+    if(sinEspejo && (t === 'saving' || t === 'success')){ cerrarAviso(); return; }
 
     notice.className = 'is-visible is-' + t;
     noticeText.textContent = m;

@@ -185,6 +185,7 @@ function hoy(){
 /* 2.31.0 · Fechas: día de la atención (hora de Ecuador) y base del reposo */
 function diaDe(v){
   const s=txt(v);
+  if(/^\d{4}-\d{2}-\d{2}T00:00(?::00(?:\.0+)?)?Z$/.test(s) && (function(){ try{ return localStorage.getItem('iasyn_fecha_como_antes')!=='1'; }catch(_f){ return true; } })()) return s.slice(0,10);   /* 2.34.0 (idea AUROSANAX 1.14.10): «AAAA-MM-DDT00:00:00Z» es una fecha SIN hora (medianoche de Greenwich): se toma el día tal cual. Antes restaba 5 h y salía un día antes. Freno: iasyn_fecha_como_antes=1 */
   if(/^\d{4}-\d{2}-\d{2}T/.test(s)&&/(Z|[+-]\d{2}:?\d{2})$/.test(s)){
     const d=new Date(s);
     if(!isNaN(d)){
@@ -1231,6 +1232,36 @@ function abrir(id){
     b.setAttribute('aria-pressed',elegido?'true':'false');
   });
   vista(false).catch(e=>msg('error',e.message||'No se pudo actualizar la vista previa.'));
+  avisoGuardado234(true);
+}
+
+/* 2.34.0 (idea AUROSANAX 1.14.12): al ABRIR un certificado, una línea suave arriba de la vista
+   dice que eso es lo que está GUARDADO. Se quita al cambiar algo, al pulsar Vista previa, Nuevo
+   o al guardar. No se imprime (está fuera del documento). Freno: localStorage iasyn_sin_aviso_guardado = 1 */
+function avisoGuardado234(mostrar){
+  try{
+    let a=document.getElementById('acAvisoGuardado234');
+    if(!mostrar){ if(a) a.style.display='none'; return; }
+    if(localStorage.getItem('iasyn_sin_aviso_guardado')==='1') return;
+    const p=document.getElementById('acPreview');
+    if(!p) return;
+    if(!a){
+      a=document.createElement('div');
+      a.id='acAvisoGuardado234';
+      a.setAttribute('role','status');
+      a.style.cssText='margin:0 0 10px;padding:8px 12px;border-radius:12px;background:#f1f5f9;border:1px solid #e2e8f0;color:#334155;font-size:12.5px;font-weight:700';
+      a.innerHTML='📄 Así está <b>guardado</b> este certificado. Si cambia algo arriba, lo verá al <b>Guardar</b> o con <b>Vista previa</b>.';
+      p.insertAdjacentElement('beforebegin',a);
+      const app=document.getElementById('auroCertificadosApp');
+      if(app && !app.__aviso234){
+        app.__aviso234=true;
+        app.addEventListener('input',ev=>{ if(!ev.target.closest('#acPreview')) avisoGuardado234(false); },true);
+        app.addEventListener('change',ev=>{ if(!ev.target.closest('#acPreview')) avisoGuardado234(false); },true);
+        app.addEventListener('click',ev=>{ if(ev.target.closest('#acVista,#acGuardar,#acNuevo')) avisoGuardado234(false); },true);
+      }
+    }
+    a.style.display='block';
+  }catch(_e){}
 }
 
 function nuevo(){
@@ -1258,6 +1289,7 @@ function nuevo(){
   state.firmaDocumentoId='';
   actualizarControlesFirma();
   actualizarBotonGuardar232();
+  avisoGuardado234(false);
   msg('','');
 }
 
