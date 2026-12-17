@@ -3458,15 +3458,48 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
 
   function auroRxEdadMenorTexto(det){
     if(!det || det.anios >= 18) return '';
+    return auroRxEdadTextoConfig(det, auroRxFormatoEdad());
+  }
+
+  /* =====================================================
+     IASYN 2.35.0 · RECETAS Y DOCUMENTOS (idea AUROSANAX 3.6, adaptada)
+     Configuración (receta_documentos.js), claves en la hoja «configuracion»:
+       documentos_edad_formato: ANIOS (por defecto, como siempre) / ANIOS_MESES / COMPLETA
+         · menores de 5 años: siempre años y meses; menores de 1 año: meses (COMPLETA: meses y días).
+       receta_menores_representante: TODOS_MENORES (por defecto, como siempre) / MENORES_12 / NUNCA
+         · MENORES_12: menores de 12 siempre; de 12 a 17 solo si en Pediatría se anotó quién lo acompaña hoy.
+       receta_menores_peso: MENORES_12 (por defecto) / TODOS_MENORES / NUNCA (peso del Examen físico de ESTA atención).
+     Por defecto la receta de un adulto sale IDÉNTICA. Freno: localStorage iasyn_sin_receta_documentos = 1.
+  ===================================================== */
+  function auroRxDocsApagado(){ try{ return localStorage.getItem('iasyn_sin_receta_documentos') === '1'; }catch(_e){ return false; } }
+  function auroRxCfgValor(clave, permitidos, defecto){
+    if(auroRxDocsApagado()) return defecto;
+    const v = String(((window.auroConfiguracionCentro || {})[clave]) || '').trim().toUpperCase();
+    return permitidos.includes(v) ? v : defecto;
+  }
+  function auroRxFormatoEdad(){ return auroRxCfgValor('documentos_edad_formato', ['ANIOS','ANIOS_MESES','COMPLETA'], 'ANIOS'); }
+  function auroRxReglaRepresentante(){ return auroRxCfgValor('receta_menores_representante', ['TODOS_MENORES','MENORES_12','NUNCA'], 'TODOS_MENORES'); }
+  function auroRxReglaPeso(){ return auroRxCfgValor('receta_menores_peso', ['MENORES_12','TODOS_MENORES','NUNCA'], auroRxDocsApagado() ? 'NUNCA' : 'MENORES_12'); }
+  function auroRxEdadTextoConfig(det, formato){
     const pl = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
     if(det.anios === 0){
+      if(formato === 'COMPLETA' && det.meses) return pl(det.meses, 'mes', 'meses') + (det.dias ? ' ' + pl(det.dias, 'día', 'días') : '');
       return det.meses === 0 ? pl(det.dias, 'día', 'días') : pl(det.meses, 'mes', 'meses');
     }
-    if(det.anios < 5){
-      return pl(det.anios, 'año', 'años') + (det.meses ? ' ' + pl(det.meses, 'mes', 'meses') : '');
-    }
-    return det.anios + ' años';
+    const partes = [pl(det.anios, 'año', 'años')];
+    if((det.anios < 5 || formato !== 'ANIOS') && det.meses) partes.push(pl(det.meses, 'mes', 'meses'));
+    if(formato === 'COMPLETA' && det.dias) partes.push(pl(det.dias, 'día', 'días'));
+    return det.anios < 5 || formato !== 'ANIOS' ? partes.join(' ') : det.anios + ' años';
   }
+  window.iasynRecetaEdadTexto = auroRxEdadTextoConfig;
+  /* Edad del paciente activo (solo lectura, para el aviso suave de presentación de adulto). */
+  window.iasynRecetaEdadPacienteActivo = function(){
+    try{
+      const pa = obtenerPacienteActivoSeguro();
+      if(!pa) return null;
+      return auroRxEdadDetalle(pa.fecha_nacimiento || pa.fechaNacimiento || pa.nacimiento || '', val('recFecha'));
+    }catch(_e){ return null; }
+  };
 
   function auroRxRepresentanteTexto(idReceta, fuentes){
     const id = String(idReceta || '').trim();
@@ -3491,11 +3524,26 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
       p.__menor = true;
       p.__edadMenor = auroRxEdadMenorTexto(det);
       const idReceta = String(r?.id_paciente || pBase?.id_paciente || pBase?.id || '').trim();
-      p.__representante = auroRxRepresentanteTexto(idReceta, [pBase, pEncontrado]);
+      /* 2.35.0: quién sale y si sale el peso, según Configuración. */
+      let extra = null;
+      try{ extra = window.AurosanaxPediatria?.datosReceta?.(r) || null; }catch(_x){ extra = null; }
+      const reglaRep = auroRxReglaRepresentante();
+      const acomp = extra && extra.acompanante && String(extra.acompanante.nombre || '').trim() ? extra.acompanante : null;
+      let mostrar = reglaRep === 'TODOS_MENORES' || (reglaRep === 'MENORES_12' && (det.anios < 12 || !!acomp));
+      p.__representante = mostrar ? auroRxRepresentanteTexto(idReceta, [pBase, pEncontrado]) : '';
+      p.__representanteEtiqueta = 'Representante';
+      if(mostrar && !p.__representante && acomp){
+        p.__representante = String(acomp.nombre).trim() + (String(acomp.parentesco || '').trim() ? ' (' + String(acomp.parentesco).trim().toLowerCase() + ')' : '');
+        p.__representanteEtiqueta = 'Acompañante';
+      }
+      const reglaPeso = auroRxReglaPeso();
+      const kg = Number(String(extra?.peso_kg || '').replace(',', '.'));
+      p.__peso = ((reglaPeso === 'TODOS_MENORES') || (reglaPeso === 'MENORES_12' && det.anios < 12)) && Number.isFinite(kg) && kg > 0
+        ? String(Math.round(kg * 100) / 100).replace('.', ',') + ' kg' : '';
     }catch(_e){}
   }
 
-  function auroRxEstiloMenor(conRepresentante){
+  function auroRxEstiloMenor(conRepresentante, conPeso){
     const a = '.modo-paciente.auro-rx-menor .auro-receta-grid ';
     const b = '.auro-media-receta .modo-paciente.auro-rx-menor .auro-receta-grid ';
     /* La hoja A4 (.auro-media-receta) usa su grilla de 12 columnas en CUALQUIER pantalla
@@ -3505,11 +3553,16 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
       const regla = (clase, col) => `${pre}.${clase}{grid-column:${col}!important}`;
       return regla('auro-rx-paciente','1/4') + regla('auro-rx-cedula','4/6') + regla('auro-rx-sexo','6/7') +
         regla('auro-rx-edad','7/9') + regla('auro-rx-fecha','9/11') + regla('auro-rx-numero','11/13') +
-        (conRepresentante
+        ((conRepresentante || conPeso)
           ? regla('auro-rx-especialidad','1/3') + regla('auro-rx-medico','3/6') + regla('auro-rx-registro','6/8') +
             `${pre}.auro-rx-registro{border-right:1px solid #e5e7eb!important}` +
-            `${pre}.auro-rx-representante{grid-column:8/13!important;border-top:1px solid #eef2f7;border-right:0!important;padding-left:9px!important}` +
-            `${pre}.auro-rx-representante b{white-space:normal;overflow-wrap:anywhere;font-size:9.2px}`
+            (conRepresentante
+              ? `${pre}.auro-rx-representante{grid-column:${conPeso ? '8/11' : '8/13'}!important;border-top:1px solid #eef2f7;border-right:${conPeso ? '1px solid #e5e7eb' : '0'}!important;padding-left:9px!important}` +
+                `${pre}.auro-rx-representante b{white-space:normal;overflow-wrap:anywhere;font-size:9.2px}`
+              : '') +
+            (conPeso
+              ? `${pre}.auro-rx-peso{grid-column:${conRepresentante ? '11/13' : '8/10'}!important;border-top:1px solid #eef2f7;border-right:0!important;padding-left:9px!important}`
+              : '')
           : '');
     };
     return '<style>' + reglas(b) + '@media print,(min-width:701px){' + reglas(a) + '}</style>';
@@ -4288,8 +4341,17 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
     const cedula = p.cedula || '—';
     const edad = p.edad || '—';
     const esMenorRx = p.__menor === true;
-    const edadImpresa = esMenorRx && p.__edadMenor ? p.__edadMenor : edad;
+    let edadImpresa = esMenorRx && p.__edadMenor ? p.__edadMenor : edad;
+    /* 2.35.0: adulto con «Años y meses» o «Años, meses y días» en Configuración (por defecto «Solo años»: igual que siempre). */
+    if(!esMenorRx && auroRxFormatoEdad() !== 'ANIOS'){
+      try{
+        const detA = auroRxEdadDetalle(p.fecha_nacimiento || p.fechaNacimiento || '', r.fecha || r.fecha_receta || '');
+        if(detA && detA.anios >= 18) edadImpresa = auroRxEdadTextoConfig(detA, auroRxFormatoEdad());
+      }catch(_e){}
+    }
     const representanteRx = esMenorRx && !esAdministrativo ? String(p.__representante || '') : '';
+    const pesoRx = esMenorRx && !esAdministrativo ? String(p.__peso || '') : '';
+    const etiquetaRepRx = String(p.__representanteEtiqueta || 'Representante');
     const telefono = p.telefono || p.whatsapp || '—';
     const sexo = auroRecetaSexoVisual(p.sexo || p.genero || '');
     const alergias = auroRecetaAlergiasVisual(p.alergias || '');
@@ -4350,7 +4412,8 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
           <div class="auro-rx-dato auro-rx-especialidad auro-rx-profesional"><span>Especialidad</span><b>${safe(especialidadProfesional)}</b></div>
           <div class="auro-rx-dato auro-rx-medico auro-rx-profesional"><span>Médico</span><b>${safe(nombreProfesional)}</b></div>
           <div class="auro-rx-dato auro-rx-registro auro-rx-profesional"><span>Registro profesional</span><b>${safe(registroProfesional)}</b></div>${representanteRx ? `
-          <div class="auro-rx-dato auro-rx-representante auro-rx-profesional"><span>Representante</span><b>${safe(representanteRx)}</b></div>` : ''}`;
+          <div class="auro-rx-dato auro-rx-representante auro-rx-profesional"><span>${safe(etiquetaRepRx)}</span><b>${safe(representanteRx)}</b></div>` : ''}${pesoRx ? `
+          <div class="auro-rx-dato auro-rx-peso auro-rx-profesional"><span>Peso</span><b>${safe(pesoRx)}</b></div>` : ''}`;
 
     return `
       <div class="auro-receta-documento ${esAdministrativo ? 'modo-administrativo' : 'modo-paciente'} ${esMultidiagnosticoPaciente ? 'auro-receta-multi' : 'auro-receta-single'}${esMenorRx && !esAdministrativo ? ' auro-rx-menor' : ''}">
@@ -4426,7 +4489,7 @@ recetaAtencionActualId = String(obtenerIdAtencionActivaSeguro() || '').trim();
           <div class="auro-receta-brand"><h2>${safe(centro)}</h2>${cfg.subtitulo ? `<small>${safe(cfg.subtitulo)}</small>` : ''}${medico.especialidad ? `<small>${safe(medico.especialidad)}</small>` : ''}</div>
           <div class="auro-receta-title"><b>RECETA MÉDICA</b>${esAdministrativo ? `<span class="badge-auro ${estadoClass}">${safe(r.estado || 'Emitida')}</span>` : ''}</div>
         </div>
-        ${esMenorRx && !esAdministrativo ? auroRxEstiloMenor(!!representanteRx) : ''}<div class="auro-receta-grid">${datosPaciente}</div>
+        ${esMenorRx && !esAdministrativo ? auroRxEstiloMenor(!!representanteRx, !!pesoRx) : ''}<div class="auro-receta-grid">${datosPaciente}</div>
         ${!esAdministrativo ? `<div class="auro-rx-alergias-linea"><span>Antecedentes de alergias</span><b>${safe(alergias)}</b><div class="auro-rx-vigencia"><strong>Vigencia para dispensación:</strong> 3 días desde la prescripción</div></div>` : ''}
         <div class="auro-receta-section auro-rx-tratamiento-section"><h4>Tratamiento prescrito</h4><div class="auro-receta-box">${auroRecetaMedicamentosPacienteHTML(r.medicamento)}</div></div>
         ${!esAdministrativo ? `<div class="auro-rx-cuadrantes-inferiores">
