@@ -722,11 +722,16 @@
         'box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 28px rgba(var(--iasyn-c1-rgb,139,30,90),.10);text-align:left;font-family:var(--iasyn-letra,Inter,system-ui,sans-serif)}' +
         '#iasynPedirClave .pc-t{margin:0 0 4px;font:600 15px/1.3 var(--iasyn-letra-titulo,\'Space Grotesk\',Inter,sans-serif);color:var(--iasyn-c1,#8b1e5a);letter-spacing:-.01em}' +
         '#iasynPedirClave .pc-s{margin:0 0 12px;font:400 13px/1.45 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#6b7280}' +
-        '#iasynPedirClave input{box-sizing:border-box;width:100%;height:46px;padding:0 14px;border-radius:14px;border:1px solid #e5e7eb;background:#f9fafb;font:500 15px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#111827;outline:none;transition:border-color .18s,box-shadow .18s,background .18s}' +
-        '#iasynPedirClave input:focus{background:#fff;border-color:var(--iasyn-c1,#8b1e5a);box-shadow:0 0 0 4px rgba(var(--iasyn-c1-rgb,139,30,90),.12)}' +
+        '#iasynPedirClave input,#iasynPedirClave select{box-sizing:border-box;width:100%;height:46px;padding:0 14px;border-radius:14px;border:1px solid #e5e7eb;background:#f9fafb;font:500 15px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#111827;outline:none;transition:border-color .18s,box-shadow .18s,background .18s}' +
+        '#iasynPedirClave input:focus,#iasynPedirClave select:focus{background:#fff;border-color:var(--iasyn-c1,#8b1e5a);box-shadow:0 0 0 4px rgba(var(--iasyn-c1-rgb,139,30,90),.12)}' +
         '#iasynPedirClave button{margin-top:10px;width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;cursor:pointer;color:#fff;' +
         'font:600 15px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);background:var(--iasyn-degradado,linear-gradient(135deg,#8b1e5a,#c23b83));box-shadow:0 8px 20px rgba(var(--iasyn-c1-rgb,139,30,90),.25);transition:transform .18s,box-shadow .18s}' +
         '#iasynPedirClave button:hover{transform:translateY(-1px)}#iasynPedirClave button:active{transform:none}' +
+        '#iasynPedirClave #pcEsp,#iasynPedirClave #pcEspOtra,#iasynPedirClave #pcCiudad,#iasynPedirClave #pcLugar{margin-top:10px}' +
+        '#iasynPedirClave select{appearance:auto;-webkit-appearance:menulist;padding-right:10px}#iasynPedirClave select.vacio{color:#9ca3af}#iasynPedirClave select option{color:#111827}' +
+        '#iasynPedirClave .pc-av{margin:0 0 12px;padding:9px 11px;border-radius:12px;background:#fffbeb;border:1px solid #fde68a;font:500 12.5px/1.4 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#92400e}' +
+        '#iasynPedirClave .pc-ac{display:flex;gap:9px;align-items:flex-start;margin:12px 0 0;font:400 12.5px/1.45 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#4b5563;cursor:pointer}' +
+        '#iasynPedirClave .pc-ac input{flex:none;width:18px;height:18px;margin:1px 0 0;padding:0;border:0;border-radius:4px;background:none;box-shadow:none;accent-color:var(--iasyn-c1,#8b1e5a)}#iasynPedirClave .pc-ac a{color:var(--iasyn-c1,#8b1e5a);font-weight:600}' +
         '#iasynPedirClave .pc-e{display:none;margin:8px 0 0;font:500 12.5px/1.4 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#b91c1c}' +
         '#iasynPedirClave .pc-ok{display:none;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--iasyn-suave,#fdf2f8);font:500 13px/1.45 var(--iasyn-letra,Inter,system-ui,sans-serif);color:#374151}' +
         '#iasynPedirClave.enviado .pc-ok{display:block}';
@@ -734,27 +739,49 @@
       var caja = document.createElement('div');
       caja.id = 'iasynPedirClave';
       caja.innerHTML = '<p class="pc-t">🔑 ¿Aún no tiene su clave de prueba?</p>' +
-        '<p class="pc-s">Escriba su nombre y se la enviamos por WhatsApp. Es gratis.</p>' +
-        '<label for="pcNombre" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Su nombre</label>' +
-        '<input id="pcNombre" type="text" placeholder="Su nombre · ej. Dra. María López" autocomplete="name" maxlength="80">' +
-        '<div class="pc-e" id="pcError" role="alert">Escriba su nombre, por favor.</div>' +
+        '<p class="pc-s">Cuéntenos quién es y se la enviamos por WhatsApp. Es gratis.</p>' + /* 2.35.0: más datos del médico (solo en la prueba) */
+        '<p class="pc-av">⚠️ Es un sistema de prueba compartido: no escriba datos de pacientes reales.</p>' + /* 2.35.0 · datos de salud (LOPDP) */
+        '<label for="pcNombre" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Nombre completo</label>' +
+        '<input id="pcNombre" type="text" placeholder="Nombre completo · ej. Dra. María López Pérez" autocomplete="name" maxlength="80">' +
+        '<label for="pcEsp" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Especialidad</label>' +
+        '<select id="pcEsp" class="vacio"><option value="">Especialidad…</option>' + ['Medicina general', 'Medicina familiar', 'Ginecología y obstetricia', 'Pediatría', 'Medicina interna', 'Cardiología', 'Dermatología', 'Traumatología', 'Odontología', 'Psicología', 'Nutrición', 'Medicina estética'].map(function (x) { return '<option>' + x + '</option>'; }).join('') + '<option value="otra">Otra…</option></select>' +
+        '<input id="pcEspOtra" type="text" placeholder="Escriba su especialidad" maxlength="60" style="display:none">' +
+        '<label for="pcCiudad" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Ciudad</label>' +
+        '<input id="pcCiudad" type="text" placeholder="Ciudad · ej. Guayaquil" autocomplete="address-level2" maxlength="60">' +
+        '<label for="pcLugar" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Consultorio o clínica</label>' +
+        '<input id="pcLugar" type="text" placeholder="Consultorio o clínica (opcional)" autocomplete="organization" maxlength="80">' +
+        '<label class="pc-ac" for="pcAcepto"><input id="pcAcepto" type="checkbox"><span>Acepto que IASYN use estos datos solo para enviarme la clave y contarme sobre IASYN Médico, según su <a href="https://iasyndigital.fyi/privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>. Puedo pedir que los borren por WhatsApp.</span></label>' + /* 2.35.0 · consentimiento (LOPDP) */
+        '<div class="pc-e" id="pcError" role="alert">Escriba su nombre completo, por favor.</div>' +
         '<button type="button" id="btnPedirClave">🔑 Pedir mi clave de prueba</button>' +
         '<div class="pc-ok" role="status">✅ Listo. Envíe el mensaje en WhatsApp. Cuando le respondamos, pegue la clave arriba y toque «Iniciar sesión».</div>';
       f.parentNode.insertBefore(caja, f.nextSibling);
-      var nom = caja.querySelector('#pcNombre'), err = caja.querySelector('#pcError');
-      try { nom.value = sessionStorage.getItem('iasynprueba__nombre') || ''; } catch (_e) {}
+      var nom = caja.querySelector('#pcNombre'), esp = caja.querySelector('#pcEsp'), otra = caja.querySelector('#pcEspOtra'),
+        ciu = caja.querySelector('#pcCiudad'), lug = caja.querySelector('#pcLugar'), acp = caja.querySelector('#pcAcepto'), err = caja.querySelector('#pcError');
+      function limpio(x) { return String(x || '').replace(/\s+/g, ' ').trim(); }
+      function guardado(k) { try { return sessionStorage.getItem('iasynprueba__' + k) || ''; } catch (_e) { return ''; } }
+      nom.value = guardado('nombre'); ciu.value = guardado('ciudad'); lug.value = guardado('lugar');
+      (function () { var e = guardado('esp'); if (!e) return; var hay = [].some.call(esp.options, function (o) { return o.value && o.value !== 'otra' && o.text === e; });
+        if (hay) esp.value = e; else { esp.value = 'otra'; otra.value = e; otra.style.display = 'block'; } esp.classList.remove('vacio'); })();
+      acp.addEventListener('change', function () { err.style.display = 'none'; });
+      esp.addEventListener('change', function () { esp.classList.toggle('vacio', !esp.value); otra.style.display = esp.value === 'otra' ? 'block' : 'none'; if (esp.value === 'otra') otra.focus(); err.style.display = 'none'; });
+      function falta(campo, texto) { err.textContent = texto; err.style.display = 'block'; campo.focus(); }
       function pedir() {
-        var n = String(nom.value || '').replace(/\s+/g, ' ').trim();
-        if (n.length < 2) { err.style.display = 'block'; nom.focus(); return; }
+        var n = limpio(nom.value), e = esp.value === 'otra' ? limpio(otra.value) : limpio(esp.value), c = limpio(ciu.value), l = limpio(lug.value);
+        if (n.length < 5 || n.indexOf(' ') < 0) return falta(nom, 'Escriba su nombre completo (nombre y apellido), por favor.');
+        if (e.length < 3) return falta(esp.value === 'otra' ? otra : esp, 'Elija su especialidad, por favor.');
+        if (c.length < 3) return falta(ciu, 'Escriba su ciudad, por favor.');
+        if (!acp.checked) return falta(acp, 'Marque la casilla de privacidad para pedir su clave.');
         err.style.display = 'none';
-        try { sessionStorage.setItem('iasynprueba__nombre', n); } catch (_e2) {}
-        var msj = 'Hola IASYN 👋 Soy ' + n + '. Quiero probar IASYN Médico. ¿Me envía mi clave de prueba, por favor?';
+        try { sessionStorage.setItem('iasynprueba__nombre', n); sessionStorage.setItem('iasynprueba__esp', e); sessionStorage.setItem('iasynprueba__ciudad', c); sessionStorage.setItem('iasynprueba__lugar', l); } catch (_e2) {}
+        var msj = 'Hola IASYN 👋 Quiero probar IASYN Médico.\n👤 ' + n + '\n🩺 ' + e + '\n📍 ' + c + (l ? ' · ' + l : '') + '\n✅ Acepté la Política de privacidad.\n¿Me envía mi clave de prueba, por favor?';
         window.open('https://wa.me/' + String(C.pruebaWhatsapp).replace(/\D/g, '') + '?text=' + encodeURIComponent(msj), '_blank', 'noopener');
         caja.classList.add('enviado');
       }
       caja.querySelector('#btnPedirClave').addEventListener('click', pedir);
-      nom.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pedir(); } });
-      nom.addEventListener('input', function () { err.style.display = 'none'; });
+      [nom, otra, ciu, lug].forEach(function (x) {
+        x.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); pedir(); } });
+        x.addEventListener('input', function () { err.style.display = 'none'; });
+      });
     }
   })();
   </script>
