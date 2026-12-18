@@ -93,6 +93,12 @@
   "vendor/pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf",
   "vendor/pdfjs/standard_fonts/LiberationSans-Italic.ttf",
   "vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf",
-  "vista_integral.js"
+  "vista_integral.js",
+  "iasyn_interruptores.js",
+  "iasyn_premium.js",
+  "consentimientos_historia.js",
+  "consulta_otro_dia.js",
+  "examen_zonas.js",
+  "receta_especial.js"
  ]
 }
