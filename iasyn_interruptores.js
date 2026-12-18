@@ -22,7 +22,9 @@
     { clave: 'modulo_zonas_examen', freno: 'iasyn_sin_zonas_examen', icono: 'bi-activity', titulo: 'Zonas con hallazgos en el Examen físico',
       desc: 'Marca con un número las zonas que tienen datos y agrega accesos directos. Solo muestra: no cambia casillas ni textos.' },
     { clave: 'modulo_aviso_receta_especial', freno: 'iasyn_sin_receta_especial', icono: 'bi-shield-exclamation', titulo: 'Aviso de receta especial (psicotrópicos)',
-      desc: 'Aviso suave al escribir un psicotrópico o estupefaciente en Receta o Plan. Nunca bloquea y no cambia la receta impresa.' }
+      desc: 'Aviso suave al escribir un psicotrópico o estupefaciente en Receta o Plan. Nunca bloquea y no cambia la receta impresa.' },
+    { clave: 'modulo_permisos_usuario', freno: 'iasyn_sin_modulos_permisos', icono: 'bi-person-lock', titulo: 'Módulos por usuario (Seguridad › Usuarios › Permisos)',
+      desc: 'Cada usuario ve solo los módulos (Obstetricia, Pediatría, Mastología, Estética) que usted le marque. Apagado: manda solo el interruptor de la clínica.' }
   ];
 
   function txt(v) { return String(v == null ? '' : v).trim(); }

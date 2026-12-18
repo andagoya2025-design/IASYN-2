@@ -50,6 +50,7 @@
   "login.html",
   "mastologia.js",
   "modulos.js",
+  "modulos_panel.js",
   "notificaciones_voz.js",
   "obstetricia.js",
   "ordenes_medicas.js",

@@ -1,5 +1,5 @@
 /* ============================================================
-   IASYN 2 · modulos.js · 1.0.0 (11/12/2026) · adaptado del interruptor de módulos de AUROSANAX 1.2.0
+   IASYN 2 · modulos.js · 1.4.0 (18/12/2026) · adaptado del interruptor de módulos de AUROSANAX 1.2.0
    Encender / suspender módulos de la historia clínica desde Configuración.
    - Vale para toda la clínica. Por defecto TODOS encendidos.
    - Apagado: el módulo desaparece del menú «Atención activa» y de las pestañas de la historia.
@@ -7,6 +7,11 @@
    - Solo el administrador ve y usa los interruptores.
    - Se guarda en la pestaña «configuracion» (clave modulo_<nombre>_activo = SI/NO).
    - Convive con iasyn-modulos.js (no lo reemplaza).
+   - 1.4.0 (IASYN 2.38.0): (a) los interruptores se mueven a Configuración › Seguridad › Módulos (modulos_panel.js);
+     aquí queda el contenedor oculto (ancla de otras tarjetas). FRENO: localStorage iasyn_sin_modulos_en_config = 1 → vuelve la tarjeta de antes.
+     (b) las 4 pestañas (Obstetricia, Pediatría, Mastología, Estética) también respetan el permiso del USUARIO
+     (Seguridad › Usuarios › Permisos «Módulo: …»). Sin sesión, sin rol o con error = se ve. Los permisos nacen encendidos.
+     FRENO: localStorage iasyn_sin_modulos_permisos = 1, o el interruptor «modulo_permisos_usuario» = NO en «Módulos y avisos».
    - 1.3.0 (IASYN 2.30.0): interruptores «Recetas de menores» y «Cédula del representante en la receta»
      (sin pestaña: solo los leen recetas.js y pediatria_receta.js). Por defecto encendidos.
    - El evento aurosanax:modulos-cambiados se conserva como contrato interno heredado entre módulos.
@@ -31,7 +36,23 @@ const MODULOS=[
 const txt=v=>String(v??'').trim();
 let config=null;
 const clave=id=>`modulo_${id}_activo`;
-function activo(id){const c=config||window.auroConfiguracionCentro||{};const v=txt(c[clave(id)]).toUpperCase();return v!=='NO'}
+function activoClinica(id){const c=config||window.auroConfiguracionCentro||{};const v=txt(c[clave(id)]).toUpperCase();return v!=='NO'}
+/* Permiso del usuario conectado (solo las 4 pestañas). Sin sesión, sin rol o con error: se permite. */
+const CON_PERMISO=['obstetricia','pediatria','mastologia','estetica'];
+function permitido(id){
+  try{
+    if(CON_PERMISO.indexOf(id)<0)return true;
+    if(localStorage.getItem('iasyn_sin_modulos_permisos')==='1')return true;
+    const sw=window.iasynInterruptor;
+    if(sw&&typeof sw.activo==='function'&&!sw.activo('modulo_permisos_usuario','iasyn_sin_modulos_permisos'))return true;
+    const sg=window.IASYN_SEGURIDAD;
+    if(!sg||typeof sg.obtenerUsuario!=='function'||typeof sg.tienePermiso!=='function')return true;
+    const u=sg.obtenerUsuario();
+    if(!u||!txt(u.rol))return true;
+    return sg.tienePermiso('modulo_'+id,u)!==false
+  }catch(_){return true}
+}
+function activo(id){return activoClinica(id)&&permitido(id)}
 function api(){try{return txt((typeof API_URL!=='undefined'&&API_URL)||window.API_URL||'')}catch(_){return txt(window.API_URL||'')}}
 function rol(){
   for(const k of ['iasyn_seguridad_sesion','iasyn_seguridad_usuario','aurosanax_seguridad_sesion','aurosanax_seguridad_usuario']){
@@ -88,12 +109,18 @@ function pintarTarjeta(){
     box=document.createElement('div');box.id='auroModulosCard';box.className='cardx p-4';
     (pantalla.querySelector('.cardx')||pantalla).insertAdjacentElement('afterend',box);
   }
+  let enConfig=true;try{enConfig=localStorage.getItem('iasyn_sin_modulos_en_config')!=='1'}catch(_){}
+  if(enConfig){
+    /* 1.4.0: los interruptores viven en Configuración › Seguridad › Módulos. Se conserva el contenedor oculto como ancla de las tarjetas siguientes. */
+    box.innerHTML='';box.style.display='none';box.setAttribute('aria-hidden','true');return
+  }
+  box.style.display='';box.removeAttribute('aria-hidden');
   box.innerHTML=`<h5 class="fw-bold mb-1"><i class="bi bi-toggles me-2"></i>Módulos de la historia clínica</h5><p class="text-muted mb-3">Encienda o suspenda módulos para toda la clínica. Suspender solo los oculta: <b>no se borra ningún dato</b>.</p><div class="aum-lista">${MODULOS.map(m=>{const on=activo(m.id);return `<div class="aum-item ${on?'':'off'}"><div><b><i class="bi ${m.icono} me-1"></i>${m.nombre}</b><small>${on?'Encendido':(m.panel?'Suspendido':'Apagado')} · ${m.desc}</small></div><label class="aum-switch" title="${on?'Suspender':'Encender'} ${m.nombre}"><input type="checkbox" data-modulo="${m.id}" ${on?'checked':''}><span class="aum-slider"></span></label></div>`}).join('')}</div>`;
   box.querySelectorAll('input[data-modulo]').forEach(i=>i.addEventListener('change',()=>cambiar(i.dataset.modulo,i.checked)));
 }
-window.AuroModulos={version:'1.3.0',activo,aplicar,cargar,lista:()=>MODULOS.map(m=>({id:m.id,nombre:m.nombre,activo:activo(m.id)}))};
+window.AuroModulos={version:'1.4.0',activo,activoClinica,permitido,aplicar,cargar,lista:()=>MODULOS.map(m=>({id:m.id,nombre:m.nombre,activo:activo(m.id),clinica:activoClinica(m.id)}))};
 function iniciar(){
-  aplicar();
+  aplicar();setTimeout(aplicar,1500);setTimeout(aplicar,4000);
   /* VELOCIDAD: usa la configuración que la página ya carga; solo la pide si a los 10 s no llegó. */
   let n=0;const t=setInterval(()=>{n++;if(window.auroConfiguracionCentro&&!config){config=Object.assign({},window.auroConfiguracionCentro);aplicar();clearInterval(t);return}if(n>=20){clearInterval(t);if(!config)cargar()}},500);
   const o=window.showScreen;if(typeof o==='function'&&!o.__auroModulos){const w=function(id){const r=o.apply(this,arguments);if(id==='configuracion'||id==='historia')setTimeout(aplicar,50);return r};w.__auroModulos=true;window.showScreen=w}

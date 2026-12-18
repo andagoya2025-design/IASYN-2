@@ -122,7 +122,13 @@
     { clave: 'configuracion_finanzas', etiqueta: 'Config.: Finanzas' },
     { clave: 'configuracion_seguridad', etiqueta: 'Config.: Seguridad' },
     { clave: 'usuarios', etiqueta: 'Gestión de usuarios' },
-    { clave: 'bitacora', etiqueta: 'Bitácora' }
+    { clave: 'bitacora', etiqueta: 'Bitácora' },
+    /* IASYN 2.38.0: quién usa cada módulo de la historia. Nacen ENCENDIDOS para todos los roles (nadie pierde acceso).
+       Freno: localStorage iasyn_sin_modulos_permisos = 1. */
+    { clave: 'modulo_obstetricia', etiqueta: 'Módulo: Obstetricia' },
+    { clave: 'modulo_pediatria', etiqueta: 'Módulo: Pediatría' },
+    { clave: 'modulo_mastologia', etiqueta: 'Módulo: Mastología' },
+    { clave: 'modulo_estetica', etiqueta: 'Módulo: Estética' }
   ]);
 
   const PERMISOS_POR_ROL = Object.freeze({
@@ -141,7 +147,8 @@
       configuracion_medicos: true, configuracion_servicios: true,
       configuracion_horarios: true, configuracion_centro: false,
       configuracion_finanzas: false,
-      configuracion_seguridad: false, usuarios: false, bitacora: false
+      configuracion_seguridad: false, usuarios: false, bitacora: false,
+      modulo_obstetricia: true, modulo_pediatria: true, modulo_mastologia: true, modulo_estetica: true
     },
     MEDICO_COLABORADOR: {
       dashboard: true, secretaria: false, formulario: false, agenda: true,
@@ -154,7 +161,8 @@
       configuracion_medicos: false, configuracion_servicios: false,
       configuracion_horarios: false, configuracion_centro: false,
       configuracion_finanzas: false,
-      configuracion_seguridad: false, usuarios: false, bitacora: false
+      configuracion_seguridad: false, usuarios: false, bitacora: false,
+      modulo_obstetricia: true, modulo_pediatria: true, modulo_mastologia: true, modulo_estetica: true
     },
     SECRETARIA: {
       dashboard: true, secretaria: true, formulario: true, agenda: true,
@@ -167,7 +175,8 @@
       configuracion_medicos: false, configuracion_servicios: false,
       configuracion_horarios: false, configuracion_centro: false,
       configuracion_finanzas: false,
-      configuracion_seguridad: false, usuarios: false, bitacora: false
+      configuracion_seguridad: false, usuarios: false, bitacora: false,
+      modulo_obstetricia: true, modulo_pediatria: true, modulo_mastologia: true, modulo_estetica: true
     }
   });
 
