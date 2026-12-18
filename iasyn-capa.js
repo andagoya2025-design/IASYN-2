@@ -920,10 +920,83 @@
       '.iasyn-lic-campo:focus{outline:none;border-color:var(--iasyn-c1,#8b1e5a);box-shadow:0 0 0 4px rgba(var(--iasyn-c1-rgb,139,30,90),.12)}' +
       '.iasyn-lic-nota{font-size:13px;color:#6b7280;margin-top:10px;line-height:1.5}' +
       '.iasyn-lic-nota.bien{color:#15803d}.iasyn-lic-nota.mal{color:#b45309}' +
+      '.iasyn-mod-tit{font-size:11.5px;color:#6b7280;text-transform:uppercase;letter-spacing:.06em;margin:18px 0 10px}' +
+      '.iasyn-mod-lista{display:grid;gap:10px;margin:0 0 14px}' +
+      '.iasyn-mod{display:flex;align-items:center;gap:14px;padding:14px 16px;background:#fff;border:1px solid #e5e7eb;border-radius:18px;box-shadow:0 1px 2px rgba(15,23,42,.04)}' +
+      '.iasyn-mod.on{border-color:rgba(var(--iasyn-c1-rgb,139,30,90),.22);background:linear-gradient(135deg,#fff 55%,var(--iasyn-suave,#fdf2f8))}' +
+      '.iasyn-mod-ico{flex:0 0 44px;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:20px;color:#fff;background:var(--iasyn-degradado,linear-gradient(135deg,#8b1e5a,#c23b83));box-shadow:0 7px 16px rgba(var(--iasyn-c1-rgb,139,30,90),.22)}' +
+      '.iasyn-mod.off .iasyn-mod-ico{background:#eef0f3;color:#9ca3af;box-shadow:none}' +
+      '.iasyn-mod-txt{flex:1 1 auto;min-width:0}' +
+      '.iasyn-mod-txt b{display:block;font-size:15px;font-weight:600;color:#1f2937;line-height:1.3;letter-spacing:-.005em}' +
+      '.iasyn-mod-txt small{display:block;font-size:13px;color:#64748b;line-height:1.45;margin-top:3px}' +
+      '.iasyn-mod.off .iasyn-mod-txt b{color:#6b7280}' +
+      '.iasyn-mod-pill{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;border-radius:999px;padding:0 16px;font:600 13px/1 var(--iasyn-letra,Inter,system-ui,sans-serif);text-decoration:none;white-space:nowrap}' +
+      '.iasyn-mod-pill.si{background:#ecfdf3;color:#15803d;border:1px solid #bbf7d0}' +
+      '.iasyn-mod-pill.no{background:#fff;color:var(--iasyn-c1,#8b1e5a);border:1px solid rgba(var(--iasyn-c1-rgb,139,30,90),.28)}' +
+      'a.iasyn-mod-pill.no:hover{background:var(--iasyn-suave,#fdf2f8);color:var(--iasyn-c1,#8b1e5a)}' +
+      '@media (max-width:640px){.iasyn-mod{flex-wrap:wrap;padding:14px}.iasyn-mod-txt{flex-basis:calc(100% - 60px)}.iasyn-mod-pill{margin-left:58px}}' +
       '@keyframes iasynLicEntra{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}' +
       '@media (prefers-reduced-motion:reduce){.iasyn-lic{animation:none}}' +
       '@media (max-width:640px){.iasyn-lic{flex-wrap:wrap;padding:12px 14px}.iasyn-lic-texto{flex-basis:calc(100% - 64px)}.iasyn-lic-btn{margin-left:22px}.iasyn-lic-datos{grid-template-columns:1fr}}';
     (d.head || d.documentElement).appendChild(s);
+  }
+  /* ============ 2.39.0 · MÓDULOS POR LICENCIA ============
+     La licencia (SCRIB 31) trae «modulos» y «modulos_control». Se guarda la ÚLTIMA licencia conocida en este navegador:
+     sin internet o con error se queda lo último que se supo. control = false (licencia sin módulos anotados) = todo como antes.
+     Solo se pregunta la licencia: nunca se envía nada de pacientes. FRENO: localStorage iasyn_sin_control_modulos = 1. */
+  var LIC_MODULOS = 'iasyn_licencia_modulos_v1';
+  var LIC_NOMBRES_MOD = { base: 'Ginecología y Obstetricia (paquete base)', pediatria: 'Pediatría', mastologia: 'Mastología', estetica: 'Estética' };
+  function licModulosLista(v) {
+    var a = Array.isArray(v) ? v : String(v == null ? '' : v).split(/[;,\s]+/), o = [];
+    a.forEach(function (x) { x = txt(x).toLowerCase(); if (x && o.indexOf(x) < 0) o.push(x); });
+    return o;
+  }
+  function licControl(r) { return !!r && (r.modulos_control === true || String(r.modulos_control).toLowerCase() === 'true'); }
+  function licModulos() {
+    var vacio = { control: false, modulos: [] };
+    try {
+      if (localStorage.getItem('iasyn_sin_control_modulos') === '1') return vacio;
+      var o = JSON.parse(localStorage.getItem(LIC_MODULOS) || 'null');
+      if (!o || typeof o !== 'object' || o.control !== true) return vacio;
+      return { control: true, modulos: licModulosLista(o.modulos) };
+    } catch (_e) { return vacio; }
+  }
+  function licGuardarModulos(r) {
+    try {
+      if (!licValida(r)) return;
+      var c = licControl(r), nuevo = { control: c, modulos: c ? licModulosLista(r.modulos) : [] };
+      var antes = localStorage.getItem(LIC_MODULOS), ahora = JSON.stringify(nuevo);
+      if (antes === ahora) return;
+      localStorage.setItem(LIC_MODULOS, ahora);
+      if (w.AuroModulos && typeof w.AuroModulos.aplicar === 'function') w.AuroModulos.aplicar();
+      w.dispatchEvent(new CustomEvent('iasyn:licencia-modulos'));
+    } catch (_e) {}
+  }
+  function licEnlaceModulo(r, nombre) {
+    var w2 = txt(r && r.whatsapp), num = w2.replace(/\D/g, '');
+    if (/^https?:\/\//i.test(w2)) return w2;
+    if (!num) return '';
+    return 'https://wa.me/' + num + '?text=' + encodeURIComponent('Hola, quiero agregar el módulo ' + nombre + ' a mi licencia de IASYN Médico' + (txt(r.codigo) ? ' (' + txt(r.codigo) + ')' : '') + '.');
+  }
+  var LIC_DATOS_MOD = {
+    base: { ico: 'bi-heart-pulse', desc: 'Consulta, historia clínica, recetas, certificados y consentimientos.' },
+    pediatria: { ico: 'bi-balloon-heart', desc: 'Crecimiento, desarrollo, vacunas y recetas de menores.' },
+    mastologia: { ico: 'bi-gender-female', desc: 'Mapa de mamas, BI-RADS, biopsia y tamizaje.' },
+    estetica: { ico: 'bi-stars', desc: 'Evaluación estética funcional por atención.' }
+  };
+  function licModulosHTML(r) {
+    if (!licValida(r) || !licControl(r)) return '';
+    var inc = licModulosLista(r.modulos);
+    if (inc.indexOf('base') < 0) inc.unshift('base');
+    return '<div class="iasyn-mod-tit">Módulos de su licencia</div><div class="iasyn-mod-lista">' +
+      Object.keys(LIC_NOMBRES_MOD).map(function (id) {
+        var n = LIC_NOMBRES_MOD[id], dd = LIC_DATOS_MOD[id], on = inc.indexOf(id) >= 0, e = on ? '' : licEnlaceModulo(r, n);
+        return '<div class="iasyn-mod ' + (on ? 'on' : 'off') + '"><span class="iasyn-mod-ico"><i class="bi ' + dd.ico + '"></i></span>' +
+          '<div class="iasyn-mod-txt"><b>' + esc(n) + '</b><small>' + esc(dd.desc) + '</small></div>' +
+          (on ? '<span class="iasyn-mod-pill si"><i class="bi bi-check-circle-fill"></i> Incluido</span>'
+              : (e ? '<a class="iasyn-mod-pill no" href="' + esc(e) + '" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Pedir módulo</a>'
+                   : '<span class="iasyn-mod-pill no">No incluido</span>')) + '</div>';
+      }).join('') + '</div>';
   }
   function licHoy() { var f = new Date(); return f.getFullYear() + '-' + (f.getMonth() + 1) + '-' + f.getDate(); }
   function licPintar(r) {
@@ -952,16 +1025,17 @@
     if (!API || !token()) return null;
     var guardada = null;
     try { guardada = JSON.parse(sessionStorage.getItem(LIC_CACHE) || 'null'); } catch (_e) {}
-    if (!forzar && guardada && (Date.now() - guardada.t) < 6 * 3600 * 1000) return guardada.r;
+    if (!forzar && guardada && (Date.now() - guardada.t) < 6 * 3600 * 1000) { licGuardarModulos(guardada.r); return guardada.r; }
     var pedir = fetchNativo || w.fetch;
     var res = await pedir(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, cache: 'no-store',
       body: JSON.stringify({ accion: 'iasynLicenciaEstado', iasyn_token: token(), data: { forzar: !!forzar } }) });
     var j = await res.json();
     var r = (j && j.success === false) ? { sin_soporte: true } : ((j && j.licencia) || j);
     try { sessionStorage.setItem(LIC_CACHE, JSON.stringify({ t: Date.now(), r: r })); } catch (_e2) {}
+    licGuardarModulos(r);
     return r;
   }
-  w.iasynLicencia = { consultar: licConsultar, pintar: licPintar, texto: licTexto };
+  w.iasynLicencia = { consultar: licConsultar, pintar: licPintar, texto: licTexto, modulos: licModulos };
   w.iasynPanelLicencia = function (contenedor) {
     if (!contenedor) return;
     licEstilos();
@@ -972,20 +1046,21 @@
     contenedor.innerHTML = '<div class="iasyn-lic-panel"><h5><i class="bi bi-patch-check me-1"></i> Licencia de IASYN Médico</h5>' +
       '<div id="ilEstado" class="iasyn-lic" style="margin:0;box-shadow:none"><span class="iasyn-lic-punto" style="background:#d1d5db"></span><div class="iasyn-lic-texto">Consultando su licencia…</div></div>' +
       '<div id="ilDatos" class="iasyn-lic-datos"></div>' +
+      '<div id="ilModulos"></div>' +
       '<div class="iasyn-lic-fila"><button type="button" class="iasyn-lic-btn" id="ilRevisar"><i class="bi bi-arrow-repeat"></i> Revisar ahora</button><span id="ilRenovar"></span></div>' +
       '<hr style="border:0;border-top:1px solid #f1f5f9;margin:20px 0 16px">' +
       '<label for="ilCodigo" style="font-weight:600;font-size:14px;display:block;margin-bottom:8px">Código de licencia</label>' +
       '<div class="iasyn-lic-fila"><input id="ilCodigo" class="iasyn-lic-campo" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="IAS-261205-K7M2Q">' +
       '<button type="button" class="iasyn-lic-btn es-suave" id="ilGuardar">Guardar código</button></div>' +
       '<div id="ilNota" class="iasyn-lic-nota">Lo recibe al comprar en la tienda IASYN. Sin internet, el sistema sigue trabajando con lo último que supo.</div></div>';
-    var est = d.getElementById('ilEstado'), datos = d.getElementById('ilDatos'), nota = d.getElementById('ilNota'), ren = d.getElementById('ilRenovar');
+    var est = d.getElementById('ilEstado'), datos = d.getElementById('ilDatos'), mods = d.getElementById('ilModulos'), nota = d.getElementById('ilNota'), ren = d.getElementById('ilRenovar');
     function pintarPanel(r) {
       if (!licValida(r)) {
         est.style.borderColor = '#e5e7eb';
         est.innerHTML = '<span class="iasyn-lic-punto" style="background:#d1d5db"></span><div class="iasyn-lic-texto">' +
           (r && r.sin_soporte ? 'El control de licencia se activa con la próxima actualización del sistema.<small>Todo funciona con normalidad.</small>'
             : (r && r.estado === 'no_existe' ? 'Este código no está registrado.<small>Revíselo o escríbanos por WhatsApp.</small>' : 'Todavía no hay un código de licencia guardado.<small>Todo funciona con normalidad.</small>')) + '</div>';
-        datos.innerHTML = ''; ren.innerHTML = '';
+        datos.innerHTML = ''; ren.innerHTML = ''; mods.innerHTML = '';
         return;
       }
       est.style.borderColor = LIC_BORDE[r.color];
@@ -993,6 +1068,7 @@
       var celda = function (t, v) { return '<div class="iasyn-lic-dato"><span>' + t + '</span><b>' + esc(v) + '</b></div>'; };
       datos.innerHTML = celda('Código', txt(r.codigo) || '—') + celda('Vence', /^\d{4}-/.test(txt(r.vence)) ? licFecha(r.vence) : (txt(r.vence) || '—')) +
         celda('Computadoras que firman', (!txt(r.usuarios) || txt(r.usuarios) === '0') ? 'Ilimitadas' : txt(r.usuarios)) + celda('Plan', txt(r.nivel) || txt(r.producto) || '—');
+      mods.innerHTML = licModulosHTML(r);
       var enlace = licEnlace(r);
       ren.innerHTML = enlace ? '<a class="iasyn-lic-btn es-suave" href="' + esc(enlace) + '" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Renovar</a>' : '';
       if (txt(r.codigo) && !txt(d.getElementById('ilCodigo').value)) d.getElementById('ilCodigo').value = txt(r.codigo);
@@ -1489,7 +1565,7 @@
  * REGLA al subir cualquier versión: cambiar version.json + IASYN_VERSION (aquí abajo) + ?v= de iasyn-capa.js en las pantallas. */
 (function (w, d) {
   'use strict';
-  var IASYN_VERSION = '2.38.0';
+  var IASYN_VERSION = '2.39.0';
   w.IASYN_VERSION = IASYN_VERSION;
   if (!w.fetch || w.__iasynActualizador) return; w.__iasynActualizador = true;
   function mayor(a, b) {
