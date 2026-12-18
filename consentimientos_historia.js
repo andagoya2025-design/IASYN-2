@@ -341,7 +341,7 @@
       nacimiento: diaNac(p.fecha_nacimiento),
       sexo: txt(p.sexo || p.genero),
       telefono: txt(p.telefono || p.whatsapp || p.celular),
-      direccion: [txt(p.direccion), txt(p.ciudad)].filter(Boolean).join(', '),
+      direccion: [txt(p.direccion), (txt(p.ciudad) && txt(p.direccion) && norm(p.direccion).indexOf(norm(p.ciudad)) !== -1) ? '' : txt(p.ciudad)].filter(Boolean).join(', '),
       contacto: txt(p.contacto_emergencia), telContacto: txt(p.telefono_emergencia),
       edad: edad
     };
@@ -681,7 +681,7 @@
   }
   function contacto(c){
     var o = c.ocultar || '';
-    return [o.indexOf('direccion') < 0 ? [c.direccion, c.ciudad].filter(Boolean).join(', ') : '', o.indexOf('telefono') < 0 && c.telefono ? 'Tel. ' + c.telefono : '', o.indexOf('correo') < 0 ? c.email : '', o.indexOf('web') < 0 ? c.web : '', c.ruc && o.indexOf('ruc') < 0 ? 'RUC ' + c.ruc : ''].filter(Boolean).join(' · ');
+    return [o.indexOf('direccion') < 0 ? [c.direccion, (c.ciudad && c.direccion && norm(c.direccion).indexOf(norm(c.ciudad)) !== -1) ? '' : c.ciudad].filter(Boolean).join(', ') : '', o.indexOf('telefono') < 0 && c.telefono ? 'Tel. ' + c.telefono : '', o.indexOf('correo') < 0 ? c.email : '', o.indexOf('web') < 0 ? c.web : '', c.ruc && o.indexOf('ruc') < 0 ? 'RUC ' + c.ruc : ''].filter(Boolean).join(' · ');
   }
   function cabecera(D){
     var c = D.centro;

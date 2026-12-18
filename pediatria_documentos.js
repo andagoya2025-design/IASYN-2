@@ -24,6 +24,10 @@ if(window.AurosanaxPediatriaDocumentos)return;
 const VERSION='20261203_pediatria_documentos_v1_0_0';
 const w=window,d=document;
 const txt=v=>String(v??'').trim();
+/* 2.37.0: la ciudad no se repite si la dirección ya la trae («Guayaquil, Ecuador.» + «Guayaquil»). Freno: localStorage iasyn_sin_direccion_unica = 1 */
+const sinTilde=v=>txt(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function ciudadSinRepetir(cfg){const d=txt(cfg.direccion_clinica),c=txt(cfg.ciudad_clinica);let frena=false;try{frena=localStorage.getItem('iasyn_sin_direccion_unica')==='1'}catch(_){}
+ return(!frena&&c&&d&&sinTilde(d).indexOf(sinTilde(c))!==-1)?'':c}
 const esc=v=>txt(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>d.getElementById(id);
 
@@ -158,7 +162,7 @@ let consentimientosPaciente=[],consentimientosDe='',leyendo=false;
 
 function variables(x,extra){
   const cfg=centro(),hoy=hoyISO();
-  const dir=[cfg.direccion_clinica,cfg.ciudad_clinica].map(txt).filter(Boolean).join(', ');
+  const dir=[cfg.direccion_clinica,ciudadSinRepetir(cfg)].map(txt).filter(Boolean).join(', ');
   return{
     representante_nombre:x.representante.nombre||'________________',representante_documento:x.representante.documento||'__________',parentesco:x.representante.parentesco||'__________',
     nombre_paciente:x.paciente.nombre||'________________',documento_paciente:x.paciente.documento||'sin documento aún',fecha_nacimiento:fechaCorta(x.paciente.fecha_nacimiento)||'__________',
@@ -268,7 +272,7 @@ async function guardarConsentimiento(c,x){
 }
 function cabeceraImpresion(titulo){
   const cfg=centro();const c1=(getComputedStyle(d.documentElement).getPropertyValue('--iasyn-c1')||'#8b1e5a').trim()||'#8b1e5a';
-  return{c1,html:`<div class="cab">${txt(cfg.logo_url)?`<img src="${esc(cfg.logo_url)}" alt="">`:''}<div><b>${esc(cfg.nombre_clinica||'')}</b><small>${esc([cfg.direccion_clinica,cfg.ciudad_clinica,cfg.telefono_clinica].map(txt).filter(Boolean).join(' · '))}</small></div></div><h1>${esc(titulo)}</h1>`};
+  return{c1,html:`<div class="cab">${txt(cfg.logo_url)?`<img src="${esc(cfg.logo_url)}" alt="">`:''}<div><b>${esc(cfg.nombre_clinica||'')}</b><small>${esc([cfg.direccion_clinica,ciudadSinRepetir(cfg),cfg.telefono_clinica].map(txt).filter(Boolean).join(' · '))}</small></div></div><h1>${esc(titulo)}</h1>`};
 }
 const CSS_HOJA=c1=>`body{font-family:Inter,Arial,sans-serif;color:#1f2937;margin:0;padding:28px 36px}.cab{display:flex;align-items:center;gap:14px;border-bottom:3px solid ${c1};padding-bottom:10px;margin-bottom:16px}.cab img{max-height:56px;max-width:160px;object-fit:contain}.cab b{font-size:17px;display:block}.cab small{color:#64748b}h1{font-size:17px;text-align:center;color:${c1};margin:0 0 14px}p{line-height:1.55;text-align:justify;font-size:13px;margin:0 0 7px;white-space:pre-wrap}table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0 12px}th,td{border:1px solid #e2e8f0;padding:5px 7px;text-align:left}th{background:#f8fafc}.firmas{display:flex;gap:28px;margin-top:34px;flex-wrap:wrap}.firmas>div{flex:1;min-width:180px;text-align:center;font-size:12px}.firmas img{height:80px;display:block;margin:0 auto}.linea{border-top:1px solid #334155;margin-top:6px;padding-top:4px}.vacio{height:80px}.pie{margin-top:22px;font-size:10.5px;color:#94a3b8;text-align:center;border-top:1px solid #e2e8f0;padding-top:6px}.dato{font-size:13px;margin:2px 0}@media print{.noimp{display:none}}`;
 function abrirHoja(titulo,cuerpo){

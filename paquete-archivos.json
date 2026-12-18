@@ -99,6 +99,11 @@
   "consentimientos_historia.js",
   "consulta_otro_dia.js",
   "examen_zonas.js",
-  "receta_especial.js"
+  "receta_especial.js",
+  "receta_avisos.js",
+  "receta_documentos.js",
+  "reemision_motivo.js",
+  "boton_progreso.js",
+  "pediatria_arreglos.js"
  ]
 }

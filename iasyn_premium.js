@@ -344,7 +344,7 @@
       '.firma{margin-top:40px;display:flex;justify-content:flex-end}.firma div{width:260px;text-align:center;border-top:1px solid #334155;padding-top:5px;font-size:11.5px}' +
       '.pie{margin-top:22px;text-align:center;color:#94a3b8;font-size:10px}@media print{.noimp{display:none}}' +
       '</style></head><body>' +
-      '<div class="cab">' + (cfg.logo_url ? '<img src="' + esc(cfg.logo_url) + '" alt="">' : '') + '<div><b>' + esc(cfg.nombre_clinica || '') + '</b><small>' + esc([cfg.direccion_clinica, cfg.ciudad_clinica, cfg.telefono_clinica].filter(Boolean).join(' · ')) + '</small></div></div>' +
+      '<div class="cab">' + (cfg.logo_url ? '<img src="' + esc(cfg.logo_url) + '" alt="">' : '') + '<div><b>' + esc(cfg.nombre_clinica || '') + '</b><small>' + esc([cfg.direccion_clinica, (cfg.ciudad_clinica && cfg.direccion_clinica && String(cfg.direccion_clinica).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').indexOf(String(cfg.ciudad_clinica).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')) !== -1) ? '' : cfg.ciudad_clinica, cfg.telefono_clinica].filter(Boolean).join(' · ')) + '</small></div></div>' +
       '<h1>CARNET DE SALUD INFANTIL</h1>' +
       '<div class="datos"><div><small>Paciente</small><b>' + esc(x.paciente.nombre) + '</b></div><div><small>Cédula / NUI</small><b>' + esc(x.paciente.documento || 'En trámite') + '</b></div><div><small>Nacimiento</small><b>' + esc(fechaCorta(x.paciente.fecha_nacimiento)) + '</b></div>' +
       '<div><small>Edad</small><b>' + esc(x.edad) + '</b></div><div><small>Etapa</small><b>' + esc(x.etapa) + '</b></div><div><small>Representante</small><b>' + esc(rep.nombre || '—') + (rep.parentesco ? ' (' + esc(rep.parentesco) + ')' : '') + '</b></div></div>' +
