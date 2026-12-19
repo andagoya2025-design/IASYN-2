@@ -1067,7 +1067,10 @@
       est.innerHTML = '<span class="iasyn-lic-punto" style="background:' + LIC_PUNTO[r.color] + '"></span><div class="iasyn-lic-texto">' + esc(licTexto(r)) + '</div>';
       var celda = function (t, v) { return '<div class="iasyn-lic-dato"><span>' + t + '</span><b>' + esc(v) + '</b></div>'; };
       datos.innerHTML = celda('Código', txt(r.codigo) || '—') + celda('Vence', /^\d{4}-/.test(txt(r.vence)) ? licFecha(r.vence) : (txt(r.vence) || '—')) +
-        celda('Computadoras que firman', (!txt(r.usuarios) || txt(r.usuarios) === '0') ? 'Ilimitadas' : txt(r.usuarios)) + celda('Plan', txt(r.nivel) || txt(r.producto) || '—');
+        celda('Computadoras que firman', (!txt(r.usuarios) || txt(r.usuarios) === '0') ? 'Ilimitadas' : txt(r.usuarios)) + celda('Plan', txt(r.nivel) || txt(r.producto) || '—') +
+        /* 2.40.0 · dice con qué control de módulos trabaja esta clínica (para no confundir licencias): */
+        '<div class="iasyn-lic-dato" style="grid-column:1/-1"><span>Control de módulos</span><b>' +
+        (licControl(r) ? 'Activo · solo los módulos de su licencia' : 'Sin control · se ven todos los módulos') + '</b></div>';
       mods.innerHTML = licModulosHTML(r);
       var enlace = licEnlace(r);
       ren.innerHTML = enlace ? '<a class="iasyn-lic-btn es-suave" href="' + esc(enlace) + '" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Renovar</a>' : '';
@@ -1565,7 +1568,7 @@
  * REGLA al subir cualquier versión: cambiar version.json + IASYN_VERSION (aquí abajo) + ?v= de iasyn-capa.js en las pantallas. */
 (function (w, d) {
   'use strict';
-  var IASYN_VERSION = '2.39.0';
+  var IASYN_VERSION = '2.40.0';
   w.IASYN_VERSION = IASYN_VERSION;
   if (!w.fetch || w.__iasynActualizador) return; w.__iasynActualizador = true;
   function mayor(a, b) {
